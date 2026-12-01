@@ -30,7 +30,7 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
-function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
+function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
   const seedSql = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
@@ -41,7 +41,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
     DB: createD1Adapter(sqlite),
     SESSION_SIGNING_SECRET: 'test-session-signing-secret-32-bytes-minimum',
     DRIVE_TOKEN_ENCRYPTION_KEY: 'test-drive-aes-encryption-key-32bytes',
-    BOOTSTRAP_SETUP_SECRET: 'test-bootstrap-secret-with-32-characters',
+    ...(withBootstrapSecret ? { BOOTSTRAP_SETUP_SECRET: 'test-bootstrap-secret-with-32-characters' } : {}),
     ALLOWED_ORIGINS: 'https://doctorvisit.pages.dev',
     D1_SOFT_ROW_WARNING_THRESHOLD: '400000',
     ...(withGoogleOAuth
@@ -453,4 +453,19 @@ test('Per-hospital Google Drive OAuth, hierarchical upload, network failure pend
   assert.equal(usageRes.status, 200);
   assert.equal(usageRes.json.activeQueueCount, 0);
   assert.equal(usageRes.json.savedRegistersCount, 1);
+});
+
+
+test('Administrator bootstrap is closed when its one-time setup secret is not configured', async () => {
+  const { callApi } = setupTestEnv({ withBootstrapSecret: false });
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'admin_vjp',
+      fullName: 'Clinic Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(claim.status, 503);
+  assert.match(claim.json.error, /BOOTSTRAP_SETUP_SECRET/);
 });
