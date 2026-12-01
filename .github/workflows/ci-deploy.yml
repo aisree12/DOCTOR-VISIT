@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: '22'
       - name: Run Cloudflare Worker & D1 Tests
-        run: node --test backend/tests/worker.test.mjs
+        run: node --test backend/tests/worker.test.mjs pwa/tests/*.test.mjs
 
   test-android:
     runs-on: ubuntu-latest
