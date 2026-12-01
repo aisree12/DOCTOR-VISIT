@@ -166,7 +166,13 @@
         hospitalsCache = data.hospitals || [];
         doctorsCache = data.doctors || [];
         const sel = document.getElementById('hospitalSelect');
-        sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
+        sel.replaceChildren();
+        hospitalsCache.forEach((hospital) => {
+          const option = document.createElement('option');
+          option.value = String(hospital.id || '');
+          option.textContent = `${hospital.name || 'Clinic'} (${hospital.branchPlace || ''})`;
+          sel.append(option);
+        });
         const params = new URLSearchParams(location.search);
         if (params.get('hospital')) sel.value = params.get('hospital');
       } catch {
@@ -181,7 +187,7 @@
       const payload = {
         hospitalId,
         doctorId: doctor.id,
-        operatingDate: new Date().toISOString().slice(0, 10),
+        operatingDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
         arrivalWindow: document.getElementById('windowSelect').value,
         patientName: document.getElementById('patientName').value.trim(),
         mobileNumber: document.getElementById('mobileNumber').value.trim(),
@@ -195,7 +201,8 @@
         const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
         drafts.push(payload);
         localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
-        resultBox.innerHTML = '<div class="banner offline">Saved as offline draft. Not confirmed yet — please retry when internet returns.</div>';
+        resultBox.className = 'banner offline';
+        resultBox.textContent = 'Saved as offline draft. Not confirmed yet — please retry when internet returns.';
         return;
       }
 
@@ -207,16 +214,19 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          resultBox.innerHTML = `<div class="banner offline">${data.error || 'Booking failed'}</div>`;
+          resultBox.className = 'banner offline';
+          resultBox.textContent = String(data.error || 'Booking failed');
           return;
         }
         const b = data.booking;
-        resultBox.innerHTML = `<div class="banner online"><b>Confirmed!</b> Ref: ${b.bookingRef} | Queue: <b>Q-${b.queueNumber}</b> (Estimated consult time is approximate)</div>`;
+        resultBox.className = 'banner online';
+        resultBox.textContent = `Confirmed! Ref: ${b.bookingRef} | Queue: Q-${b.queueNumber} (Estimated consult time is approximate)`;
       } catch {
         const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
         drafts.push(payload);
         localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
-        resultBox.innerHTML = '<div class="banner offline">Network error — saved locally as draft without a queue number. Please retry when connected.</div>';
+        resultBox.className = 'banner offline';
+        resultBox.textContent = 'Network error — saved locally as draft without a queue number. Please retry when connected.';
       }
     });
   </script>
