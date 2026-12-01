@@ -1,5 +1,5 @@
 const CACHE_NAME = 'doctor-visit-pwa-v2';
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/config.js'];
+const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/config.js', '/icons/doctor-visit.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
