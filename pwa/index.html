@@ -144,7 +144,7 @@
   <script src="/config.js"></script>
   <script>
     // Set the Worker origin in pwa/config.js, or route /api/* through a same-origin proxy.
-    const API_BASE = String(window.DOCTOR_VISIT_API_BASE || '').replace(/\\/+$/, '');
+    const API_BASE = String(window.DOCTOR_VISIT_API_BASE || '').replace(/\/+$/, '');
     const DRAFT_KEY = 'doctor_visit_offline_drafts';
 
     if ('serviceWorker' in navigator) {
