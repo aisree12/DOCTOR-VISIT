@@ -578,8 +578,8 @@ async function handleListPublicHospitals(request, url, db, env) {
       publishedContactNumber: Number(doc.publish_contact_to_patients) === 1 ? doc.published_contact_number : '',
       publishContactToPatients: Number(doc.publish_contact_to_patients) === 1,
       avgConsultMinutes: Number(doc.avg_consult_minutes),
-      locationStatus: avail?.location_status || 'IN_TOWN',
-      chamberStatus: avail?.chamber_status || 'IN_CHAMBER_ACTIVE',
+      locationStatus: avail?.location_status || 'NOT_CONFIRMED',
+      chamberStatus: avail?.chamber_status || 'NOT_CONFIRMED',
       scheduleVisible: avail ? Number(avail.schedule_visible) === 1 : true,
       isHolidayOrLeave: avail ? Number(avail.is_holiday_or_leave) === 1 : false,
       breakActive: avail ? Number(avail.break_active) === 1 : false,
@@ -1016,8 +1016,8 @@ async function handleUpdateDoctorStatus(request, db, env, session) {
     .bind(session.hospital_id, doctorId, operatingDate, operatingDate)
     .first();
 
-  const locationStatus = body.locationStatus || existing?.location_status || 'IN_TOWN';
-  const chamberStatus = body.chamberStatus || existing?.chamber_status || 'IN_CHAMBER_ACTIVE';
+  const locationStatus = body.locationStatus || existing?.location_status || 'NOT_CONFIRMED';
+  const chamberStatus = body.chamberStatus || existing?.chamber_status || 'NOT_CONFIRMED';
   const breakActive = body.breakActive !== undefined ? (body.breakActive ? 1 : 0) : Number(existing?.break_active || 0);
   const breakMinutes = body.breakMinutes !== undefined ? Number(body.breakMinutes) : Number(existing?.break_minutes || 0);
   const delayMinutes = body.delayMinutes !== undefined ? Number(body.delayMinutes) : Number(existing?.delay_minutes || 0);
@@ -1077,8 +1077,8 @@ async function handleSetDoctorAvailability(request, db, env, session) {
   const endDate = String(body.endDate || startDate).trim();
   const scheduleVisible = body.scheduleVisible !== false ? 1 : 0;
   const isHolidayOrLeave = Boolean(body.isHolidayOrLeave) ? 1 : 0;
-  const locationStatus = String(body.locationStatus || 'IN_TOWN');
-  const chamberStatus = String(body.chamberStatus || 'IN_CHAMBER_ACTIVE');
+  const locationStatus = String(body.locationStatus || 'NOT_CONFIRMED');
+  const chamberStatus = String(body.chamberStatus || 'NOT_CONFIRMED');
   const blockedReason = String(body.blockedReason || '').trim();
 
   if (!doctorId || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
@@ -1679,7 +1679,7 @@ async function recalculateAndPersistQueue(db, { hospitalId, doctorId, operatingD
     delayMinutes: Number(avail?.delay_minutes || 0),
     breakActive: Number(avail?.break_active || 0) === 1,
     breakMinutes: Number(avail?.break_minutes || 0),
-    chamberStatus: avail?.chamber_status || 'IN_CHAMBER_ACTIVE'
+    chamberStatus: avail?.chamber_status || 'NOT_CONFIRMED'
   });
 
   const now = new Date().toISOString();
