@@ -37,6 +37,12 @@ Before enabling public bookings:
 6. Confirm the production clinic records and UPI details with the clinic owner.
 7. Review Cloudflare access controls, backups, retention, and privacy notices before inviting patients.
 
+## Patient PWA API connection
+
+The PWA is static HTML and does not automatically receive Cloudflare Pages environment variables inside browser JavaScript. Before publishing the PWA, edit `pwa/config.js` and set `window.DOCTOR_VISIT_API_BASE` to the deployed Worker origin only (for example, `https://your-worker.your-subdomain.workers.dev`, with no `/api` suffix). Alternatively, configure a same-origin `/api/*` proxy and leave the value empty. The Worker `ALLOWED_ORIGINS` must include the exact deployed Pages origin. Never put Worker secrets in `config.js`.
+
+The PWA queue lookup searches the selected clinic and current India-local operating date using either the booking reference or registered mobile number. It requires an online connection. An offline booking draft is stored only on that device; it is not a confirmed appointment and is not automatically submitted. The patient must reconnect and submit again.
+
 ## Validation
 
 The GitHub Actions workflow runs backend tests and Android unit/build tasks on pull requests to `main`. A green pull request check is necessary but does not replace a live production smoke test. No production deployment should be described as complete until real Cloudflare resources and secrets have been configured and tested.
