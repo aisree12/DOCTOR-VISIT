@@ -47,6 +47,8 @@ The PWA is static HTML and does not automatically receive Cloudflare Pages envir
 
 The PWA queue lookup searches the selected clinic and current India-local operating date using either the booking reference or registered mobile number. It requires an online connection. An offline booking draft is stored only on that device; it is not a confirmed appointment and is not automatically submitted. The patient must reconnect and submit again.
 
+The GitHub Actions debug build creates a temporary Android debug keystore on the runner when none exists. This is only for CI validation; it is not the Play Store upload key and must not be used as the permanent production signing identity.
+
 ## Validation
 
 The GitHub Actions workflow runs backend tests and Android unit/build tasks on pull requests to `main`. A green pull request check is necessary but does not replace a live production smoke test. No production deployment should be described as complete until real Cloudflare resources and secrets have been configured and tested.
