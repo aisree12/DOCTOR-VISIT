@@ -17,5 +17,5 @@ test('PWA inline JavaScript and runtime config parse successfully', () => {
   const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
   assert.ok(manifest.icons.some(icon => icon.src === '/icons/doctor-visit.svg'));
   const icon = fs.readFileSync(new URL('../icons/doctor-visit.svg', import.meta.url), 'utf8');
-  assert.match(icon, /<svg[\\s>]/);
+  assert.match(icon, /<svg[\s>]/);
 });
