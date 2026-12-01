@@ -23,6 +23,9 @@ export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, i
   ) {
     return { allowed: false, reason: 'DOCTOR_OUT_OF_STATION' };
   }
+  if (availabilityRow.chamber_status === 'NOT_CONFIRMED' && !isStaffOverride) {
+    return { allowed: false, reason: 'CHAMBER_NOT_CONFIRMED' };
+  }
   if (availabilityRow.chamber_status === 'PAUSED_NOT_IN_CHAMBER' && !isStaffOverride) {
     return { allowed: false, reason: 'CHAMBER_PAUSED' };
   }
@@ -36,7 +39,7 @@ export function recalculateQueueEstimates({
   delayMinutes = 0,
   breakActive = false,
   breakMinutes = 0,
-  chamberStatus = 'IN_CHAMBER_ACTIVE',
+  chamberStatus = 'NOT_CONFIRMED',
   currentClockMinutes = 585
 }) {
   const activeEntry = entries.find((e) => e.status === 'IN_CONSULTATION');
