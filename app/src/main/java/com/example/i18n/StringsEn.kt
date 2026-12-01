@@ -41,6 +41,7 @@ val StringsEn = AppStrings(
     chamberInChamber = "In chamber / Consultation active",
     chamberPaused = "Not in chamber / Consultation paused",
     chamberDelayed = "Delayed",
+    chamberNotConfirmed = "Not confirmed",
     outOfStationBookingWarning = "Doctor is out of station for this date. Online bookings are paused unless the hospital enables an arrangement.",
     pausedBookingWarning = "Consultations are currently paused. New online bookings are temporarily held.",
     delayedNoticeBanner = "Consultations are running behind schedule. Queue estimates have adjusted automatically.",
@@ -78,6 +79,7 @@ val StringsEn = AppStrings(
     errVillageRequired = "Please enter the patient's village or place name.",
     errBookingBlockedOutOfStation = "Cannot book while doctor is out of station without a hospital arrangement.",
     errBookingBlockedPaused = "New bookings are temporarily paused while the chamber is closed.",
+    errBookingBlockedChamberNotConfirmed = "The clinic has not confirmed the doctor’s chamber status yet. Please contact the clinic.",
 
     bookingConfirmedTitle = "Booking Confirmed",
     bookingRefLabel = "Booking Reference",
