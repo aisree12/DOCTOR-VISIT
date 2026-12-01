@@ -1,0 +1,1184 @@
+package com.example.data
+
+import android.content.Context
+import android.util.Base64
+import com.example.BuildConfig
+import com.example.domain.logic.BookingValidator
+import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.Appointment
+import com.example.domain.model.ArrivalWindow
+import com.example.domain.model.BookingType
+import com.example.domain.model.ChamberStatus
+import com.example.domain.model.CloudUsageMetrics
+import com.example.domain.model.DailySummary
+import com.example.domain.model.Doctor
+import com.example.domain.model.DoctorLocationStatus
+import com.example.domain.model.DriveBackupStatus
+import com.example.domain.model.Hospital
+import com.example.domain.model.PaymentMode
+import com.example.domain.model.PaymentState
+import com.example.domain.model.PendingBookingDraft
+import com.example.domain.model.PendingDriveUpload
+import com.example.domain.model.PhoneOwner
+import com.example.domain.model.QueueStatus
+import com.example.domain.model.SavedRegisterRecord
+import com.example.domain.model.ScheduleVisibilityRange
+import com.example.domain.model.StaffMember
+import com.example.domain.model.StaffSession
+import com.example.domain.model.StatusAuditEntry
+import com.example.domain.model.UserRole
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+class Stage2ClinicRepository(
+    context: Context,
+    private val apiClient: CloudflareApiClient = CloudflareApiClient(BuildConfig.DOCTOR_VISIT_API_BASE_URL),
+    private val networkMonitor: NetworkMonitor = NetworkMonitor(context.applicationContext),
+    private val draftStore: OfflineDraftStore = OfflineDraftStore(context.applicationContext),
+    private val localRepo: DemoClinicRepository = DemoClinicRepository()
+) : ClinicRepository {
+
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val hospitals: StateFlow<List<Hospital>> = localRepo.hospitals
+    override val doctors: StateFlow<List<Doctor>> = localRepo.doctors
+    override val activeHospitalId: StateFlow<String> = localRepo.activeHospitalId
+    override val appointments: StateFlow<List<Appointment>> = localRepo.appointments
+    override val staffMembers: StateFlow<List<StaffMember>> = localRepo.staffMembers
+    override val auditLogs: StateFlow<List<StatusAuditEntry>> = localRepo.auditLogs
+    override val savedRegisters: StateFlow<List<SavedRegisterRecord>> = localRepo.savedRegisters
+    override val activeDateIso: StateFlow<String> = localRepo.activeDateIso
+
+    override val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
+    override val backendConfigured: Boolean get() = apiClient.isConfigured
+
+    private val _staffSession = MutableStateFlow<StaffSession?>(null)
+    override val staffSession: StateFlow<StaffSession?> = _staffSession.asStateFlow()
+
+    private val _adminClaimRequired = MutableStateFlow(true)
+    override val adminClaimRequired: StateFlow<Boolean> = _adminClaimRequired.asStateFlow()
+
+    private val _pendingBookingDrafts = MutableStateFlow(draftStore.loadPendingDrafts())
+    override val pendingBookingDrafts: StateFlow<List<PendingBookingDraft>> = _pendingBookingDrafts.asStateFlow()
+
+    private val _pendingDriveUploads = MutableStateFlow(draftStore.loadPendingDriveUploads())
+    override val pendingDriveUploads: StateFlow<List<PendingDriveUpload>> = _pendingDriveUploads.asStateFlow()
+
+    private val _usageMetrics = MutableStateFlow(CloudUsageMetrics())
+    override val usageMetrics: StateFlow<CloudUsageMetrics> = _usageMetrics.asStateFlow()
+
+    init {
+        refreshLocalAdminClaimFlag(activeHospitalId.value)
+        repoScope.launch {
+            checkBootstrapStatus(activeHospitalId.value)
+            if (apiClient.isConfigured && isOnline.value) {
+                refreshFromBackend()
+            }
+        }
+    }
+
+    private fun activeSessionOrNull(): StaffSession? {
+        val current = _staffSession.value ?: return null
+        if (System.currentTimeMillis() > current.expiresAtMs) {
+            _staffSession.value = null
+            return null
+        }
+        return current
+    }
+
+    private fun refreshLocalAdminClaimFlag(hospitalId: String) {
+        val creds = draftStore.loadLocalStaffCredentials()
+        _adminClaimRequired.value = creds.none { it.hospitalId == hospitalId }
+    }
+
+    override fun selectHospital(hospitalId: String) {
+        val previous = activeHospitalId.value
+        localRepo.selectHospital(hospitalId)
+        if (previous != hospitalId) {
+            // Do not carry a session from Hospital A into Hospital B
+            val sess = _staffSession.value
+            if (sess != null && sess.hospitalId != hospitalId) {
+                _staffSession.value = null
+            }
+            refreshLocalAdminClaimFlag(hospitalId)
+            repoScope.launch { checkBootstrapStatus(hospitalId) }
+        }
+    }
+
+    override fun createBooking(
+        hospitalId: String,
+        doctorId: String,
+        dateIso: String,
+        arrivalWindow: ArrivalWindow,
+        patientName: String,
+        mobileNumber: String,
+        phoneOwner: PhoneOwner,
+        villagePlace: String,
+        bookingType: BookingType,
+        payTokenNowViaUpi: Boolean,
+        notes: String,
+        staffOverride: Boolean
+    ): Result<Appointment> {
+        val hospital = hospitals.value.firstOrNull { it.id == hospitalId }
+            ?: return Result.failure(IllegalArgumentException("Hospital not found"))
+        val doctor = doctors.value.firstOrNull { it.id == doctorId }
+            ?: return Result.failure(IllegalArgumentException("Doctor not found"))
+
+        val issues = BookingValidator.validatePatientForm(patientName, mobileNumber, villagePlace)
+        if (issues.isNotEmpty()) {
+            return Result.failure(IllegalArgumentException(issues.first().name))
+        }
+
+        val block = BookingValidator.checkBookingAllowed(doctor, hospital, dateIso, staffOverride)
+        if (block != null) {
+            return Result.failure(IllegalStateException(block.name))
+        }
+
+        // Offline patient bookings MUST NOT generate a fake live queue number
+        if (!isOnline.value && bookingType == BookingType.ONLINE_PATIENT) {
+            val draft = saveOfflineDraft(
+                hospitalId = hospitalId,
+                doctorId = doctorId,
+                dateIso = dateIso,
+                arrivalWindow = arrivalWindow,
+                patientName = patientName,
+                mobileNumber = mobileNumber,
+                phoneOwner = phoneOwner,
+                villagePlace = villagePlace,
+                payTokenNowViaUpi = payTokenNowViaUpi,
+                lastError = "Offline — saved locally, not confirmed"
+            )
+            return Result.failure(OfflineDraftSavedException(draft))
+        }
+
+        return localRepo.createBooking(
+            hospitalId = hospitalId,
+            doctorId = doctorId,
+            dateIso = dateIso,
+            arrivalWindow = arrivalWindow,
+            patientName = patientName,
+            mobileNumber = mobileNumber,
+            phoneOwner = phoneOwner,
+            villagePlace = villagePlace,
+            bookingType = bookingType,
+            payTokenNowViaUpi = payTokenNowViaUpi,
+            notes = notes,
+            staffOverride = staffOverride
+        )
+    }
+
+    override suspend fun submitBookingAsync(
+        hospitalId: String,
+        doctorId: String,
+        dateIso: String,
+        arrivalWindow: ArrivalWindow,
+        patientName: String,
+        mobileNumber: String,
+        phoneOwner: PhoneOwner,
+        villagePlace: String,
+        bookingType: BookingType,
+        payTokenNowViaUpi: Boolean,
+        notes: String,
+        staffOverride: Boolean
+    ): Result<Appointment> {
+        val hospital = hospitals.value.firstOrNull { it.id == hospitalId }
+            ?: return Result.failure(IllegalArgumentException("Hospital not found"))
+        val doctor = doctors.value.firstOrNull { it.id == doctorId }
+            ?: return Result.failure(IllegalArgumentException("Doctor not found"))
+
+        val issues = BookingValidator.validatePatientForm(patientName, mobileNumber, villagePlace)
+        if (issues.isNotEmpty()) {
+            return Result.failure(IllegalArgumentException(issues.first().name))
+        }
+
+        val block = BookingValidator.checkBookingAllowed(doctor, hospital, dateIso, staffOverride)
+        if (block != null) {
+            return Result.failure(IllegalStateException(block.name))
+        }
+
+        if (!isOnline.value) {
+            if (bookingType == BookingType.ONLINE_PATIENT) {
+                val draft = saveOfflineDraft(
+                    hospitalId = hospitalId,
+                    doctorId = doctorId,
+                    dateIso = dateIso,
+                    arrivalWindow = arrivalWindow,
+                    patientName = patientName,
+                    mobileNumber = mobileNumber,
+                    phoneOwner = phoneOwner,
+                    villagePlace = villagePlace,
+                    payTokenNowViaUpi = payTokenNowViaUpi,
+                    lastError = "Device offline"
+                )
+                return Result.failure(OfflineDraftSavedException(draft))
+            }
+            // Counter / walk-in registration by logged-in clinic staff can still operate offline locally
+            return localRepo.createBooking(
+                hospitalId, doctorId, dateIso, arrivalWindow, patientName, mobileNumber,
+                phoneOwner, villagePlace, bookingType, payTokenNowViaUpi, notes, staffOverride
+            )
+        }
+
+        if (apiClient.isConfigured) {
+            val sess = activeSessionOrNull()
+            val isStaffCall = bookingType != BookingType.ONLINE_PATIENT && sess != null
+            val idempotencyKey = "bk_${UUID.randomUUID()}"
+            val remoteResult = apiClient.createBooking(
+                token = sess?.token,
+                isStaffCall = isStaffCall,
+                hospitalId = hospitalId,
+                doctorId = doctorId,
+                operatingDate = dateIso,
+                arrivalWindow = arrivalWindow,
+                patientName = patientName.trim(),
+                mobileNumber = mobileNumber.filter(Char::isDigit),
+                phoneOwner = phoneOwner,
+                villagePlace = villagePlace.trim(),
+                bookingType = bookingType,
+                payTokenNowViaUpi = payTokenNowViaUpi,
+                idempotencyKey = idempotencyKey,
+                notes = notes.trim(),
+                staffOverride = staffOverride
+            )
+            remoteResult.onSuccess { json ->
+                val bookingObj = json.getJSONObject("booking")
+                val appt = Appointment(
+                    id = bookingObj.getString("id"),
+                    bookingRef = bookingObj.getString("bookingRef"),
+                    qrVerificationToken = bookingObj.optString("qrVerificationToken", bookingObj.getString("bookingRef")),
+                    hospitalId = hospitalId,
+                    doctorId = doctorId,
+                    dateIso = bookingObj.optString("operatingDate", dateIso),
+                    queueNumber = bookingObj.getInt("queueNumber"),
+                    patientName = patientName.trim(),
+                    mobileNumber = mobileNumber.filter(Char::isDigit),
+                    phoneOwner = phoneOwner,
+                    villagePlace = villagePlace.trim(),
+                    arrivalWindow = arrivalWindow,
+                    estimatedConsultMinutes = bookingObj.optInt("estimatedConsultMinutes", arrivalWindow.startMinutesFromMidnight),
+                    bookingType = bookingType,
+                    status = QueueStatus.valueOf(bookingObj.optString("status", "WAITING")),
+                    feeTotal = bookingObj.optInt("feeRupees", hospital.consultationFee),
+                    tokenPaid = bookingObj.optInt("tokenPaidRupees", 0),
+                    balanceDue = bookingObj.optInt("balanceDueRupees", hospital.consultationFee),
+                    paymentMode = PaymentMode.valueOf(bookingObj.optString("paymentMode", "UNPAID")),
+                    paymentState = PaymentState.valueOf(bookingObj.optString("verificationState", "PENDING")),
+                    notes = notes.trim(),
+                    createdAtDisplay = currentClockText()
+                )
+                refreshFromBackend()
+                return Result.success(appt)
+            }.onFailure { err ->
+                if (err is IOException && bookingType == BookingType.ONLINE_PATIENT) {
+                    val draft = saveOfflineDraft(
+                        hospitalId = hospitalId,
+                        doctorId = doctorId,
+                        dateIso = dateIso,
+                        arrivalWindow = arrivalWindow,
+                        patientName = patientName,
+                        mobileNumber = mobileNumber,
+                        phoneOwner = phoneOwner,
+                        villagePlace = villagePlace,
+                        payTokenNowViaUpi = payTokenNowViaUpi,
+                        lastError = err.message ?: "Network timeout"
+                    )
+                    return Result.failure(OfflineDraftSavedException(draft))
+                }
+                return Result.failure(err)
+            }
+        }
+
+        return localRepo.createBooking(
+            hospitalId = hospitalId,
+            doctorId = doctorId,
+            dateIso = dateIso,
+            arrivalWindow = arrivalWindow,
+            patientName = patientName,
+            mobileNumber = mobileNumber,
+            phoneOwner = phoneOwner,
+            villagePlace = villagePlace,
+            bookingType = bookingType,
+            payTokenNowViaUpi = payTokenNowViaUpi,
+            notes = notes,
+            staffOverride = staffOverride
+        )
+    }
+
+    private fun saveOfflineDraft(
+        hospitalId: String,
+        doctorId: String,
+        dateIso: String,
+        arrivalWindow: ArrivalWindow,
+        patientName: String,
+        mobileNumber: String,
+        phoneOwner: PhoneOwner,
+        villagePlace: String,
+        payTokenNowViaUpi: Boolean,
+        lastError: String
+    ): PendingBookingDraft {
+        val draft = PendingBookingDraft(
+            id = "drf_${UUID.randomUUID().toString().take(8)}",
+            hospitalId = hospitalId,
+            doctorId = doctorId,
+            dateIso = dateIso,
+            arrivalWindow = arrivalWindow,
+            patientName = patientName.trim(),
+            mobileNumber = mobileNumber.filter(Char::isDigit),
+            phoneOwner = phoneOwner,
+            villagePlace = villagePlace.trim(),
+            payTokenNowViaUpi = payTokenNowViaUpi,
+            idempotencyKey = "bk_${UUID.randomUUID()}",
+            createdAtDisplay = currentClockText(),
+            lastError = lastError
+        )
+        val next = _pendingBookingDrafts.value + draft
+        _pendingBookingDrafts.value = next
+        draftStore.savePendingDrafts(next)
+        return draft
+    }
+
+    override suspend fun retryPendingBookingDrafts(): Int {
+        networkMonitor.refresh()
+        if (!isOnline.value) return 0
+        val current = _pendingBookingDrafts.value
+        if (current.isEmpty()) return 0
+
+        val remaining = mutableListOf<PendingBookingDraft>()
+        var syncedCount = 0
+
+        for (draft in current) {
+            val res = if (apiClient.isConfigured) {
+                apiClient.createBooking(
+                    token = activeSessionOrNull()?.token,
+                    isStaffCall = false,
+                    hospitalId = draft.hospitalId,
+                    doctorId = draft.doctorId,
+                    operatingDate = draft.dateIso,
+                    arrivalWindow = draft.arrivalWindow,
+                    patientName = draft.patientName,
+                    mobileNumber = draft.mobileNumber,
+                    phoneOwner = draft.phoneOwner,
+                    villagePlace = draft.villagePlace,
+                    bookingType = BookingType.ONLINE_PATIENT,
+                    payTokenNowViaUpi = draft.payTokenNowViaUpi,
+                    idempotencyKey = draft.idempotencyKey,
+                    notes = "Synced from offline draft",
+                    staffOverride = false
+                ).map { Unit }
+            } else {
+                localRepo.createBooking(
+                    hospitalId = draft.hospitalId,
+                    doctorId = draft.doctorId,
+                    dateIso = draft.dateIso,
+                    arrivalWindow = draft.arrivalWindow,
+                    patientName = draft.patientName,
+                    mobileNumber = draft.mobileNumber,
+                    phoneOwner = draft.phoneOwner,
+                    villagePlace = draft.villagePlace,
+                    bookingType = BookingType.ONLINE_PATIENT,
+                    payTokenNowViaUpi = draft.payTokenNowViaUpi,
+                    notes = "Synced from offline draft"
+                ).map { Unit }
+            }
+
+            if (res.isSuccess) {
+                syncedCount += 1
+            } else {
+                val msg = res.exceptionOrNull()?.message ?: "Sync failed"
+                // Keep draft only on transient error; drop blocked/invalid drafts only after updating error
+                remaining += draft.copy(lastError = msg)
+            }
+        }
+
+        _pendingBookingDrafts.value = remaining
+        draftStore.savePendingDrafts(remaining)
+        if (syncedCount > 0 && apiClient.isConfigured) {
+            refreshFromBackend()
+        }
+        return syncedCount
+    }
+
+    override fun startConsultation(appointmentId: String) {
+        localRepo.startConsultation(appointmentId)
+        syncQueueAction(appointmentId, "START_CONSULTATION")
+    }
+
+    override fun completeConsultation(appointmentId: String) {
+        localRepo.completeConsultation(appointmentId)
+        syncQueueAction(appointmentId, "COMPLETE_CONSULTATION")
+    }
+
+    override fun markAbsent(appointmentId: String) {
+        localRepo.markAbsent(appointmentId)
+        syncQueueAction(appointmentId, "MARK_ABSENT")
+    }
+
+    override fun cancelAppointment(appointmentId: String) {
+        localRepo.cancelAppointment(appointmentId)
+        syncQueueAction(appointmentId, "CANCEL")
+    }
+
+    override fun toggleEmergencyPriority(appointmentId: String) {
+        localRepo.toggleEmergencyPriority(appointmentId)
+        syncQueueAction(appointmentId, "TOGGLE_EMERGENCY")
+    }
+
+    private fun syncQueueAction(appointmentId: String, action: String) {
+        val sess = activeSessionOrNull() ?: return
+        if (!apiClient.isConfigured || !isOnline.value) return
+        repoScope.launch {
+            apiClient.performQueueAction(sess.token, appointmentId, action)
+        }
+    }
+
+    override fun updateDoctorLocationStatus(
+        doctorId: String,
+        status: DoctorLocationStatus,
+        staffName: String,
+        staffRole: UserRole
+    ) {
+        localRepo.updateDoctorLocationStatus(doctorId, status, staffName, staffRole)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            repoScope.launch {
+                apiClient.updateDoctorStatus(
+                    token = sess.token,
+                    doctorId = doctorId,
+                    operatingDate = activeDateIso.value,
+                    locationStatus = status
+                )
+            }
+        }
+    }
+
+    override fun updateDoctorChamberStatus(
+        doctorId: String,
+        status: ChamberStatus,
+        delayMinutes: Int,
+        staffName: String,
+        staffRole: UserRole
+    ) {
+        localRepo.updateDoctorChamberStatus(doctorId, status, delayMinutes, staffName, staffRole)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            repoScope.launch {
+                apiClient.updateDoctorStatus(
+                    token = sess.token,
+                    doctorId = doctorId,
+                    operatingDate = activeDateIso.value,
+                    chamberStatus = status,
+                    delayMinutes = if (status == ChamberStatus.DELAYED) maxOf(15, delayMinutes) else 0,
+                    breakActive = if (status == ChamberStatus.IN_CHAMBER_ACTIVE) false else null
+                )
+            }
+        }
+    }
+
+    override fun addBreak(doctorId: String, minutes: Int, staffName: String, staffRole: UserRole) {
+        localRepo.addBreak(doctorId, minutes, staffName, staffRole)
+        val doc = doctors.value.firstOrNull { it.id == doctorId }
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value && doc != null) {
+            repoScope.launch {
+                apiClient.updateDoctorStatus(
+                    token = sess.token,
+                    doctorId = doctorId,
+                    operatingDate = activeDateIso.value,
+                    chamberStatus = ChamberStatus.PAUSED_NOT_IN_CHAMBER,
+                    breakActive = true,
+                    breakMinutes = doc.breakMinutes
+                )
+            }
+        }
+    }
+
+    override fun resumeEarly(doctorId: String, staffName: String, staffRole: UserRole) {
+        localRepo.resumeEarly(doctorId, staffName, staffRole)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            repoScope.launch {
+                apiClient.updateDoctorStatus(
+                    token = sess.token,
+                    doctorId = doctorId,
+                    operatingDate = activeDateIso.value,
+                    chamberStatus = ChamberStatus.IN_CHAMBER_ACTIVE,
+                    breakActive = false,
+                    breakMinutes = 0,
+                    delayMinutes = 0
+                )
+            }
+        }
+    }
+
+    override fun extendConsultationHours(doctorId: String, extraMinutes: Int, staffName: String, staffRole: UserRole) {
+        localRepo.extendConsultationHours(doctorId, extraMinutes, staffName, staffRole)
+    }
+
+    override fun setFutureLocationStatus(doctorId: String, dateIso: String, status: DoctorLocationStatus, note: String) {
+        localRepo.setFutureLocationStatus(doctorId, dateIso, status, note)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            repoScope.launch {
+                apiClient.setScheduleVisibilityRange(
+                    token = sess.token,
+                    doctorId = doctorId,
+                    startDate = dateIso,
+                    endDate = dateIso,
+                    scheduleVisible = true,
+                    isHolidayOrLeave = status == DoctorLocationStatus.OUT_OF_STATION,
+                    locationStatus = status,
+                    blockedReason = note
+                )
+            }
+        }
+    }
+
+    override fun setScheduleVisibility(
+        doctorId: String,
+        startDateIso: String,
+        endDateIso: String,
+        scheduleVisible: Boolean,
+        isHolidayOrLeave: Boolean,
+        locationStatus: DoctorLocationStatus,
+        blockedReason: String,
+        staffName: String,
+        staffRole: UserRole
+    ) {
+        localRepo.setScheduleVisibility(
+            doctorId = doctorId,
+            startDateIso = startDateIso,
+            endDateIso = endDateIso,
+            scheduleVisible = scheduleVisible,
+            isHolidayOrLeave = isHolidayOrLeave,
+            locationStatus = locationStatus,
+            blockedReason = blockedReason,
+            staffName = staffName,
+            staffRole = staffRole
+        )
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            repoScope.launch {
+                apiClient.setScheduleVisibilityRange(
+                    token = sess.token,
+                    doctorId = doctorId,
+                    startDate = startDateIso,
+                    endDate = endDateIso,
+                    scheduleVisible = scheduleVisible,
+                    isHolidayOrLeave = isHolidayOrLeave,
+                    locationStatus = locationStatus,
+                    blockedReason = blockedReason
+                )
+            }
+        }
+    }
+
+    override fun togglePublishDoctorPhone(doctorId: String, publish: Boolean) {
+        localRepo.togglePublishDoctorPhone(doctorId, publish)
+        val doc = doctors.value.firstOrNull { it.id == doctorId } ?: return
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value && sess.role == UserRole.ADMIN) {
+            repoScope.launch {
+                apiClient.updateDoctorProfile(
+                    token = sess.token,
+                    doctorId = doc.id,
+                    name = doc.name,
+                    speciality = doc.speciality,
+                    publishContactToPatients = publish,
+                    avgConsultMinutes = doc.avgConsultMinutes
+                )
+            }
+        }
+    }
+
+    override fun submitUpiTransactionRef(appointmentId: String, transactionRef: String, staffName: String) {
+        localRepo.submitUpiTransactionRef(appointmentId, transactionRef, staffName)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            repoScope.launch {
+                apiClient.updatePayment(
+                    token = sess.token,
+                    appointmentId = appointmentId,
+                    action = "SUBMIT_UPI_REF",
+                    transactionRef = transactionRef.trim()
+                )
+            }
+        }
+    }
+
+    override fun updatePayment(
+        appointmentId: String,
+        mode: PaymentMode,
+        state: PaymentState,
+        tokenPaid: Int,
+        balanceDue: Int,
+        notes: String?,
+        verifiedByStaff: String,
+        transactionRef: String?
+    ) {
+        localRepo.updatePayment(appointmentId, mode, state, tokenPaid, balanceDue, notes, verifiedByStaff, transactionRef)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            val action = when (state) {
+                PaymentState.COLLECTED -> "COLLECT_CASH"
+                PaymentState.VERIFIED -> "VERIFY_UPI"
+                PaymentState.BALANCE_DUE -> "MARK_BALANCE_DUE"
+                PaymentState.REFUNDED -> "REFUND"
+                PaymentState.PENDING -> "SUBMIT_UPI_REF"
+            }
+            repoScope.launch {
+                apiClient.updatePayment(
+                    token = sess.token,
+                    appointmentId = appointmentId,
+                    action = action,
+                    transactionRef = transactionRef.orEmpty(),
+                    note = notes.orEmpty()
+                )
+            }
+        }
+    }
+
+    override fun updateHospitalConfig(hospital: Hospital) {
+        localRepo.updateHospitalConfig(hospital)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value && sess.role == UserRole.ADMIN) {
+            repoScope.launch {
+                apiClient.updateHospitalSettings(
+                    token = sess.token,
+                    name = hospital.name,
+                    branchPlace = hospital.branchPlace,
+                    address = hospital.address,
+                    contactNumber = hospital.contactNumber,
+                    upiId = hospital.upiId,
+                    upiRecipientName = hospital.upiRecipientName,
+                    consultationFeeRupees = hospital.consultationFee,
+                    defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
+                    retentionPolicyDays = hospital.retentionPolicyDays
+                )
+            }
+        }
+    }
+
+    override fun updateDoctorProfile(doctor: Doctor) {
+        localRepo.updateDoctorProfile(doctor)
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value && sess.role == UserRole.ADMIN) {
+            repoScope.launch {
+                apiClient.updateDoctorProfile(
+                    token = sess.token,
+                    doctorId = doctor.id,
+                    name = doctor.name,
+                    speciality = doctor.speciality,
+                    publishContactToPatients = doctor.publishContactToPatients,
+                    avgConsultMinutes = doctor.avgConsultMinutes
+                )
+            }
+        }
+    }
+
+    override fun toggleStaffPermission(
+        staffId: String,
+        canUpdateStatus: Boolean?,
+        canVerifyUpi: Boolean?,
+        canCloseRegister: Boolean?
+    ) {
+        localRepo.toggleStaffPermission(staffId, canUpdateStatus, canVerifyUpi, canCloseRegister)
+        val updated = staffMembers.value.firstOrNull { it.id == staffId } ?: return
+        val sess = activeSessionOrNull() ?: return
+        if (apiClient.isConfigured && isOnline.value && sess.role == UserRole.ADMIN) {
+            repoScope.launch {
+                apiClient.updateStaffPermissions(
+                    token = sess.token,
+                    staffUserId = updated.id,
+                    canUpdateDoctorStatus = updated.canUpdateDoctorStatus,
+                    canVerifyUpi = updated.canVerifyUpi,
+                    canCloseRegister = updated.canCloseRegister
+                )
+            }
+        }
+    }
+
+    override fun recordSavedRegister(
+        hospital: Hospital,
+        doctor: Doctor,
+        closingTimeDisplay: String,
+        filePath: String,
+        summary: DailySummary
+    ): SavedRegisterRecord {
+        return localRepo.recordSavedRegister(hospital, doctor, closingTimeDisplay, filePath, summary)
+    }
+
+    override fun startFreshTomorrow(newDateIso: String, staffName: String, registerFilePath: String?) {
+        val currentDate = activeDateIso.value
+        val hospId = activeHospitalId.value
+        val doc = doctors.value.firstOrNull { it.hospitalId == hospId } ?: doctors.value.firstOrNull()
+        val lastReg = savedRegisters.value.firstOrNull()
+
+        localRepo.startFreshTomorrow(newDateIso, staffName, registerFilePath)
+
+        val pdfFile = registerFilePath?.let { File(it) } ?: lastReg?.let { File(it.filePath) }
+        val sess = activeSessionOrNull()
+
+        if (pdfFile != null && pdfFile.exists()) {
+            if (apiClient.isConfigured && isOnline.value && sess != null && doc != null) {
+                repoScope.launch {
+                    val b64 = Base64.encodeToString(pdfFile.readBytes(), Base64.NO_WRAP)
+                    val res = apiClient.closeDailyRegister(
+                        token = sess.token,
+                        doctorId = doc.id,
+                        operatingDate = currentDate,
+                        idempotencyKey = "$hospId:${doc.id}:$currentDate",
+                        closingTimeDisplay = lastReg?.closingTimeDisplay ?: currentClockText(),
+                        localPdfFilename = pdfFile.name,
+                        pdfBase64 = b64
+                    )
+                    res.onSuccess { json ->
+                        val status = json.optString("driveBackupStatus", "PENDING_RETRY")
+                        if (status == "PENDING_RETRY") {
+                            enqueuePendingDriveUpload(
+                                registerId = json.optString("registerId", lastReg?.id.orEmpty()),
+                                hospitalId = hospId,
+                                operatingDate = currentDate,
+                                localFilePath = pdfFile.absolutePath
+                            )
+                        }
+                    }.onFailure {
+                        enqueuePendingDriveUpload(
+                            registerId = lastReg?.id.orEmpty(),
+                            hospitalId = hospId,
+                            operatingDate = currentDate,
+                            localFilePath = pdfFile.absolutePath
+                        )
+                    }
+                }
+            } else {
+                val hosp = hospitals.value.firstOrNull { it.id == hospId }
+                if (hosp?.googleDriveConnected == true) {
+                    enqueuePendingDriveUpload(
+                        registerId = lastReg?.id.orEmpty(),
+                        hospitalId = hospId,
+                        operatingDate = currentDate,
+                        localFilePath = pdfFile.absolutePath
+                    )
+                }
+            }
+        }
+    }
+
+    private fun enqueuePendingDriveUpload(
+        registerId: String,
+        hospitalId: String,
+        operatingDate: String,
+        localFilePath: String
+    ) {
+        val nextItem = PendingDriveUpload(
+            registerId = registerId.ifBlank { "reg_$operatingDate" },
+            hospitalId = hospitalId,
+            operatingDate = operatingDate,
+            localFilePath = localFilePath,
+            lastAttemptDisplay = currentClockText()
+        )
+        val filtered = _pendingDriveUploads.value.filterNot { it.registerId == nextItem.registerId }
+        val next = listOf(nextItem) + filtered
+        _pendingDriveUploads.value = next
+        draftStore.savePendingDriveUploads(next)
+    }
+
+    override suspend fun checkBootstrapStatus(hospitalId: String) {
+        if (apiClient.isConfigured && isOnline.value) {
+            apiClient.checkBootstrapStatus(hospitalId).onSuccess { required ->
+                _adminClaimRequired.value = required
+                return
+            }
+        }
+        refreshLocalAdminClaimFlag(hospitalId)
+    }
+
+    override suspend fun bootstrapAdmin(
+        hospitalId: String,
+        username: String,
+        fullName: String,
+        password: String
+    ): Result<StaffSession> {
+        val cleanUser = username.trim().lowercase(Locale.US)
+        val cleanName = fullName.trim()
+        if (cleanUser.length < 3 || cleanName.length < 2 || password.length < 8) {
+            return Result.failure(IllegalArgumentException("Provide username (>=3), full name, and password (>=8 chars)."))
+        }
+
+        if (apiClient.isConfigured && isOnline.value) {
+            val res = apiClient.bootstrapAdmin(hospitalId, cleanUser, cleanName, password)
+            res.onSuccess { session ->
+                _staffSession.value = session
+                _adminClaimRequired.value = false
+                refreshFromBackend()
+                return Result.success(session)
+            }
+            return res
+        }
+
+        // Offline / local pilot claim using PBKDF2-SHA256 with random salt (zero hardcoded passwords)
+        val existing = draftStore.loadLocalStaffCredentials()
+        if (existing.any { it.hospitalId == hospitalId }) {
+            return Result.failure(IllegalStateException("Hospital administrator already claimed. Use Staff Sign-In."))
+        }
+        val (hashHex, saltHex) = OfflineDraftStore.hashPasswordPbkdf2(password)
+        val staffId = "staff_${UUID.randomUUID().toString().take(8)}"
+        val newCred = LocalStaffCredential(
+            id = staffId,
+            hospitalId = hospitalId,
+            username = cleanUser,
+            fullName = cleanName,
+            role = UserRole.ADMIN,
+            passwordHashHex = hashHex,
+            saltHex = saltHex,
+            canUpdateDoctorStatus = true,
+            canVerifyUpi = true,
+            canCloseRegister = true
+        )
+        draftStore.saveLocalStaffCredentials(existing + newCred)
+        _adminClaimRequired.value = false
+
+        val session = StaffSession(
+            token = "local_${UUID.randomUUID()}",
+            staffId = staffId,
+            hospitalId = hospitalId,
+            username = cleanUser,
+            fullName = cleanName,
+            role = UserRole.ADMIN,
+            expiresAtMs = System.currentTimeMillis() + 12 * 60 * 60 * 1000L,
+            canUpdateDoctorStatus = true,
+            canVerifyUpi = true,
+            canCloseRegister = true,
+            canManageStaff = true,
+            canManageDrive = true
+        )
+        _staffSession.value = session
+        return Result.success(session)
+    }
+
+    override suspend fun login(hospitalId: String, username: String, password: String): Result<StaffSession> {
+        val cleanUser = username.trim().lowercase(Locale.US)
+        if (cleanUser.isBlank() || password.isBlank()) {
+            return Result.failure(IllegalArgumentException("Username and password are required."))
+        }
+
+        if (apiClient.isConfigured && isOnline.value) {
+            val res = apiClient.login(hospitalId, cleanUser, password)
+            res.onSuccess { session ->
+                _staffSession.value = session
+                refreshFromBackend()
+                return Result.success(session)
+            }
+            return res
+        }
+
+        val creds = draftStore.loadLocalStaffCredentials()
+        val match = creds.firstOrNull { it.hospitalId == hospitalId && it.username == cleanUser }
+            ?: return Result.failure(IllegalArgumentException("Invalid username or password for this clinic."))
+        if (!OfflineDraftStore.verifyPasswordPbkdf2(password, match.passwordHashHex, match.saltHex)) {
+            return Result.failure(IllegalArgumentException("Invalid username or password for this clinic."))
+        }
+
+        val isAdmin = match.role == UserRole.ADMIN
+        val session = StaffSession(
+            token = "local_${UUID.randomUUID()}",
+            staffId = match.id,
+            hospitalId = match.hospitalId,
+            username = match.username,
+            fullName = match.fullName,
+            role = match.role,
+            expiresAtMs = System.currentTimeMillis() + 12 * 60 * 60 * 1000L,
+            canUpdateDoctorStatus = match.canUpdateDoctorStatus || isAdmin || match.role == UserRole.DOCTOR,
+            canVerifyUpi = match.canVerifyUpi || isAdmin,
+            canCloseRegister = match.canCloseRegister || isAdmin,
+            canManageStaff = isAdmin,
+            canManageDrive = isAdmin
+        )
+        _staffSession.value = session
+        return Result.success(session)
+    }
+
+    override suspend fun logout() {
+        val sess = _staffSession.value
+        if (sess != null && apiClient.isConfigured && isOnline.value && !sess.token.startsWith("local_")) {
+            apiClient.logout(sess.token)
+        }
+        _staffSession.value = null
+    }
+
+    override suspend fun requestPasswordReset(username: String): Result<String> {
+        val sess = activeSessionOrNull()
+            ?: return Result.failure(IllegalStateException("Administrator sign-in required"))
+        if (sess.role != UserRole.ADMIN) {
+            return Result.failure(IllegalStateException("Only Hospital Administrator can issue reset codes"))
+        }
+        val cleanUser = username.trim().lowercase(Locale.US)
+        if (apiClient.isConfigured && isOnline.value) {
+            return apiClient.requestPasswordReset(sess.token, cleanUser)
+        }
+
+        val creds = draftStore.loadLocalStaffCredentials()
+        val target = creds.firstOrNull { it.hospitalId == sess.hospitalId && it.username == cleanUser }
+            ?: return Result.failure(IllegalArgumentException("Staff account not found in this hospital"))
+
+        val codeBytes = ByteArray(4).also { SecureRandom().nextBytes(it) }
+        val resetCode = codeBytes.joinToString("") { "%02X".format(it) }
+        val (codeHash, _) = OfflineDraftStore.hashPasswordPbkdf2(resetCode, target.saltHex)
+        val expiresMs = System.currentTimeMillis() + 15 * 60 * 1000L
+
+        draftStore.saveLocalStaffCredentials(
+            creds.map {
+                if (it.id == target.id) it.copy(resetCodeHashHex = codeHash, resetExpiresMs = expiresMs) else it
+            }
+        )
+        return Result.success(resetCode)
+    }
+
+    override suspend fun confirmPasswordReset(
+        hospitalId: String,
+        username: String,
+        resetCode: String,
+        newPassword: String
+    ): Result<Unit> {
+        val cleanUser = username.trim().lowercase(Locale.US)
+        val cleanCode = resetCode.trim().uppercase(Locale.US)
+        if (cleanUser.isBlank() || cleanCode.isBlank() || newPassword.length < 8) {
+            return Result.failure(IllegalArgumentException("Reset code and new password (>=8 chars) required"))
+        }
+
+        if (apiClient.isConfigured && isOnline.value) {
+            return apiClient.confirmPasswordReset(hospitalId, cleanUser, cleanCode, newPassword)
+        }
+
+        val creds = draftStore.loadLocalStaffCredentials()
+        val target = creds.firstOrNull { it.hospitalId == hospitalId && it.username == cleanUser }
+            ?: return Result.failure(IllegalArgumentException("Staff account not found"))
+        if (System.currentTimeMillis() > target.resetExpiresMs || target.resetCodeHashHex.isBlank()) {
+            return Result.failure(IllegalArgumentException("Reset code expired"))
+        }
+        if (!OfflineDraftStore.verifyPasswordPbkdf2(cleanCode, target.resetCodeHashHex, target.saltHex)) {
+            return Result.failure(IllegalArgumentException("Invalid reset code"))
+        }
+
+        val (newHash, newSalt) = OfflineDraftStore.hashPasswordPbkdf2(newPassword)
+        draftStore.saveLocalStaffCredentials(
+            creds.map {
+                if (it.id == target.id) {
+                    it.copy(
+                        passwordHashHex = newHash,
+                        saltHex = newSalt,
+                        resetCodeHashHex = "",
+                        resetExpiresMs = 0L
+                    )
+                } else it
+            }
+        )
+        return Result.success(Unit)
+    }
+
+    override suspend fun createStaffAccount(
+        username: String,
+        fullName: String,
+        role: UserRole,
+        password: String,
+        canUpdateDoctorStatus: Boolean,
+        canVerifyUpi: Boolean,
+        canCloseRegister: Boolean
+    ): Result<StaffMember> {
+        val sess = activeSessionOrNull()
+            ?: return Result.failure(IllegalStateException("Administrator sign-in required"))
+        if (sess.role != UserRole.ADMIN) {
+            return Result.failure(IllegalStateException("Only Hospital Administrator can create staff accounts"))
+        }
+        val cleanUser = username.trim().lowercase(Locale.US)
+        val cleanName = fullName.trim()
+        if (cleanUser.length < 3 || cleanName.length < 2 || password.length < 8) {
+            return Result.failure(IllegalArgumentException("Username (>=3), full name, and password (>=8 chars) required"))
+        }
+
+        if (apiClient.isConfigured && isOnline.value) {
+            val res = apiClient.createStaffAccount(
+                token = sess.token,
+                username = cleanUser,
+                fullName = cleanName,
+                role = role,
+                password = password,
+                canUpdateDoctorStatus = canUpdateDoctorStatus,
+                canVerifyUpi = canVerifyUpi,
+                canCloseRegister = canCloseRegister
+            )
+            return res.map { json ->
+                val member = StaffMember(
+                    id = json.getString("staffId"),
+                    hospitalId = sess.hospitalId,
+                    username = cleanUser,
+                    name = cleanName,
+                    role = role,
+                    canUpdateDoctorStatus = canUpdateDoctorStatus || role == UserRole.DOCTOR || role == UserRole.ADMIN,
+                    canVerifyUpi = canVerifyUpi || role == UserRole.ADMIN,
+                    canCloseRegister = canCloseRegister || role == UserRole.ADMIN,
+                    canManageStaff = role == UserRole.ADMIN,
+                    canManageDrive = role == UserRole.ADMIN
+                )
+                refreshFromBackend()
+                member
+            }
+        }
+
+        val creds = draftStore.loadLocalStaffCredentials()
+        if (creds.any { it.hospitalId == sess.hospitalId && it.username == cleanUser }) {
+            return Result.failure(IllegalStateException("Username already exists in this hospital"))
+        }
+        val (hashHex, saltHex) = OfflineDraftStore.hashPasswordPbkdf2(password)
+        val created = localRepo.createStaffAccount(
+            cleanUser, cleanName, role, password,
+            canUpdateDoctorStatus, canVerifyUpi, canCloseRegister
+        ).getOrThrow()
+
+        val cred = LocalStaffCredential(
+            id = created.id,
+            hospitalId = sess.hospitalId,
+            username = cleanUser,
+            fullName = cleanName,
+            role = role,
+            passwordHashHex = hashHex,
+            saltHex = saltHex,
+            canUpdateDoctorStatus = canUpdateDoctorStatus,
+            canVerifyUpi = canVerifyUpi,
+            canCloseRegister = canCloseRegister
+        )
+        draftStore.saveLocalStaffCredentials(creds + cred)
+        return Result.success(created)
+    }
+
+    override suspend fun getDriveConnectInfo(): Result<DriveConnectInfo> {
+        val sess = activeSessionOrNull()
+        if (!apiClient.isConfigured || !isOnline.value || sess == null) {
+            return Result.success(
+                DriveConnectInfo(
+                    configured = false,
+                    authUrl = null,
+                    awaitingCredentials = listOf(
+                        "DOCTOR_VISIT_API_BASE_URL",
+                        "GOOGLE_OAUTH_CLIENT_ID",
+                        "GOOGLE_OAUTH_CLIENT_SECRET"
+                    )
+                )
+            )
+        }
+        return apiClient.getDriveConnectInfo(sess.token)
+    }
+
+    override suspend fun retryPendingDriveUploads(): Int {
+        networkMonitor.refresh()
+        val sess = activeSessionOrNull() ?: return 0
+        if (!apiClient.isConfigured || !isOnline.value) return 0
+        val pending = _pendingDriveUploads.value
+        if (pending.isEmpty()) return 0
+
+        val remaining = mutableListOf<PendingDriveUpload>()
+        var uploaded = 0
+
+        for (item in pending) {
+            val file = File(item.localFilePath)
+            if (!file.exists()) continue
+            val b64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            val res = apiClient.retryDriveUpload(sess.token, item.registerId, b64)
+            if (res.isSuccess) {
+                uploaded += 1
+            } else {
+                remaining += item.copy(lastAttemptDisplay = currentClockText())
+            }
+        }
+        _pendingDriveUploads.value = remaining
+        draftStore.savePendingDriveUploads(remaining)
+        return uploaded
+    }
+
+    override suspend fun disconnectDrive() {
+        val sess = activeSessionOrNull()
+        if (apiClient.isConfigured && isOnline.value && sess != null) {
+            apiClient.disconnectDrive(sess.token)
+        }
+        val hosp = hospitals.value.firstOrNull { it.id == activeHospitalId.value } ?: return
+        localRepo.updateHospitalConfig(hosp.copy(googleDriveConnected = false, googleDriveAccount = ""))
+    }
+
+    override suspend fun refreshUsageMetrics() {
+        val sess = activeSessionOrNull()
+        if (apiClient.isConfigured && isOnline.value && sess != null) {
+            apiClient.fetchUsageMetrics(sess.token).onSuccess {
+                _usageMetrics.value = it
+                return
+            }
+        }
+        localRepo.refreshUsageMetrics()
+        _usageMetrics.value = localRepo.usageMetrics.value
+    }
+
+    override suspend fun refreshFromBackend() {
+        if (!apiClient.isConfigured || !isOnline.value) return
+        val sess = activeSessionOrNull()
+        if (sess != null) {
+            apiClient.fetchStaffDashboard(sess.token, activeDateIso.value).onSuccess { json ->
+                applyHospitalDashboardJson(json)
+            }
+            if (sess.role == UserRole.ADMIN) {
+                refreshUsageMetrics()
+            }
+        } else {
+            apiClient.fetchPublicHospitals(activeDateIso.value)
+        }
+    }
+
+    private fun applyHospitalDashboardJson(json: JSONObject) {
+        val hospObj = json.optJSONObject("hospital")
+        if (hospObj != null) {
+            val driveConn = json.optJSONObject("driveConnection")
+            val existing = hospitals.value.firstOrNull { it.id == hospObj.getString("id") }
+            val updated = (existing ?: Hospital(
+                id = hospObj.getString("id"),
+                name = hospObj.getString("name"),
+                branchPlace = hospObj.optString("branch_place", ""),
+                address = hospObj.optString("address", ""),
+                contactNumber = hospObj.optString("contact_number", ""),
+                bookingLink = hospObj.optString("booking_link", ""),
+                qrPayload = hospObj.optString("qr_payload", ""),
+                upiId = hospObj.optString("upi_id", ""),
+                upiRecipientName = hospObj.optString("upi_recipient_name", ""),
+                consultationFee = (hospObj.optLong("consultation_fee_paise", 30000) / 100L).toInt(),
+                defaultTokenAdvance = (hospObj.optLong("default_token_advance_paise", 10000) / 100L).toInt(),
+                activeSessionName = hospObj.optString("active_session_name", "")
+            )).copy(
+                name = hospObj.optString("name", existing?.name.orEmpty()),
+                branchPlace = hospObj.optString("branch_place", existing?.branchPlace.orEmpty()),
+                address = hospObj.optString("address", existing?.address.orEmpty()),
+                contactNumber = hospObj.optString("contact_number", existing?.contactNumber.orEmpty()),
+                upiId = hospObj.optString("upi_id", existing?.upiId.orEmpty()),
+                upiRecipientName = hospObj.optString("upi_recipient_name", existing?.upiRecipientName.orEmpty()),
+                consultationFee = (hospObj.optLong("consultation_fee_paise", 30000) / 100L).toInt(),
+                defaultTokenAdvance = (hospObj.optLong("default_token_advance_paise", 10000) / 100L).toInt(),
+                googleDriveConnected = driveConn != null && driveConn.optString("status") == "CONNECTED",
+                googleDriveAccount = driveConn?.optString("google_email", "").orEmpty()
+            )
+            localRepo.updateHospitalConfig(updated)
+        }
+    }
+
+    private fun currentClockText(): String {
+        return SimpleDateFormat("hh:mm a", Locale.US).format(Date())
+    }
+}

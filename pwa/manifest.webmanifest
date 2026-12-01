@@ -1,0 +1,22 @@
+{
+  "name": "DOCTOR VISIT — Clinic Booking & Queue",
+  "short_name": "Doctor Visit",
+  "description": "Appointment booking, daily patient registration and live queue management by SVANAM SOFTS, Vijayapura.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F4EE",
+  "theme_color": "#183B43",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#183B43" />
+  <title>DOCTOR VISIT — SVANAM SOFTS</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #183B43;
+      --ivory: #F6F4EE;
+      --sage: #4C887B;
+      --brass: #D0A56C;
+      --coral: #C46D62;
+      --white: #FFFFFF;
+      --ink: #1E2426;
+      --muted: #5A6569;
+      --border: #E3DFD3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--ivory);
+      color: var(--ink);
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Kannada', 'Noto Sans Devanagari', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--teal); letter-spacing: 0.04em; }
+    .mark { width: 32px; height: 32px; border-radius: 8px; background: var(--teal); color: var(--ivory); display: grid; place-items: center; }
+    main { max-width: 820px; width: 100%; margin: 20px auto; padding: 0 16px; flex: 1; }
+    .card { background: var(--white); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+    input, select, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      font-size: 16px;
+      font-family: inherit;
+    }
+    button { background: var(--teal); color: var(--white); border: none; font-weight: 600; cursor: pointer; margin-top: 12px; }
+    button.sage { background: var(--sage); }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .banner { padding: 10px 14px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
+    .offline { background: #FAECEA; color: var(--coral); border: 1px solid rgba(196,109,98,0.35); }
+    .online { background: #E9F2EF; color: var(--teal); border: 1px solid rgba(76,136,123,0.35); }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 12px 20px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="mark">+</div><span>DOCTOR VISIT</span></div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <select id="langSelect" aria-label="Language" style="width:auto;padding:8px 12px;">
+        <option value="en">English</option>
+        <option value="kn">ಕನ್ನಡ</option>
+        <option value="hi">हिन्दी</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <div id="netStatus" class="banner online">Checking connection...</div>
+    <div class="card">
+      <h2 id="titleText" style="margin:0 0 8px;color:var(--teal);">Book an Appointment</h2>
+      <p id="subText" style="margin:0 0 12px;color:var(--muted);font-size:14px;">
+        No account or OTP required. Direct link access for patients.
+      </p>
+      <div class="row">
+        <div>
+          <label for="hospitalSelect">Hospital / Clinic</label>
+          <select id="hospitalSelect"></select>
+        </div>
+        <div>
+          <label for="windowSelect">Preferred Arrival Window</label>
+          <select id="windowSelect">
+            <option value="MORNING_EARLY">09:00 AM - 10:30 AM</option>
+            <option value="MORNING_LATE" selected>10:30 AM - 12:30 PM</option>
+            <option value="EVENING_EARLY">05:00 PM - 06:30 PM</option>
+            <option value="EVENING_LATE">06:30 PM - 08:00 PM</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="patientName">Patient Full Name</label>
+          <input id="patientName" placeholder="Full Name" />
+        </div>
+        <div>
+          <label for="mobileNumber">10-Digit Mobile Number</label>
+          <input id="mobileNumber" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" />
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="villagePlace">Place / Village</label>
+          <input id="villagePlace" placeholder="Village / Town" />
+        </div>
+        <div>
+          <label for="phoneOwner">Mobile Ownership</label>
+          <select id="phoneOwner">
+            <option value="PATIENT_OWN">Patient's own mobile</option>
+            <option value="FAMILY_MEMBER">Accompanying family member</option>
+          </select>
+        </div>
+      </div>
+      <button id="bookBtn" class="sage">Confirm Booking</button>
+      <div id="bookingResult" style="margin-top:12px;"></div>
+    </div>
+  </main>
+
+  <footer>Developed by www.svanamsofts.com - Vijayapura</footer>
+
+  <script>
+    // Configure API_BASE in Cloudflare Pages env or reverse-proxy /api/* to the Worker
+    const API_BASE = window.DOCTOR_VISIT_API_BASE || '';
+    const DRAFT_KEY = 'doctor_visit_offline_drafts';
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    const netBanner = document.getElementById('netStatus');
+    function updateOnlineBanner() {
+      if (navigator.onLine) {
+        netBanner.className = 'banner online';
+        netBanner.textContent = 'Connected — Live clinic queue & booking active.';
+      } else {
+        netBanner.className = 'banner offline';
+        netBanner.textContent = 'Offline — Bookings can be saved as local drafts and sent when internet returns.';
+      }
+    }
+    window.addEventListener('online', updateOnlineBanner);
+    window.addEventListener('offline', updateOnlineBanner);
+    updateOnlineBanner();
+
+    let hospitalsCache = [];
+    let doctorsCache = [];
+
+    async function loadHospitals() {
+      try {
+        const res = await fetch(`${API_BASE}/api/public/hospitals`);
+        const data = await res.json();
+        hospitalsCache = data.hospitals || [];
+        doctorsCache = data.doctors || [];
+        const sel = document.getElementById('hospitalSelect');
+        sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
+        const params = new URLSearchParams(location.search);
+        if (params.get('hospital')) sel.value = params.get('hospital');
+      } catch {
+        // Offline fallback notice without inventing confirmed queue numbers
+      }
+    }
+    loadHospitals();
+
+    document.getElementById('bookBtn').addEventListener('click', async () => {
+      const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
+      const doctor = doctorsCache.find((d) => d.hospitalId === hospitalId) || { id: 'doc_kulkarni_01' };
+      const payload = {
+        hospitalId,
+        doctorId: doctor.id,
+        operatingDate: new Date().toISOString().slice(0, 10),
+        arrivalWindow: document.getElementById('windowSelect').value,
+        patientName: document.getElementById('patientName').value.trim(),
+        mobileNumber: document.getElementById('mobileNumber').value.trim(),
+        villagePlace: document.getElementById('villagePlace').value.trim(),
+        phoneOwner: document.getElementById('phoneOwner').value,
+        idempotencyKey: `pwa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      };
+
+      const resultBox = document.getElementById('bookingResult');
+      if (!navigator.onLine) {
+        const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
+        drafts.push(payload);
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+        resultBox.innerHTML = '<div class="banner offline">Saved as offline draft. Not confirmed yet — please retry when internet returns.</div>';
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/public/bookings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          resultBox.innerHTML = `<div class="banner offline">${data.error || 'Booking failed'}</div>`;
+          return;
+        }
+        const b = data.booking;
+        resultBox.innerHTML = `<div class="banner online"><b>Confirmed!</b> Ref: ${b.bookingRef} | Queue: <b>Q-${b.queueNumber}</b> (Estimated consult time is approximate)</div>`;
+      } catch {
+        const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
+        drafts.push(payload);
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+        resultBox.innerHTML = '<div class="banner offline">Network error — saved locally as draft without a queue number. Please retry when connected.</div>';
+      }
+    });
+  </script>
+</body>
+</html>

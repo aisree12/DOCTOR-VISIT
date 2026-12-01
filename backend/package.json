@@ -1,0 +1,14 @@
+{
+  "name": "doctor-visit-backend",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DOCTOR VISIT Cloudflare Worker API + D1 SQLite migrations + Per-Hospital Google Drive OAuth (SVANAM SOFTS)",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dev": "wrangler dev",
+    "migrate:local": "wrangler d1 migrations apply doctor-visit-db --local",
+    "migrate:remote": "wrangler d1 migrations apply doctor-visit-db --remote",
+    "deploy": "wrangler deploy"
+  }
+}

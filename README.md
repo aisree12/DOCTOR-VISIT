@@ -1,11 +1,61 @@
-<div align="center">
+# DOCTOR VISIT — Stage 1 Foundation (Android / Jetpack Compose)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**Developed by SVANAM SOFTS** — [https://www.svanamsofts.com](https://www.svanamsofts.com)  
+Location: Vijayapura, Karnataka, India
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## 1. Product Overview
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+**DOCTOR VISIT** is an appointment booking, daily patient registration, and live queue management platform designed for Indian hospitals, clinics, and independent doctors—especially patients from towns and villages who may have limited digital experience.
 
-</div>
+Stage 1 delivers the complete frontend, multilingual UI/UX (Kannada, English, Hindi), hybrid queue calculation engine, A4 landscape PDF register generation, and interactive role-based workflows using demonstration pilot data (`Sri Siddheshwara Clinic, Vijayapura — Dr. Raghavendra Kulkarni`).
+
+---
+
+## 2. Project Structure
+
+```text
+app/src/main/java/com/example/
+├── MainActivity.kt                  # Edge-to-edge activity entry point
+├── domain/
+│   ├── model/Models.kt              # Role, Hospital, Doctor, Appointment, Payment & Register models
+│   └── logic/
+│       ├── QueueCalculator.kt       # Hybrid queue numbering, live ETA recalculation, daily summary, validation
+│       └── QrCodeGenerator.kt       # ISO-18004 QR generation via ZXing core (Booking, Hospital, Direct UPI)
+├── i18n/
+│   ├── AppStrings.kt                # Complete translation schema
+│   ├── StringsEn.kt                 # English strings
+│   ├── StringsKn.kt                 # Kannada (ಕನ್ನಡ) strings
+│   └── StringsHi.kt                 # Hindi (हिन्दी) strings
+├── data/
+│   ├── LanguagePreferences.kt       # DataStore persistence for language selection
+│   ├── ClinicRepository.kt          # Clean repository abstraction (ready for Stage 2 cloud backend)
+│   └── DemoClinicRepository.kt      # Stage 1 Vijayapura pilot clinic + directory demo dataset
+├── pdf/
+│   └── DailyRegisterPdfGenerator.kt # A4 Landscape (842x595) multi-page PDF register + Receipt PDF + Print/Share
+└── ui/
+    ├── MainViewModel.kt             # Lifecycle-aware state management (StateFlow)
+    ├── DoctorVisitApp.kt            # Adaptive shell (NavigationBar on phones, NavigationRail on tablets)
+    ├── theme/                       # Color tokens (#183B43, #F6F4EE, #4C887B, #D0A56C, #C46D62) & bundled fonts
+    ├── components/                  # Wordmark, StatusBadges, QrCodeCard, LanguageDialog, DeveloperCreditFooter
+    ├── patient/                     # PatientHome, 5-step BookingWizard, Confirmation, Directory, LiveQueue, QrScanner
+    ├── doctor/                      # DoctorDashboard (Location vs Chamber status, emergency, break, extend, future dates)
+    ├── reception/                   # ReceptionDashboard (Unified walk-in queue, UPI/Cash verification, Close Register workflow)
+    └── admin/                       # AdminScreen (Hospital/Doctor config, Staff permissions, UPI, QR, Drive, Saved PDFs)
+```
+
+---
+
+## 3. Running and Testing
+
+- **Build Debug APK**:
+  ```bash
+  gradle :app:assembleDebug
+  ```
+- **Run Unit & Robolectric Critical User Journey Tests**:
+  ```bash
+  gradle :app:testDebugUnitTest
+  ```
+- **Shared Stage 2 Readiness**:
+  All UI and ViewModels consume `ClinicRepository` (`StateFlow`-based abstraction). In Stage 2, replace `DemoClinicRepository` with a cloud-synced implementation (e.g., REST/Firestore + PWA shared backend) without modifying UI screens.

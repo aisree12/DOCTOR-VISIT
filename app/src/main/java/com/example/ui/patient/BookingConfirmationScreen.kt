@@ -1,0 +1,276 @@
+package com.example.ui.patient
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.domain.logic.BookingValidator
+import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.Appointment
+import com.example.domain.model.Doctor
+import com.example.domain.model.Hospital
+import com.example.i18n.AppStrings
+import com.example.pdf.DailyRegisterPdfGenerator
+import com.example.ui.components.ClinicSurfaceCard
+import com.example.ui.components.QrCodeCard
+import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.DeepTeal
+import com.example.ui.theme.MutedSage
+import com.example.ui.theme.SageTint
+import com.example.ui.theme.SecondaryInk
+import com.example.ui.theme.SubtleDivider
+import com.example.ui.theme.TealTint
+
+@Composable
+fun BookingConfirmationScreen(
+    strings: AppStrings,
+    appointment: Appointment,
+    hospital: Hospital,
+    doctor: Doctor,
+    onTrackLiveQueue: () -> Unit,
+    onBackToHome: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    BackHandler(onBack = onBackToHome)
+
+    val qrPayload = BookingValidator.buildBookingQrPayload(appointment.bookingRef, hospital.id)
+    val etaDisplay = "~${QueueCalculator.formatMinutesToClock(appointment.estimatedConsultMinutes)}"
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        item {
+            Column(
+                modifier = Modifier.widthIn(max = 680.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    color = SageTint,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MutedSage.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = MutedSage,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = strings.bookingConfirmedTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = DeepTeal
+                            )
+                            Text(
+                                text = "${strings.bookingRefLabel}: ${appointment.bookingRef}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DarkCharcoal,
+                                modifier = Modifier.testTag("confirmed_booking_ref")
+                            )
+                        }
+                    }
+                }
+
+                // Queue Highlight Card
+                ClinicSurfaceCard(containerColor = TealTint) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(strings.queueNumberLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+                            Text(
+                                text = "Q-${appointment.queueNumber}",
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DeepTeal,
+                                modifier = Modifier.testTag("confirmed_queue_number")
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(strings.estimatedConsultTimeLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+                            Text(
+                                text = etaDisplay,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = DeepTeal,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.estimateDisclaimer,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryInk
+                    )
+                }
+
+                // Full Receipt Details
+                ClinicSurfaceCard {
+                    Text(hospital.name, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
+                    Text(hospital.branchPlace, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                    Text("${doctor.name} • ${doctor.speciality}", style = MaterialTheme.typography.bodyMedium, color = DarkCharcoal)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = SubtleDivider)
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ReceiptRow(strings.patientFullNameLabel, appointment.patientName)
+                    ReceiptRow(strings.mobileNumberLabel, appointment.mobileNumber)
+                    ReceiptRow(strings.villagePlaceLabel, appointment.villagePlace)
+                    ReceiptRow(strings.selectDateLabel, appointment.dateIso)
+                    ReceiptRow(strings.arrivalWindowLabel, appointment.arrivalWindow.rangeLabel)
+                    ReceiptRow(strings.consultationFeeLabel, "₹${appointment.feeTotal}")
+                    ReceiptRow(
+                        strings.paymentInfoLabel,
+                        "${strings.paymentModeText(appointment.paymentMode)} • ${strings.paymentStateText(appointment.paymentState)} (${strings.pdfColTokenPaid}: ₹${appointment.tokenPaid}, ${strings.pdfColBalanceDue}: ₹${appointment.balanceDue})"
+                    )
+                    ReceiptRow(strings.clinicContactTitle, hospital.contactNumber)
+                }
+
+                // Booking Verification QR
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    QrCodeCard(
+                        payload = qrPayload,
+                        caption = strings.qrVerificationNote,
+                        qrSizeDp = 170
+                    )
+                }
+
+                // Print & Share Receipt Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
+                                context, hospital, doctor, appointment, strings
+                            )
+                            DailyRegisterPdfGenerator.printPdfFile(
+                                context,
+                                file,
+                                "DoctorVisit_Receipt_${appointment.bookingRef}",
+                                landscape = false
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_print_receipt")
+                    ) {
+                        Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.printReceiptBtn)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
+                                context, hospital, doctor, appointment, strings
+                            )
+                            DailyRegisterPdfGenerator.sharePdfFile(
+                                context,
+                                file,
+                                "${strings.bookingConfirmedTitle} - ${appointment.bookingRef}"
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_share_receipt")
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.shareReceiptBtn)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onTrackLiveQueue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_track_live_queue"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                    ) {
+                        Text(strings.viewLiveQueueBtn)
+                    }
+                    Button(
+                        onClick = onBackToHome,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_back_home_from_confirm"),
+                        colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                    ) {
+                        Text(strings.backToHomeBtn)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = DarkCharcoal)
+    }
+}

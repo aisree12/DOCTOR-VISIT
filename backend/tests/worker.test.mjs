@@ -1,0 +1,454 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createWorkerHandler } from '../src/worker.mjs';
+
+function createD1Adapter(sqliteDb) {
+  return {
+    prepare(sql) {
+      const stmt = sqliteDb.prepare(sql);
+      let bound = [];
+      return {
+        bind(...args) {
+          bound = args;
+          return this;
+        },
+        async first() {
+          return stmt.get(...bound) || null;
+        },
+        async all() {
+          return { results: stmt.all(...bound) };
+        },
+        async run() {
+          const info = stmt.run(...bound);
+          return { success: true, meta: { changes: info.changes } };
+        }
+      };
+    }
+  };
+}
+
+function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
+  const sqlite = new DatabaseSync(':memory:');
+  const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
+  const seedSql = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
+  sqlite.exec(schemaSql);
+  sqlite.exec(seedSql);
+
+  const env = {
+    DB: createD1Adapter(sqlite),
+    SESSION_SIGNING_SECRET: 'test-session-signing-secret-32-bytes-minimum',
+    DRIVE_TOKEN_ENCRYPTION_KEY: 'test-drive-aes-encryption-key-32bytes',
+    ALLOWED_ORIGINS: 'https://doctorvisit.pages.dev',
+    D1_SOFT_ROW_WARNING_THRESHOLD: '400000',
+    ...(withGoogleOAuth
+      ? {
+          GOOGLE_OAUTH_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
+          GOOGLE_OAUTH_CLIENT_SECRET: 'test-client-secret',
+          GOOGLE_OAUTH_REDIRECT_URI: 'https://api.doctorvisit.test/api/oauth/google-drive/callback'
+        }
+      : {})
+  };
+
+  const worker = createWorkerHandler({ fetchImpl });
+  const callApi = async (method, urlPath, { body = null, token = null } = {}) => {
+    const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
+    if (body !== null) headers['Content-Type'] = 'application/json';
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const req = new Request(`https://api.doctorvisit.test${urlPath}`, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined
+    });
+    const res = await worker.fetch(req, env);
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { json = text; }
+    return { status: res.status, json, headers: res.headers };
+  };
+
+  return { sqlite, env, worker, callApi };
+}
+
+test('Staff bootstrap, login, logout, password reset, and Hospital A vs Hospital B isolation', async () => {
+  const { callApi } = setupTestEnv();
+
+  // Claim Hospital A initial admin
+  const claimA = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'admin_vjp',
+      fullName: 'Raghav Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(claimA.status, 201);
+  assert.ok(claimA.json.token);
+
+  // Second claim attempt must fail (409)
+  const claimAgain = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'hacker',
+      fullName: 'Hacker',
+      password: 'AnotherPassword#123'
+    }
+  });
+  assert.equal(claimAgain.status, 409);
+
+  // Claim Hospital B initial admin
+  const claimB = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_indi_02',
+      username: 'admin_indi',
+      fullName: 'Indi Admin',
+      password: 'IndiPassword#2026'
+    }
+  });
+  assert.equal(claimB.status, 201);
+  const tokenA = claimA.json.token;
+  const tokenB = claimB.json.token;
+
+  // Hospital A admin creates a receptionist
+  const createRec = await callApi('POST', '/api/admin/staff', {
+    token: tokenA,
+    body: {
+      username: 'kavita',
+      fullName: 'Kavita Desai',
+      role: 'RECEPTIONIST',
+      password: 'Reception#2026',
+      canUpdateDoctorStatus: true,
+      canVerifyUpi: true,
+      canCloseRegister: true
+    }
+  });
+  assert.equal(createRec.status, 201);
+
+  // Hospital A cannot query Hospital B dashboard
+  const crossAccess = await callApi('GET', '/api/staff/dashboard?hospitalId=hosp_indi_02&date=2026-12-01', {
+    token: tokenA
+  });
+  assert.equal(crossAccess.status, 403);
+
+  // Create a booking in Hospital A; Hospital B cannot modify its payment
+  const bookA = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      arrivalWindow: 'MORNING_LATE',
+      patientName: 'Basavaraj Patil',
+      mobileNumber: '9845123401',
+      phoneOwner: 'PATIENT_OWN',
+      villagePlace: 'Tikota',
+      idempotencyKey: 'idem-001'
+    }
+  });
+  assert.equal(bookA.status, 201);
+  const apptIdA = bookA.json.booking.id;
+
+  const crossMutate = await callApi('POST', `/api/staff/payments/${apptIdA}`, {
+    token: tokenB,
+    body: { action: 'COLLECT_CASH' }
+  });
+  assert.equal(crossMutate.status, 404);
+
+  // Password reset workflow for receptionist
+  const resetReq = await callApi('POST', '/api/auth/request-reset', {
+    token: tokenA,
+    body: { username: 'kavita' }
+  });
+  assert.equal(resetReq.status, 200);
+  const resetConfirm = await callApi('POST', '/api/auth/confirm-reset', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'kavita',
+      resetCode: resetReq.json.resetCode,
+      newPassword: 'NewReception#2026'
+    }
+  });
+  assert.equal(resetConfirm.status, 200);
+
+  // Login with new password succeeds, old password fails
+  const badLogin = await callApi('POST', '/api/auth/login', {
+    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'Reception#2026' }
+  });
+  assert.equal(badLogin.status, 401);
+
+  const goodLogin = await callApi('POST', '/api/auth/login', {
+    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'NewReception#2026' }
+  });
+  assert.equal(goodLogin.status, 200);
+
+  // Logout revokes token
+  await callApi('POST', '/api/auth/logout', { token: goodLogin.json.token });
+  const afterLogout = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', {
+    token: goodLogin.json.token
+  });
+  assert.equal(afterLogout.status, 401);
+});
+
+test('Family shared mobile, walk-in single queue, emergency priority, schedule visibility OFF, UPI pending->verified, QR safety', async () => {
+  const { callApi } = setupTestEnv();
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'admin_vjp',
+      fullName: 'Dr Kulkarni Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  const token = claim.json.token;
+
+  // Two different family members sharing the exact same mobile number
+  const fam1 = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      arrivalWindow: 'MORNING_EARLY',
+      patientName: 'Lakshmi Bai',
+      mobileNumber: '9741088212',
+      phoneOwner: 'FAMILY_MEMBER',
+      villagePlace: 'Bableshwar',
+      payTokenNowViaUpi: true,
+      idempotencyKey: 'fam-1'
+    }
+  });
+  assert.equal(fam1.status, 201);
+  assert.equal(fam1.json.booking.queueNumber, 1);
+  assert.equal(fam1.json.booking.verificationState, 'PENDING');
+
+  // Idempotent retry returns same queue number without duplicating
+  const fam1Retry = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      arrivalWindow: 'MORNING_EARLY',
+      patientName: 'Lakshmi Bai',
+      mobileNumber: '9741088212',
+      phoneOwner: 'FAMILY_MEMBER',
+      villagePlace: 'Bableshwar',
+      payTokenNowViaUpi: true,
+      idempotencyKey: 'fam-1'
+    }
+  });
+  assert.equal(fam1Retry.status, 200);
+  assert.equal(fam1Retry.json.duplicate, true);
+  assert.equal(fam1Retry.json.booking.queueNumber, 1);
+
+  const fam2 = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      arrivalWindow: 'MORNING_LATE',
+      patientName: 'Rameshwarappa Goudar',
+      mobileNumber: '9741088212',
+      phoneOwner: 'FAMILY_MEMBER',
+      villagePlace: 'Bableshwar',
+      idempotencyKey: 'fam-2'
+    }
+  });
+  assert.equal(fam2.status, 201);
+  assert.equal(fam2.json.booking.queueNumber, 2);
+
+  // Walk-in joins exact same sequential queue -> Queue #3
+  const walkIn = await callApi('POST', '/api/staff/bookings', {
+    token,
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      arrivalWindow: 'MORNING_LATE',
+      patientName: 'Siddappa Walkin',
+      mobileNumber: '9900231145',
+      phoneOwner: 'PATIENT_OWN',
+      villagePlace: 'Vijayapura',
+      bookingType: 'WALK_IN'
+    }
+  });
+  assert.equal(walkIn.status, 201);
+  assert.equal(walkIn.json.booking.queueNumber, 3);
+  assert.equal(walkIn.json.booking.bookingType, 'WALK_IN');
+
+  // QR verification does NOT expose full mobile number
+  const qrRes = await callApi('GET', `/api/public/qr/verify?token=${fam1.json.booking.qrVerificationToken}`);
+  assert.equal(qrRes.status, 200);
+  assert.equal(qrRes.json.bookingRef, fam1.json.booking.bookingRef);
+  assert.equal(qrRes.json.mobileNumber, undefined);
+
+  // Typing a UPI transaction ref keeps payment PENDING until staff verifies account
+  const submitRef = await callApi('POST', `/api/staff/payments/${fam1.json.booking.id}`, {
+    token,
+    body: { action: 'SUBMIT_UPI_REF', transactionRef: 'UTR99887766' }
+  });
+  assert.equal(submitRef.json.payment.verificationState, 'PENDING');
+
+  const verifyUpi = await callApi('POST', `/api/staff/payments/${fam1.json.booking.id}`, {
+    token,
+    body: { action: 'VERIFY_UPI', transactionRef: 'UTR99887766', note: 'Verified in clinic SBI app' }
+  });
+  assert.equal(verifyUpi.json.payment.verificationState, 'VERIFIED');
+
+  // Emergency priority shifts walk-in ETA
+  const emergencyRes = await callApi('POST', `/api/staff/queue/${walkIn.json.booking.id}/status`, {
+    token,
+    body: { action: 'TOGGLE_EMERGENCY' }
+  });
+  assert.equal(emergencyRes.status, 200);
+
+  // Schedule visibility OFF prevents new public bookings while preserving existing confirmed bookings
+  const hideSchedule = await callApi('POST', '/api/staff/doctor/availability', {
+    token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      scheduleVisible: false,
+      blockedReason: 'Doctor attending emergency surgery'
+    }
+  });
+  assert.equal(hideSchedule.status, 200);
+
+  const blockedPublic = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      arrivalWindow: 'EVENING_EARLY',
+      patientName: 'Late Patient',
+      mobileNumber: '9911223344',
+      phoneOwner: 'PATIENT_OWN',
+      villagePlace: 'Indi'
+    }
+  });
+  assert.equal(blockedPublic.status, 409);
+  assert.equal(blockedPublic.json.error, 'SCHEDULE_VISIBILITY_OFF');
+
+  const dashAfter = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', { token });
+  assert.equal(dashAfter.json.appointments.length, 3);
+});
+
+test('Per-hospital Google Drive OAuth, hierarchical upload, network failure pending-retry, and idempotent register close', async () => {
+  let failDriveNetwork = true;
+  const uploadedPayloads = [];
+
+  const mockGoogleFetch = async (url, init = {}) => {
+    const strUrl = String(url);
+    if (strUrl.includes('oauth2.googleapis.com/token') && String(init.body).includes('authorization_code')) {
+      return new Response(JSON.stringify({ access_token: 'acc_123', refresh_token: 'ref_hosp_a' }), { status: 200 });
+    }
+    if (strUrl.includes('oauth2.googleapis.com/userinfo')) {
+      return new Response(JSON.stringify({ email: 'siddheshwara.records@gmail.com' }), { status: 200 });
+    }
+    if (strUrl.includes('oauth2.googleapis.com/token') && String(init.body).includes('refresh_token')) {
+      if (failDriveNetwork) throw new Error('Network unreachable');
+      return new Response(JSON.stringify({ access_token: 'acc_refreshed' }), { status: 200 });
+    }
+    if (strUrl.includes('drive/v3/files') && (!init.method || init.method === 'GET')) {
+      return new Response(JSON.stringify({ files: [] }), { status: 200 });
+    }
+    if (strUrl.includes('upload/drive/v3/files')) {
+      uploadedPayloads.push(String(init.body));
+      return new Response(JSON.stringify({ id: 'drive_file_001' }), { status: 200 });
+    }
+    if (strUrl.includes('drive/v3/files') && init.method === 'POST') {
+      const parsed = JSON.parse(init.body);
+      return new Response(JSON.stringify({ id: `folder_${parsed.name}` }), { status: 200 });
+    }
+    return new Response('{}', { status: 200 });
+  };
+
+  const { callApi } = setupTestEnv({ fetchImpl: mockGoogleFetch });
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'admin_vjp',
+      fullName: 'Admin User',
+      password: 'StrongPassword#2026'
+    }
+  });
+  const token = claim.json.token;
+
+  // Connect Hospital A's own Google Drive via OAuth state + callback
+  const connectRes = await callApi('GET', '/api/admin/drive/connect-url', { token });
+  assert.equal(connectRes.status, 200);
+  assert.equal(connectRes.json.configured, true);
+  const authUrl = new URL(connectRes.json.authUrl);
+  assert.ok(authUrl.searchParams.get('scope').includes('drive.file'));
+  const state = authUrl.searchParams.get('state');
+
+  const cbRes = await callApi('GET', `/api/oauth/google-drive/callback?code=auth_code_abc&state=${encodeURIComponent(state)}`);
+  assert.equal(cbRes.status, 200);
+
+  // Create booking & collect cash
+  const book = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      arrivalWindow: 'MORNING_EARLY',
+      patientName: 'Anand Kulkarni',
+      mobileNumber: '9845998877',
+      phoneOwner: 'PATIENT_OWN',
+      villagePlace: 'Vijayapura'
+    }
+  });
+  await callApi('POST', `/api/staff/payments/${book.json.booking.id}`, {
+    token,
+    body: { action: 'COLLECT_CASH' }
+  });
+
+  // Close register while Drive network fails -> must save register, reset queue, and mark PENDING_RETRY (never falsely UPLOADED)
+  const closeOffline = await callApi('POST', '/api/staff/register/close', {
+    token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      idempotencyKey: 'close-2026-12-01',
+      pdfBase64: 'JVBERi0xLjQK',
+      confirmStartFresh: true
+    }
+  });
+  assert.equal(closeOffline.status, 200);
+  assert.equal(closeOffline.json.driveBackupStatus, 'PENDING_RETRY');
+  assert.equal(closeOffline.json.queueReset, true);
+
+  // Idempotent repeat close returns alreadyClosed without duplicating
+  const closeRepeat = await callApi('POST', '/api/staff/register/close', {
+    token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      idempotencyKey: 'close-2026-12-01',
+      confirmStartFresh: true
+    }
+  });
+  assert.equal(closeRepeat.status, 200);
+  assert.equal(closeRepeat.json.alreadyClosed, true);
+
+  // Network returns -> retry upload succeeds to DOCTOR VISIT / Sri Siddheshwara Clinic / 2026 / 12 / Daily Register PDFs
+  failDriveNetwork = false;
+  const retryRes = await callApi('POST', '/api/admin/drive/upload-register', {
+    token,
+    body: {
+      registerId: closeOffline.json.registerId,
+      pdfBase64: 'JVBERi0xLjQK'
+    }
+  });
+  assert.equal(retryRes.status, 200);
+  assert.equal(retryRes.json.uploaded, true);
+  assert.equal(retryRes.json.filename, '2026-12-01_Daily_Register_Sri_Siddheshwara_Clinic.pdf');
+  assert.equal(retryRes.json.folderPath, 'DOCTOR VISIT / Sri Siddheshwara Clinic / 2026 / 12 / Daily Register PDFs');
+  assert.equal(uploadedPayloads.length, 1);
+
+  // Usage metrics endpoint reports healthy D1 row counts
+  const usageRes = await callApi('GET', '/api/admin/usage', { token });
+  assert.equal(usageRes.status, 200);
+  assert.equal(usageRes.json.activeQueueCount, 0);
+  assert.equal(usageRes.json.savedRegistersCount, 1);
+});

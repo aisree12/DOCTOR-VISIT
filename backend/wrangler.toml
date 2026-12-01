@@ -1,0 +1,15 @@
+name = "doctor-visit-api"
+main = "src/worker.mjs"
+compatibility_date = "2025-10-01"
+
+[vars]
+# Non-secret runtime configuration. Set sensitive secrets via `wrangler secret put`.
+APP_BASE_URL = "<YOUR_CLOUDFLARE_PAGES_OR_WORKER_URL>"
+ALLOWED_ORIGINS = "<YOUR_CLOUDFLARE_PAGES_ORIGIN>"
+D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "doctor-visit-db"
+database_id = "<YOUR_CLOUDFLARE_D1_DATABASE_ID>"
+migrations_dir = "migrations"

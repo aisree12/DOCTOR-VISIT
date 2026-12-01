@@ -1,0 +1,558 @@
+package com.example.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.MedicalServices
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.example.domain.model.BookingType
+import com.example.domain.model.UserRole
+import com.example.ui.admin.AdminScreen
+import com.example.ui.auth.StaffAuthGateScreen
+import com.example.ui.components.DeveloperCreditFooter
+import com.example.ui.components.DoctorVisitTopBar
+import com.example.ui.components.LanguageSelectionDialog
+import com.example.ui.components.NetworkAndSyncBanner
+import com.example.ui.doctor.DoctorDashboardScreen
+import com.example.ui.patient.BookingConfirmationScreen
+import com.example.ui.patient.BookingWizardScreen
+import com.example.ui.patient.DirectoryScreen
+import com.example.ui.patient.LiveQueueScreen
+import com.example.ui.patient.PatientHomeScreen
+import com.example.ui.patient.QrScannerScreen
+import com.example.ui.reception.ReceptionDashboardScreen
+import com.example.ui.theme.DeepTeal
+import com.example.ui.theme.DoctorVisitTheme
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.SecondaryInk
+import com.example.ui.theme.TealTint
+import com.example.ui.theme.WarmIvory
+
+object PatientRoutes {
+    const val HOME = "patient_home"
+    const val DIRECTORY = "patient_directory"
+    const val BOOKING = "patient_booking"
+    const val CONFIRMATION = "patient_confirmation"
+    const val LIVE_QUEUE = "patient_live_queue"
+    const val QR_SCANNER = "patient_qr_scanner"
+}
+
+private data class RoleNavItem(
+    val role: UserRole,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+@Composable
+fun DoctorVisitApp(
+    viewModel: MainViewModel = viewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val navController = rememberNavController()
+    val strings = state.strings
+
+    val navItems = listOf(
+        RoleNavItem(
+            role = UserRole.PATIENT,
+            label = strings.rolePatient,
+            selectedIcon = Icons.Filled.Person,
+            unselectedIcon = Icons.Outlined.Person,
+            testTag = "nav_role_patient"
+        ),
+        RoleNavItem(
+            role = UserRole.DOCTOR,
+            label = strings.roleDoctor,
+            selectedIcon = Icons.Filled.MedicalServices,
+            unselectedIcon = Icons.Outlined.MedicalServices,
+            testTag = "nav_role_doctor"
+        ),
+        RoleNavItem(
+            role = UserRole.RECEPTIONIST,
+            label = strings.roleReception,
+            selectedIcon = Icons.Filled.SupportAgent,
+            unselectedIcon = Icons.Outlined.SupportAgent,
+            testTag = "nav_role_reception"
+        ),
+        RoleNavItem(
+            role = UserRole.ADMIN,
+            label = strings.roleAdmin,
+            selectedIcon = Icons.Filled.AdminPanelSettings,
+            unselectedIcon = Icons.Outlined.AdminPanelSettings,
+            testTag = "nav_role_admin"
+        )
+    )
+
+    DoctorVisitTheme(language = state.language) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 640.dp
+
+            Scaffold(
+                containerColor = WarmIvory,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    DoctorVisitTopBar(
+                        strings = strings,
+                        currentLanguage = state.language,
+                        onLanguageClick = viewModel::openLanguagePicker,
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                    )
+                },
+                bottomBar = {
+                    if (!useRail) {
+                        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                            DeveloperCreditFooter(creditText = strings.developerCredit)
+                            NavigationBar(
+                                containerColor = PureWhite,
+                                tonalElevation = 0.dp
+                            ) {
+                                navItems.forEach { item ->
+                                    val selected = state.activeRole == item.role
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { viewModel.setActiveRole(item.role) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = item.label
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = item.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        modifier = Modifier.testTag(item.testTag),
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = DeepTeal,
+                                            selectedTextColor = DeepTeal,
+                                            indicatorColor = TealTint,
+                                            unselectedIconColor = SecondaryInk,
+                                            unselectedTextColor = SecondaryInk
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useRail) {
+                        NavigationRail(
+                            containerColor = PureWhite,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                        ) {
+                            Spacer(modifier = Modifier.weight(0.1f))
+                            navItems.forEach { item ->
+                                val selected = state.activeRole == item.role
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { viewModel.setActiveRole(item.role) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = item.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = item.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.testTag(item.testTag),
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = DeepTeal,
+                                        selectedTextColor = DeepTeal,
+                                        indicatorColor = TealTint,
+                                        unselectedIconColor = SecondaryInk,
+                                        unselectedTextColor = SecondaryInk
+                                    )
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        NetworkAndSyncBanner(
+                            isOnline = state.isOnline,
+                            pendingDraftCount = state.pendingBookingDrafts.size,
+                            strings = strings,
+                            onRetrySync = viewModel::retryPendingBookingDrafts
+                        )
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            val session = state.staffSession
+                            val sameHospitalSession = session?.takeIf {
+                                state.activeHospital == null || it.hospitalId == state.activeHospital?.id
+                            }
+                            when (state.activeRole) {
+                                UserRole.PATIENT -> {
+                                    NavHost(
+                                        navController = navController,
+                                        startDestination = PatientRoutes.HOME
+                                    ) {
+                                        composable(PatientRoutes.HOME) {
+                                            PatientHomeScreen(
+                                                strings = strings,
+                                                hospital = state.activeHospital,
+                                                doctor = state.activeDoctor,
+                                                onFindHospital = { navController.navigate(PatientRoutes.DIRECTORY) },
+                                                onBookAppointment = { navController.navigate(PatientRoutes.BOOKING) },
+                                                onMyBookingLiveQueue = { navController.navigate(PatientRoutes.LIVE_QUEUE) },
+                                                onScanQr = { navController.navigate(PatientRoutes.QR_SCANNER) }
+                                            )
+                                        }
+                                        composable(PatientRoutes.DIRECTORY) {
+                                            DirectoryScreen(
+                                                strings = strings,
+                                                hospitals = state.hospitals,
+                                                doctors = state.doctors,
+                                                onSelectAndBook = { hosp ->
+                                                    viewModel.selectHospital(hosp.id)
+                                                    navController.navigate(PatientRoutes.BOOKING)
+                                                },
+                                                onBack = { navController.popBackStack() }
+                                            )
+                                        }
+                                        composable(PatientRoutes.BOOKING) {
+                                            BookingWizardScreen(
+                                                strings = strings,
+                                                hospitals = state.hospitals,
+                                                doctors = state.doctors,
+                                                activeHospital = state.activeHospital,
+                                                activeDateIso = state.activeDateIso,
+                                                existingAppointments = state.activeAppointments,
+                                                onSelectHospital = viewModel::selectHospital,
+                                                onSubmitBookingAsync = { hId, dId, date, window, name, mobile, owner, village, payToken, onRes ->
+                                                    viewModel.submitBookingAsync(
+                                                        hospitalId = hId,
+                                                        doctorId = dId,
+                                                        dateIso = date,
+                                                        arrivalWindow = window,
+                                                        patientName = name,
+                                                        mobileNumber = mobile,
+                                                        phoneOwner = owner,
+                                                        villagePlace = village,
+                                                        bookingType = BookingType.ONLINE_PATIENT,
+                                                        payTokenNowViaUpi = payToken,
+                                                        onResult = onRes
+                                                    )
+                                                },
+                                                onBookingConfirmed = {
+                                                    navController.navigate(PatientRoutes.CONFIRMATION) {
+                                                        popUpTo(PatientRoutes.HOME)
+                                                    }
+                                                },
+                                                onBack = { navController.popBackStack() }
+                                            )
+                                        }
+                                        composable(PatientRoutes.CONFIRMATION) {
+                                            val appt = state.latestConfirmedAppointment
+                                            val hosp = state.hospitals.firstOrNull { it.id == appt?.hospitalId } ?: state.activeHospital
+                                            val doc = state.doctors.firstOrNull { it.id == appt?.doctorId } ?: state.activeDoctor
+                                            if (appt != null && hosp != null && doc != null) {
+                                                BookingConfirmationScreen(
+                                                    strings = strings,
+                                                    appointment = appt,
+                                                    hospital = hosp,
+                                                    doctor = doc,
+                                                    onTrackLiveQueue = {
+                                                        navController.navigate(PatientRoutes.LIVE_QUEUE)
+                                                    },
+                                                    onBackToHome = {
+                                                        navController.popBackStack(PatientRoutes.HOME, inclusive = false)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        composable(PatientRoutes.LIVE_QUEUE) {
+                                            LiveQueueScreen(
+                                                strings = strings,
+                                                hospital = state.activeHospital,
+                                                doctor = state.activeDoctor,
+                                                appointments = state.activeAppointments,
+                                                initialHighlightedRef = state.latestConfirmedAppointment?.bookingRef,
+                                                onSearch = viewModel::findBookingsByQuery,
+                                                onViewReceipt = { appt ->
+                                                    viewModel.selectAppointmentForReceipt(appt)
+                                                    navController.navigate(PatientRoutes.CONFIRMATION)
+                                                },
+                                                onBack = { navController.popBackStack() }
+                                            )
+                                        }
+                                        composable(PatientRoutes.QR_SCANNER) {
+                                            QrScannerScreen(
+                                                strings = strings,
+                                                pilotHospitalQrPayload = state.activeHospital?.qrPayload.orEmpty(),
+                                                onResolveQr = viewModel::resolveQrPayload,
+                                                onHospitalMatched = {
+                                                    navController.navigate(PatientRoutes.BOOKING) {
+                                                        popUpTo(PatientRoutes.HOME)
+                                                    }
+                                                },
+                                                onBookingMatched = { appt ->
+                                                    viewModel.selectAppointmentForReceipt(appt)
+                                                    navController.navigate(PatientRoutes.CONFIRMATION) {
+                                                        popUpTo(PatientRoutes.HOME)
+                                                    }
+                                                },
+                                                onBack = { navController.popBackStack() }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                UserRole.DOCTOR -> {
+                                    val allowed = sameHospitalSession != null &&
+                                        (sameHospitalSession.role == UserRole.DOCTOR || sameHospitalSession.role == UserRole.ADMIN)
+                                    if (!allowed) {
+                                        StaffAuthGateScreen(
+                                            strings = strings,
+                                            hospital = state.activeHospital,
+                                            requestedRole = UserRole.DOCTOR,
+                                            staffSession = sameHospitalSession,
+                                            adminClaimRequired = state.adminClaimRequired,
+                                            authBusy = state.authBusy,
+                                            authError = state.authError,
+                                            onBootstrapAdmin = viewModel::bootstrapAdmin,
+                                            onLogin = viewModel::loginStaff,
+                                            onConfirmReset = viewModel::confirmPasswordReset,
+                                            onLogout = viewModel::logoutStaff
+                                        )
+                                    } else {
+                                        DoctorDashboardScreen(
+                                            strings = strings,
+                                            hospital = state.activeHospital,
+                                            doctor = state.activeDoctor,
+                                            activeDateIso = state.activeDateIso,
+                                            appointments = state.activeAppointments,
+                                            signedInStaffName = sameHospitalSession.fullName,
+                                            onLogout = viewModel::logoutStaff,
+                                            onStartConsultation = viewModel::startConsultation,
+                                            onCompleteConsultation = viewModel::completeConsultation,
+                                            onMarkAbsent = viewModel::markAbsent,
+                                            onToggleEmergency = viewModel::toggleEmergencyPriority,
+                                            onUpdateLocationStatus = { loc ->
+                                                viewModel.updateDoctorLocationStatus(loc, UserRole.DOCTOR)
+                                            },
+                                            onUpdateChamberStatus = { ch, delay ->
+                                                viewModel.updateDoctorChamberStatus(ch, delay, UserRole.DOCTOR)
+                                            },
+                                            onAddBreak = { mins -> viewModel.addBreak(mins, UserRole.DOCTOR) },
+                                            onResumeEarly = { viewModel.resumeEarly(UserRole.DOCTOR) },
+                                            onExtendHours = { mins -> viewModel.extendHours(mins, UserRole.DOCTOR) },
+                                            onSetFutureLocation = viewModel::setFutureLocationStatus,
+                                            onSetScheduleVisibility = { start, end, vis, holiday, loc, reason ->
+                                                viewModel.setScheduleVisibility(start, end, vis, holiday, loc, reason, UserRole.DOCTOR)
+                                            },
+                                            onTogglePublishPhone = viewModel::togglePublishDoctorPhone
+                                        )
+                                    }
+                                }
+
+                                UserRole.RECEPTIONIST -> {
+                                    val allowed = sameHospitalSession != null &&
+                                        (sameHospitalSession.role == UserRole.RECEPTIONIST || sameHospitalSession.role == UserRole.ADMIN)
+                                    if (!allowed) {
+                                        StaffAuthGateScreen(
+                                            strings = strings,
+                                            hospital = state.activeHospital,
+                                            requestedRole = UserRole.RECEPTIONIST,
+                                            staffSession = sameHospitalSession,
+                                            adminClaimRequired = state.adminClaimRequired,
+                                            authBusy = state.authBusy,
+                                            authError = state.authError,
+                                            onBootstrapAdmin = viewModel::bootstrapAdmin,
+                                            onLogin = viewModel::loginStaff,
+                                            onConfirmReset = viewModel::confirmPasswordReset,
+                                            onLogout = viewModel::logoutStaff
+                                        )
+                                    } else {
+                                        ReceptionDashboardScreen(
+                                            strings = strings,
+                                            hospital = state.activeHospital,
+                                            doctor = state.activeDoctor,
+                                            activeDateIso = state.activeDateIso,
+                                            appointments = state.activeAppointments,
+                                            dailySummary = state.dailySummary,
+                                            staffMembers = state.staffMembers,
+                                            auditLogs = state.auditLogs,
+                                            closingDialogState = state.closingDialogState,
+                                            bannerMessage = state.bannerMessage,
+                                            signedInStaffName = sameHospitalSession.fullName,
+                                            onLogout = viewModel::logoutStaff,
+                                            onRegisterPatient = { type, name, mobile, village, owner, window, override ->
+                                                val hosp = state.activeHospital
+                                                val doc = state.activeDoctor
+                                                if (hosp == null || doc == null) {
+                                                    Result.failure(IllegalStateException("Missing clinic"))
+                                                } else {
+                                                    viewModel.createBooking(
+                                                        hospitalId = hosp.id,
+                                                        doctorId = doc.id,
+                                                        dateIso = state.activeDateIso,
+                                                        arrivalWindow = window,
+                                                        patientName = name,
+                                                        mobileNumber = mobile,
+                                                        phoneOwner = owner,
+                                                        villagePlace = village,
+                                                        bookingType = type,
+                                                        payTokenNowViaUpi = false,
+                                                        notes = if (type == BookingType.WALK_IN) "Walk-in at reception" else "Booked at reception",
+                                                        staffOverride = override
+                                                    )
+                                                }
+                                            },
+                                            onCollectCash = viewModel::collectCashFull,
+                                            onSubmitUpiRef = viewModel::submitUpiTransactionRef,
+                                            onVerifyUpi = viewModel::verifyUpiPayment,
+                                            onMarkBalanceDue = viewModel::markBalanceDue,
+                                            onRefundPayment = viewModel::refundPayment,
+                                            onStartConsult = viewModel::startConsultation,
+                                            onCompleteConsult = viewModel::completeConsultation,
+                                            onUpdateChamberStatus = { ch ->
+                                                viewModel.updateDoctorChamberStatus(ch, 15, UserRole.RECEPTIONIST)
+                                            },
+                                            onOpenQrVerifier = {
+                                                viewModel.setActiveRole(UserRole.PATIENT)
+                                                navController.navigate(PatientRoutes.QR_SCANNER)
+                                            },
+                                            onViewReceipt = { appt ->
+                                                viewModel.selectAppointmentForReceipt(appt)
+                                                viewModel.setActiveRole(UserRole.PATIENT)
+                                                navController.navigate(PatientRoutes.CONFIRMATION)
+                                            },
+                                            onInitiateCloseRegister = { receptionistName ->
+                                                viewModel.initiateCloseTodayRegister(context, receptionistName)
+                                            },
+                                            onConfirmStartFreshTomorrow = viewModel::confirmStartFreshTomorrow,
+                                            onDismissClosingDialog = viewModel::dismissClosingDialog,
+                                            onDismissBanner = viewModel::clearBannerMessage
+                                        )
+                                    }
+                                }
+
+                                UserRole.ADMIN -> {
+                                    val allowed = sameHospitalSession != null && sameHospitalSession.role == UserRole.ADMIN
+                                    if (!allowed) {
+                                        StaffAuthGateScreen(
+                                            strings = strings,
+                                            hospital = state.activeHospital,
+                                            requestedRole = UserRole.ADMIN,
+                                            staffSession = sameHospitalSession,
+                                            adminClaimRequired = state.adminClaimRequired,
+                                            authBusy = state.authBusy,
+                                            authError = state.authError,
+                                            onBootstrapAdmin = viewModel::bootstrapAdmin,
+                                            onLogin = viewModel::loginStaff,
+                                            onConfirmReset = viewModel::confirmPasswordReset,
+                                            onLogout = viewModel::logoutStaff
+                                        )
+                                    } else {
+                                        AdminScreen(
+                                            strings = strings,
+                                            currentLanguage = state.language,
+                                            hospital = state.activeHospital,
+                                            doctor = state.activeDoctor,
+                                            staffMembers = state.staffMembers,
+                                            savedRegisters = state.savedRegisters,
+                                            signedInStaffName = sameHospitalSession.fullName,
+                                            usageMetrics = state.usageMetrics,
+                                            pendingDriveUploads = state.pendingDriveUploads,
+                                            issuedResetCode = state.issuedResetCode,
+                                            driveConnectInfo = state.driveConnectInfo,
+                                            onLogout = viewModel::logoutStaff,
+                                            onUpdateHospital = viewModel::updateHospitalConfig,
+                                            onUpdateDoctor = viewModel::updateDoctorProfile,
+                                            onToggleStaffPermission = viewModel::toggleStaffPermission,
+                                            onCreateStaffAccount = viewModel::createStaffAccount,
+                                            onRequestPasswordReset = viewModel::requestPasswordReset,
+                                            onConnectGoogleDrive = viewModel::loadDriveConnectInfo,
+                                            onDisconnectDrive = viewModel::disconnectDrive,
+                                            onRetryDriveBackups = viewModel::retryPendingDriveUploads,
+                                            onRefreshUsage = viewModel::refreshUsageMetrics,
+                                            onOpenLanguagePicker = viewModel::openLanguagePicker
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (useRail) {
+                            DeveloperCreditFooter(
+                                creditText = strings.developerCredit,
+                                modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.showLanguagePicker) {
+                LanguageSelectionDialog(
+                    currentLanguage = state.language,
+                    strings = strings,
+                    onSelectLanguage = viewModel::setLanguage,
+                    onDismiss = viewModel::closeLanguagePicker
+                )
+            }
+        }
+    }
+}

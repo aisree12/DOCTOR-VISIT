@@ -1,0 +1,6 @@
+{
+  "name": "Doctor Visit",
+  "description": "Appointment booking, daily patient registration and live queue management platform for Indian hospitals, clinics and independent doctors. Developed by SVANAM SOFTS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
