@@ -1,3 +1,5 @@
--- Intentionally no demo clinic data is seeded into production D1.
--- Real hospital and doctor records must be provisioned from verified clinic details.
--- Demonstration records are isolated to backend/tests/fixtures/seed_test_clinics.sql.
+-- Seed static role lookup values only. No clinic or doctor demo records are inserted into production D1.
+INSERT OR IGNORE INTO staff_roles (role_code, display_name) VALUES
+  ('ADMIN', 'Hospital Administrator'),
+  ('DOCTOR', 'Doctor'),
+  ('RECEPTIONIST', 'Receptionist');
