@@ -248,7 +248,14 @@
         if (params.get('hospital') && hospitalsCache.some(h => String(h.id) === params.get('hospital'))) sel.value = params.get('hospital');
         updateClinicDetails();
       } catch {
-        // Offline fallback notice without inventing confirmed queue numbers
+        const sel = document.getElementById('hospitalSelect');
+        sel.replaceChildren();
+        const unavailable = document.createElement('option');
+        unavailable.value = '';
+        unavailable.textContent = 'Unable to load clinics. Check your internet connection and try again.';
+        sel.append(unavailable);
+        document.getElementById('bookBtn').disabled = true;
+        document.getElementById('clinicDetails').textContent = 'Clinic details are unavailable until the server responds.';
       }
     }
     loadHospitals();
