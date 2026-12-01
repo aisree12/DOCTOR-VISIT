@@ -141,9 +141,10 @@
 
   <footer>Developed by www.svanamsofts.com - Vijayapura</footer>
 
+  <script src="/config.js"></script>
   <script>
-    // Configure API_BASE in Cloudflare Pages env or reverse-proxy /api/* to the Worker
-    const API_BASE = window.DOCTOR_VISIT_API_BASE || '';
+    // Set the Worker origin in pwa/config.js, or route /api/* through a same-origin proxy.
+    const API_BASE = String(window.DOCTOR_VISIT_API_BASE || '').replace(/\\/+$/, '');
     const DRAFT_KEY = 'doctor_visit_offline_drafts';
 
     if ('serviceWorker' in navigator) {
