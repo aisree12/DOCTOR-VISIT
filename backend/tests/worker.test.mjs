@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createWorkerHandler } from '../src/worker.mjs';
+import { checkAvailabilityForBooking } from '../src/queueEngine.mjs';
 
 function createD1Adapter(sqliteDb) {
   return {
@@ -77,6 +78,28 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
 }
 
 
+
+
+test('Public directory does not infer location or chamber status when no status has been published', async () => {
+  const { callApi } = setupTestEnv();
+  const result = await callApi('GET', '/api/public/hospitals');
+  assert.equal(result.status, 200);
+  const doctor = result.json.doctors.find(item => item.id === 'doc_kulkarni_01');
+  assert.ok(doctor);
+  assert.equal(doctor.locationStatus, 'NOT_CONFIRMED');
+  assert.equal(doctor.chamberStatus, 'NOT_CONFIRMED');
+});
+
+test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
+  const result = checkAvailabilityForBooking({
+    schedule_visible: 1,
+    is_holiday_or_leave: 0,
+    location_status: 'NOT_CONFIRMED',
+    chamber_status: 'NOT_CONFIRMED'
+  }, {}, false);
+  assert.equal(result.allowed, false);
+  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+});
 
 test('Public patient queue lookup is rate limited per client IP', async () => {
   const { callApi } = setupTestEnv();
