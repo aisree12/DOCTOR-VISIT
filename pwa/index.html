@@ -92,6 +92,7 @@
         <div>
           <label for="hospitalSelect">Hospital / Clinic</label>
           <select id="hospitalSelect"></select>
+          <div id="clinicDetails" class="banner online" aria-live="polite" style="margin-top:8px;">Clinic details will appear here.</div>
         </div>
         <div>
           <label for="windowSelect">Preferred Arrival Window</label>
@@ -194,6 +195,32 @@
     document.getElementById("langSelect").addEventListener("change",e=>applyLanguage(e.target.value));
     applyLanguage("en");
 
+
+    function updateClinicDetails() {
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const hospital = hospitalsCache.find(h => String(h.id) === String(hospitalId));
+      const doctor = doctorsCache.find(d => String(d.hospitalId) === String(hospitalId));
+      const box = document.getElementById('clinicDetails');
+      box.replaceChildren();
+      if (!hospital) { box.textContent='Clinic information is not available.'; return; }
+      const lines = [hospital.name || 'Clinic',hospital.branchPlace || '',hospital.address || '',hospital.contactNumber ? 'Clinic contact: ' + hospital.contactNumber : ''];
+      if (doctor) {
+        lines.push('Doctor: ' + (doctor.name || ''));
+        if (doctor.speciality) lines.push(doctor.speciality);
+        const location = {IN_TOWN:'In town',OUT_OF_STATION:'Out of station',NOT_CONFIRMED:'Location not confirmed'};
+        const chamber = {IN_CHAMBER_ACTIVE:'In chamber',PAUSED_NOT_IN_CHAMBER:'Chamber paused',DELAYED:'Delayed'};
+        lines.push('Doctor location: ' + (location[doctor.locationStatus] || 'Not confirmed'));
+        lines.push('Chamber status: ' + (chamber[doctor.chamberStatus] || 'Not confirmed'));
+        if (doctor.isHolidayOrLeave || !doctor.scheduleVisible) lines.push('Online booking is currently closed.');
+      } else {
+        lines.push('Doctor schedule is not published yet. Please contact the clinic.');
+      }
+      lines.filter(Boolean).forEach(value => { const line=document.createElement('div'); line.textContent=value; box.append(line); });
+      const eligible = doctor && doctor.scheduleVisible && !doctor.isHolidayOrLeave;
+      document.getElementById('bookBtn').disabled = !eligible;
+    }
+    document.getElementById('hospitalSelect').addEventListener('change', updateClinicDetails);
+
     async function loadHospitals() {
       try {
         const res = await fetch(`${API_BASE}/api/public/hospitals`);
@@ -218,7 +245,8 @@
           sel.append(option);
         });
         const params = new URLSearchParams(location.search);
-        if (params.get('hospital')) sel.value = params.get('hospital');
+        if (params.get('hospital') && hospitalsCache.some(h => String(h.id) === params.get('hospital'))) sel.value = params.get('hospital');
+        updateClinicDetails();
       } catch {
         // Offline fallback notice without inventing confirmed queue numbers
       }
