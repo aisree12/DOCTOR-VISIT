@@ -34,11 +34,11 @@ function createD1Adapter(sqliteDb) {
 function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
-  const seedSql = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
+  const testSeedSql = fs.readFileSync(path.resolve('backend/tests/fixtures/seed_test_clinics.sql'), 'utf8');
   const chamberStatusMigration = fs.readFileSync(path.resolve('backend/migrations/0003_explicit_unconfirmed_chamber_status.sql'), 'utf8');
   sqlite.exec(schemaSql);
-  sqlite.exec(seedSql);
   sqlite.exec(chamberStatusMigration);
+  sqlite.exec(testSeedSql);
   // Booking-flow integration tests use an explicitly published active status for the pilot date.
   sqlite.exec(`INSERT INTO doctor_availability (id, hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, break_active, break_minutes, delay_minutes, blocked_reason, updated_at) VALUES ('test_avail_vjp_20261201', 'hosp_vijayapura_01', 'doc_kulkarni_01', '2026-12-01', '2026-12-01', 'IN_TOWN', 'IN_CHAMBER_ACTIVE', 1, 0, 0, 0, 0, '', '2026-12-01T00:00:00Z')`);
 
