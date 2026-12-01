@@ -19,6 +19,10 @@ npx wrangler secret put BOOTSTRAP_SETUP_SECRET
 
 The Worker intentionally refuses authenticated application operations when the session-signing or Drive-encryption secrets are missing. The administrator bootstrap endpoint returns HTTP 503 until a strong bootstrap secret is configured, and HTTP 403 when the supplied one-time secret is incorrect.
 
+## First verified clinic record
+
+Production migrations create the schema and static staff-role values only; they do not insert demonstration hospitals, doctors, phone numbers or UPI IDs. Before claiming the first administrator, provision the real hospital, branch, doctor, chamber location, weekly schedule and hospital settings using verified information. A clearly marked SQL template is available at `backend/templates/first_clinic_setup.sql.example`; replace every placeholder and review the values before running it against the intended D1 database. Demonstration clinic records are isolated under `backend/tests/fixtures/` and must never be used for real patients.
+
 ## First administrator provisioning
 
 The bootstrap secret is a server-side setup credential. It must not be compiled into the Android app or exposed in the public PWA. A trusted deployment operator should provision the first administrator through the protected API using the `X-Bootstrap-Secret` request header, then remove or rotate `BOOTSTRAP_SETUP_SECRET`. The administrator can subsequently sign in through DOCTOR VISIT using their own username and password.
