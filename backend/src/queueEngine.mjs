@@ -9,7 +9,9 @@ export const ARRIVAL_WINDOWS = {
 
 export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, isStaffOverride = false) {
   if (!availabilityRow) {
-    return { allowed: true, reason: null };
+    return isStaffOverride
+      ? { allowed: true, reason: null }
+      : { allowed: false, reason: 'CHAMBER_NOT_CONFIRMED' };
   }
   if (Number(availabilityRow.schedule_visible) === 0 && !isStaffOverride) {
     return { allowed: false, reason: 'SCHEDULE_VISIBILITY_OFF' };
