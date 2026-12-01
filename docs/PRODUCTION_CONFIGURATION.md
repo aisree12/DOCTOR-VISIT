@@ -36,6 +36,7 @@ Before enabling public bookings:
 5. Deploy the Worker and PWA, then verify `/api/health`, booking, staff login, register close, and Drive retry (if enabled).
 6. Confirm the production clinic records and UPI details with the clinic owner.
 7. Review Cloudflare access controls, backups, retention, and privacy notices before inviting patients.
+8. Before opening bookings for each clinic date, have the doctor or authorised staff explicitly publish the doctor's location and chamber status. If no availability record exists, the status remains NOT CONFIRMED and patient bookings are blocked; the system never assumes the doctor is in chamber.
 
 ## Android API connection
 
