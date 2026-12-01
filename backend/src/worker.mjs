@@ -193,6 +193,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
 
 export default createWorkerHandler();
 
+function indiaOperatingDate() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+}
+
 function normalizeEnv(env = {}) {
   return {
     ...env,
@@ -528,7 +534,7 @@ async function requireStaffSession(request, db) {
 }
 
 async function handleListPublicHospitals(request, url, db, env) {
-  const date = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+  const date = url.searchParams.get('date') || indiaOperatingDate();
   const hospitalsRes = await db
     .prepare(
       'SELECT h.id, h.name, h.branch_place, h.address, h.contact_number, h.booking_link, h.qr_payload, ' +
@@ -779,7 +785,7 @@ async function handlePublicQueueLookup(request, url, db, env) {
   }
   const hospitalId = String(url.searchParams.get('hospitalId') || '').trim();
   const query = String(url.searchParams.get('query') || '').trim();
-  const operatingDate = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+  const operatingDate = url.searchParams.get('date') || indiaOperatingDate();
   if (!hospitalId || query.length < 3) {
     return jsonResponse({ error: 'hospitalId and query (>=3 chars) required' }, 400, request, env);
   }
@@ -856,7 +862,7 @@ async function handleStaffDashboard(request, url, db, env, session) {
   if (requestedHosp && requestedHosp !== session.hospital_id) {
     return jsonResponse({ error: 'Cross-hospital access forbidden' }, 403, request, env);
   }
-  const operatingDate = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+  const operatingDate = url.searchParams.get('date') || indiaOperatingDate();
   const hospitalId = session.hospital_id;
 
   const hospital = await db.prepare('SELECT * FROM hospitals WHERE id = ?').bind(hospitalId).first();
@@ -999,7 +1005,7 @@ async function handleUpdateDoctorStatus(request, db, env, session) {
 
   const body = await parseJson(request);
   const doctorId = String(body.doctorId || '').trim();
-  const operatingDate = String(body.operatingDate || new Date().toISOString().slice(0, 10)).trim();
+  const operatingDate = String(body.operatingDate || indiaOperatingDate()).trim();
   const doctor = await db.prepare('SELECT id FROM doctors WHERE id = ? AND hospital_id = ?').bind(doctorId, session.hospital_id).first();
   if (!doctor) {
     return jsonResponse({ error: 'Doctor not found in your hospital' }, 404, request, env);
