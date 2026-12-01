@@ -43,8 +43,13 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
             ok: true,
             service: 'doctor-visit-api',
             driveOAuthConfigured: isDriveOAuthConfigured(runtimeEnv),
+            securityConfigurationReady: Boolean(runtimeEnv.SESSION_SIGNING_SECRET && runtimeEnv.DRIVE_TOKEN_ENCRYPTION_KEY),
             timestamp: new Date().toISOString()
           }, 200, request, runtimeEnv);
+        }
+
+        if (!runtimeEnv.SESSION_SIGNING_SECRET || !runtimeEnv.DRIVE_TOKEN_ENCRYPTION_KEY) {
+          return jsonResponse({ error: 'Server security secrets are not configured. Contact the clinic administrator.' }, 503, request, runtimeEnv);
         }
 
         // Google Drive OAuth Callback (Browser redirect from Google)
@@ -191,8 +196,8 @@ export default createWorkerHandler();
 function normalizeEnv(env = {}) {
   return {
     ...env,
-    SESSION_SIGNING_SECRET: env.SESSION_SIGNING_SECRET || 'ephemeral-dev-only-override-in-prod-' + randomHex(8),
-    DRIVE_TOKEN_ENCRYPTION_KEY: env.DRIVE_TOKEN_ENCRYPTION_KEY || 'ephemeral-drive-key-override-in-prod'
+    SESSION_SIGNING_SECRET: env.SESSION_SIGNING_SECRET || '',
+    DRIVE_TOKEN_ENCRYPTION_KEY: env.DRIVE_TOKEN_ENCRYPTION_KEY || ''
   };
 }
 
@@ -247,11 +252,12 @@ async function handleBootstrapAdmin(request, db, env) {
     }, 400, request, env);
   }
 
-  if (env.BOOTSTRAP_SETUP_SECRET) {
-    const providedSecret = request.headers.get('X-Bootstrap-Secret') || body.setupSecret || '';
-    if (providedSecret !== env.BOOTSTRAP_SETUP_SECRET) {
-      return jsonResponse({ error: 'Invalid bootstrap setup secret' }, 403, request, env);
-    }
+  if (!env.BOOTSTRAP_SETUP_SECRET || String(env.BOOTSTRAP_SETUP_SECRET).length < 24) {
+    return jsonResponse({ error: 'Administrator setup is disabled until a strong BOOTSTRAP_SETUP_SECRET (at least 24 characters) is configured.' }, 503, request, env);
+  }
+  const providedSecret = request.headers.get('X-Bootstrap-Secret') || body.setupSecret || '';
+  if (providedSecret !== env.BOOTSTRAP_SETUP_SECRET) {
+    return jsonResponse({ error: 'Invalid bootstrap setup secret' }, 403, request, env);
   }
 
   const hospital = await db.prepare('SELECT id FROM hospitals WHERE id = ?').bind(hospitalId).first();
