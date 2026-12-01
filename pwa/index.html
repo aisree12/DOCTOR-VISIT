@@ -209,7 +209,7 @@
         lines.push('Doctor: ' + (doctor.name || ''));
         if (doctor.speciality) lines.push(doctor.speciality);
         const location = {IN_TOWN:'In town',OUT_OF_STATION:'Out of station',NOT_CONFIRMED:'Location not confirmed'};
-        const chamber = {IN_CHAMBER_ACTIVE:'In chamber',PAUSED_NOT_IN_CHAMBER:'Chamber paused',DELAYED:'Delayed'};
+        const chamber = {IN_CHAMBER_ACTIVE:'In chamber',PAUSED_NOT_IN_CHAMBER:'Chamber paused',DELAYED:'Delayed',NOT_CONFIRMED:'Chamber status not confirmed'};
         lines.push('Doctor location: ' + (location[doctor.locationStatus] || 'Not confirmed'));
         lines.push('Chamber status: ' + (chamber[doctor.chamberStatus] || 'Not confirmed'));
         if (doctor.isHolidayOrLeave || !doctor.scheduleVisible) lines.push('Online booking is currently closed.');
@@ -217,7 +217,7 @@
         lines.push('Doctor schedule is not published yet. Please contact the clinic.');
       }
       lines.filter(Boolean).forEach(value => { const line=document.createElement('div'); line.textContent=value; box.append(line); });
-      const eligible = doctor && doctor.scheduleVisible && !doctor.isHolidayOrLeave;
+      const eligible = doctor && doctor.scheduleVisible && !doctor.isHolidayOrLeave && doctor.chamberStatus !== 'NOT_CONFIRMED';
       document.getElementById('bookBtn').disabled = !eligible;
     }
     document.getElementById('hospitalSelect').addEventListener('change', updateClinicDetails);
@@ -311,7 +311,7 @@
       const lang = document.getElementById('langSelect').value;
       const t = translations[lang] || translations.en;
       const hospitalId = document.getElementById('hospitalSelect').value;
-      const doctor = doctorsCache.find(d => d.hospitalId === hospitalId && d.scheduleVisible && !d.isHolidayOrLeave);
+      const doctor = doctorsCache.find(d => d.hospitalId === hospitalId && d.scheduleVisible && !d.isHolidayOrLeave && d.chamberStatus !== 'NOT_CONFIRMED');
       const patientName = document.getElementById('patientName').value.trim();
       const mobileNumber = document.getElementById('mobileNumber').value.trim();
       const resultBox = document.getElementById('bookingResult');
