@@ -478,12 +478,14 @@ private fun DoctorQuickControlsCard(
                                 ChamberStatus.IN_CHAMBER_ACTIVE -> Icons.Filled.CheckCircle
                                 ChamberStatus.PAUSED_NOT_IN_CHAMBER -> Icons.Filled.PauseCircle
                                 ChamberStatus.DELAYED -> Icons.Filled.Schedule
+                                ChamberStatus.NOT_CONFIRMED -> Icons.Filled.HelpOutline
                             },
                             contentDescription = null,
                             tint = when (ch) {
                                 ChamberStatus.IN_CHAMBER_ACTIVE -> MutedSage
                                 ChamberStatus.PAUSED_NOT_IN_CHAMBER -> RestrainedCoral
                                 ChamberStatus.DELAYED -> DelayAmber
+                                ChamberStatus.NOT_CONFIRMED -> SecondaryInk
                             },
                             modifier = Modifier.size(16.dp)
                         )
@@ -494,6 +496,7 @@ private fun DoctorQuickControlsCard(
                             ChamberStatus.IN_CHAMBER_ACTIVE -> SageTint
                             ChamberStatus.PAUSED_NOT_IN_CHAMBER -> CoralTint
                             ChamberStatus.DELAYED -> AmberTint
+                            ChamberStatus.NOT_CONFIRMED -> TealTint
                         }
                     )
                 )
