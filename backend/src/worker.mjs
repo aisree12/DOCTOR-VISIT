@@ -255,7 +255,7 @@ async function handleBootstrapAdmin(request, db, env) {
   if (!env.BOOTSTRAP_SETUP_SECRET || String(env.BOOTSTRAP_SETUP_SECRET).length < 24) {
     return jsonResponse({ error: 'Administrator setup is disabled until a strong BOOTSTRAP_SETUP_SECRET (at least 24 characters) is configured.' }, 503, request, env);
   }
-  const providedSecret = request.headers.get('X-Bootstrap-Secret') || body.setupSecret || '';
+  const providedSecret = request.headers.get('X-Bootstrap-Secret') || '';
   if (providedSecret !== env.BOOTSTRAP_SETUP_SECRET) {
     return jsonResponse({ error: 'Invalid bootstrap setup secret' }, 403, request, env);
   }
