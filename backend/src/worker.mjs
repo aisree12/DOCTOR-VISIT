@@ -773,6 +773,10 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
 }
 
 async function handlePublicQueueLookup(request, url, db, env) {
+  const ip = getClientIp(request);
+  if (!(await enforceRateLimit(db, `public-queue-lookup:${ip}`, 20, 60_000))) {
+    return jsonResponse({ error: 'Too many queue lookup requests. Please wait and try again.' }, 429, request, env);
+  }
   const hospitalId = String(url.searchParams.get('hospitalId') || '').trim();
   const query = String(url.searchParams.get('query') || '').trim();
   const operatingDate = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
