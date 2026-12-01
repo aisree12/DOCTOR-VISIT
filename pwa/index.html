@@ -106,17 +106,17 @@
       <div class="row">
         <div>
           <label for="patientName">Patient Full Name</label>
-          <input id="patientName" placeholder="Full Name" />
+          <input id="patientName" placeholder="Full Name" autocomplete="name" maxlength="100" required />
         </div>
         <div>
           <label for="mobileNumber">10-Digit Mobile Number</label>
-          <input id="mobileNumber" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" />
+          <input id="mobileNumber" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile" required />
         </div>
       </div>
       <div class="row">
         <div>
           <label for="villagePlace">Place / Village</label>
-          <input id="villagePlace" placeholder="Village / Town" />
+          <input id="villagePlace" placeholder="Village / Town" maxlength="100" />
         </div>
         <div>
           <label for="phoneOwner">Mobile Ownership</label>
@@ -158,15 +158,45 @@
 
     let hospitalsCache = [];
     let doctorsCache = [];
+    const translations = {
+      en: {title:"Book an Appointment",sub:"No account or OTP required. Direct link access for patients.",hospital:"Hospital / Clinic",window:"Preferred Arrival Window",name:"Patient Full Name",mobile:"10-Digit Mobile Number",place:"Place / Village",owner:"Mobile Ownership",own:"Patient mobile",family:"Family member mobile",book:"Confirm Booking",unavailable:"No clinic available for online booking. Please contact the clinic.",required:"Enter patient name and a valid 10-digit Indian mobile number.",doctor:"No active doctor is available today. Please contact the clinic.",failed:"Booking failed. Please check your details."},
+      kn: {title:"ಭೇಟಿಗಾಗಿ ಸಮಯ ಕಾಯ್ದಿರಿಸಿ",sub:"ಖಾತೆ ಅಥವಾ OTP ಅಗತ್ಯವಿಲ್ಲ. ನೇರ ಲಿಂಕ್ ಮೂಲಕ ಬಳಸಿ.",hospital:"ಆಸ್ಪತ್ರೆ / ಕ್ಲಿನಿಕ್",window:"ಆಗಮನದ ಸಮಯ",name:"ರೋಗಿಯ ಪೂರ್ಣ ಹೆಸರು",mobile:"10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",place:"ಸ್ಥಳ / ಗ್ರಾಮ",owner:"ಮೊಬೈಲ್ ಯಾರದು?",own:"ರೋಗಿಯ ಸ್ವಂತ ಮೊಬೈಲ್",family:"ಕುಟುಂಬದವರ ಮೊಬೈಲ್",book:"ಬುಕಿಂಗ್ ದೃಢೀಕರಿಸಿ",unavailable:"ಆನ್‌ಲೈನ್ ಬುಕಿಂಗ್‌ಗೆ ಕ್ಲಿನಿಕ್ ಲಭ್ಯವಿಲ್ಲ. ಸಂಪರ್ಕಿಸಿ.",required:"ರೋಗಿಯ ಹೆಸರು ಮತ್ತು ಸರಿಯಾದ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.",doctor:"ಇಂದು ಸಕ್ರಿಯ ವೈದ್ಯರು ಲಭ್ಯವಿಲ್ಲ. ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ.",failed:"ಬುಕಿಂಗ್ ವಿಫಲವಾಗಿದೆ. ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ."},
+      hi: {title:"अपॉइंटमेंट बुक करें",sub:"खाता या OTP आवश्यक नहीं। सीधे लिंक से उपयोग करें।",hospital:"अस्पताल / क्लिनिक",window:"पहुंचने का पसंदीदा समय",name:"मरीज का पूरा नाम",mobile:"10 अंकों का मोबाइल नंबर",place:"स्थान / गांव",owner:"मोबाइल किसका है?",own:"मरीज का अपना मोबाइल",family:"परिवार के सदस्य का मोबाइल",book:"बुकिंग की पुष्टि करें",unavailable:"ऑनलाइन बुकिंग के लिए क्लिनिक उपलब्ध नहीं है। संपर्क करें।",required:"मरीज का नाम और सही 10 अंकों का मोबाइल नंबर दर्ज करें।",doctor:"आज कोई सक्रिय डॉक्टर उपलब्ध नहीं है। क्लिनिक से संपर्क करें।",failed:"बुकिंग विफल हुई। विवरण जांचें।"}
+    };
+    function applyLanguage(lang) {
+      const t = translations[lang] || translations.en;
+      document.documentElement.lang = lang;
+      document.getElementById("titleText").textContent=t.title;
+      document.getElementById("subText").textContent=t.sub;
+      const labels={hospitalSelect:t.hospital,windowSelect:t.window,patientName:t.name,mobileNumber:t.mobile,villagePlace:t.place,phoneOwner:t.owner};
+      Object.entries(labels).forEach(([id,value])=>{const el=document.querySelector('label[for="'+id+'"]');if(el)el.textContent=value;});
+      document.getElementById("patientName").placeholder=t.name;
+      document.getElementById("mobileNumber").placeholder=t.mobile;
+      document.getElementById("villagePlace").placeholder=t.place;
+      document.querySelector('#phoneOwner option[value="PATIENT_OWN"]').textContent=t.own;
+      document.querySelector('#phoneOwner option[value="FAMILY_MEMBER"]').textContent=t.family;
+      document.getElementById("bookBtn").textContent=t.book;
+    }
+    document.getElementById("langSelect").addEventListener("change",e=>applyLanguage(e.target.value));
+    applyLanguage("en");
 
     async function loadHospitals() {
       try {
         const res = await fetch(`${API_BASE}/api/public/hospitals`);
         const data = await res.json();
-        hospitalsCache = data.hospitals || [];
-        doctorsCache = data.doctors || [];
+        hospitalsCache = (data.hospitals || []).filter(h => h && h.id);
+        doctorsCache = (data.doctors || []).filter(d => d && d.id);
         const sel = document.getElementById('hospitalSelect');
         sel.replaceChildren();
+        if (!hospitalsCache.length) {
+          const empty = document.createElement('option');
+          empty.value = '';
+          empty.textContent = translations[document.getElementById('langSelect').value].unavailable;
+          sel.append(empty);
+          document.getElementById('bookBtn').disabled = true;
+          return;
+        }
+        document.getElementById('bookBtn').disabled = false;
         hospitalsCache.forEach((hospital) => {
           const option = document.createElement('option');
           option.value = String(hospital.id || '');
@@ -182,21 +212,31 @@
     loadHospitals();
 
     document.getElementById('bookBtn').addEventListener('click', async () => {
-      const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
-      const doctor = doctorsCache.find((d) => d.hospitalId === hospitalId) || { id: 'doc_kulkarni_01' };
+      const lang = document.getElementById('langSelect').value;
+      const t = translations[lang] || translations.en;
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const doctor = doctorsCache.find(d => d.hospitalId === hospitalId && d.scheduleVisible && !d.isHolidayOrLeave);
+      const patientName = document.getElementById('patientName').value.trim();
+      const mobileNumber = document.getElementById('mobileNumber').value.trim();
+      const resultBox = document.getElementById('bookingResult');
+      if (!patientName || !/^[6-9][0-9]{9}$/.test(mobileNumber)) {
+        resultBox.className='banner offline'; resultBox.textContent=t.required; return;
+      }
+      if (!hospitalId || !doctor) {
+        resultBox.className='banner offline'; resultBox.textContent=t.doctor; return;
+      }
       const payload = {
         hospitalId,
         doctorId: doctor.id,
         operatingDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
         arrivalWindow: document.getElementById('windowSelect').value,
-        patientName: document.getElementById('patientName').value.trim(),
-        mobileNumber: document.getElementById('mobileNumber').value.trim(),
+        patientName,
+        mobileNumber,
         villagePlace: document.getElementById('villagePlace').value.trim(),
         phoneOwner: document.getElementById('phoneOwner').value,
         idempotencyKey: `pwa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       };
 
-      const resultBox = document.getElementById('bookingResult');
       if (!navigator.onLine) {
         const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
         drafts.push(payload);
@@ -215,7 +255,7 @@
         const data = await res.json();
         if (!res.ok) {
           resultBox.className = 'banner offline';
-          resultBox.textContent = String(data.error || 'Booking failed');
+          resultBox.textContent = String(data.error || t.failed);
           return;
         }
         const b = data.booking;
