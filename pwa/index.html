@@ -129,6 +129,14 @@
       <button id="bookBtn" class="sage">Confirm Booking</button>
       <div id="bookingResult" style="margin-top:12px;"></div>
     </div>
+    <section class="card" aria-labelledby="queueTitle">
+      <h2 id="queueTitle" style="margin:0 0 8px;color:var(--teal);">Check Your Booking & Queue</h2>
+      <p id="queueHelp" style="margin:0 0 12px;color:var(--muted);font-size:14px;">Enter your booking reference or registered mobile number to view your queue details.</p>
+      <label for="queueQuery" id="queueQueryLabel">Booking reference or mobile number</label>
+      <input id="queueQuery" autocomplete="off" maxlength="30" placeholder="Booking reference or 10-digit mobile" />
+      <button id="queueCheckBtn" type="button">Find My Booking</button>
+      <div id="queueResult" aria-live="polite" style="margin-top:12px;"></div>
+    </section>
   </main>
 
   <footer>Developed by www.svanamsofts.com - Vijayapura</footer>
@@ -149,7 +157,7 @@
         netBanner.textContent = 'Connected — Live clinic queue & booking active.';
       } else {
         netBanner.className = 'banner offline';
-        netBanner.textContent = 'Offline — Bookings can be saved as local drafts and sent when internet returns.';
+        netBanner.textContent = 'Offline — You can save a draft on this device. It is not booked until submitted online.';
       }
     }
     window.addEventListener('online', updateOnlineBanner);
@@ -210,6 +218,52 @@
       }
     }
     loadHospitals();
+    document.getElementById('queueCheckBtn').addEventListener('click', async () => {
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const query = document.getElementById('queueQuery').value.trim();
+      const box = document.getElementById('queueResult');
+      if (!hospitalId || query.length < 3) {
+        box.className='banner offline';
+        box.textContent='Select a clinic and enter your booking reference or mobile number.';
+        return;
+      }
+      if (!navigator.onLine) {
+        box.className='banner offline';
+        box.textContent='Internet connection is required to check a live queue.';
+        return;
+      }
+      box.className='';
+      box.textContent='Checking…';
+      try {
+        const date = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        const params = new URLSearchParams({hospitalId:hospitalId,query:query,date:date});
+        const res = await fetch(API_BASE + '/api/public/queue/lookup?' + params.toString());
+        const data = await res.json();
+        if (!res.ok) throw new Error('Lookup failed');
+        if (!Array.isArray(data.results) || !data.results.length) {
+          box.className='banner offline';
+          box.textContent='No matching booking found for today.';
+          return;
+        }
+        box.replaceChildren();
+        data.results.forEach(item => {
+          const card=document.createElement('div');
+          card.className='banner online';
+          const details=[
+            'Your queue number: Q-' + item.queueNumber,
+            'Status: ' + String(item.status || '').replaceAll('_',' '),
+            'Now serving: ' + (data.nowServingQueue == null ? '—' : 'Q-' + data.nowServingQueue),
+            'Estimated consultation time: ' + (Number(item.estimatedConsultMinutes)||0) + ' min'
+          ];
+          details.forEach(value => { const line=document.createElement('div'); line.textContent=value; card.append(line); });
+          box.append(card);
+        });
+      } catch {
+        box.className='banner offline';
+        box.textContent='Unable to check the queue. Please try again.';
+      }
+    });
+
 
     document.getElementById('bookBtn').addEventListener('click', async () => {
       const lang = document.getElementById('langSelect').value;
@@ -242,7 +296,7 @@
         drafts.push(payload);
         localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
         resultBox.className = 'banner offline';
-        resultBox.textContent = 'Saved as offline draft. Not confirmed yet — please retry when internet returns.';
+        resultBox.textContent = 'Saved on this device as a draft. Not booked or confirmed. Please reconnect and submit again.';
         return;
       }
 
