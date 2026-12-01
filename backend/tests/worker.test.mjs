@@ -34,9 +34,11 @@ function createD1Adapter(sqliteDb) {
 function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
+  const rolesMigration = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
   const testSeedSql = fs.readFileSync(path.resolve('backend/tests/fixtures/seed_test_clinics.sql'), 'utf8');
   const chamberStatusMigration = fs.readFileSync(path.resolve('backend/migrations/0003_explicit_unconfirmed_chamber_status.sql'), 'utf8');
   sqlite.exec(schemaSql);
+  sqlite.exec(rolesMigration);
   sqlite.exec(chamberStatusMigration);
   sqlite.exec(testSeedSql);
   // Booking-flow integration tests use an explicitly published active status for the pilot date.
