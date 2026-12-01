@@ -37,6 +37,10 @@ Before enabling public bookings:
 6. Confirm the production clinic records and UPI details with the clinic owner.
 7. Review Cloudflare access controls, backups, retention, and privacy notices before inviting patients.
 
+## Android API connection
+
+For an Android build, set `DOCTOR_VISIT_API_BASE_URL` in the build environment or add the same variable to the root `.env` file (the file is ignored by Git). Use the deployed Worker origin only, without `/api` or a trailing slash. The Android build reads this value into `BuildConfig`; never put signing, encryption, bootstrap, or Google OAuth secrets in this variable or in the app.
+
 ## Patient PWA API connection
 
 The PWA is static HTML and does not automatically receive Cloudflare Pages environment variables inside browser JavaScript. Before publishing the PWA, edit `pwa/config.js` and set `window.DOCTOR_VISIT_API_BASE` to the deployed Worker origin only (for example, `https://your-worker.your-subdomain.workers.dev`, with no `/api` suffix). Alternatively, configure a same-origin `/api/*` proxy and leave the value empty. The Worker `ALLOWED_ORIGINS` must include the exact deployed Pages origin. Never put Worker secrets in `config.js`.
