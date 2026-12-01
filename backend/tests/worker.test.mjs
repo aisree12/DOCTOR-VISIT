@@ -34,8 +34,10 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
   const seedSql = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
+  const chamberStatusMigration = fs.readFileSync(path.resolve('backend/migrations/0003_explicit_unconfirmed_chamber_status.sql'), 'utf8');
   sqlite.exec(schemaSql);
   sqlite.exec(seedSql);
+  sqlite.exec(chamberStatusMigration);
 
   const env = {
     DB: createD1Adapter(sqlite),
