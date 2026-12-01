@@ -688,6 +688,7 @@ fun BookingWizardScreen(
                                         BookingValidator.ValidationIssue.DOCTOR_ON_LEAVE -> strings.errDoctorOnLeave
                                         BookingValidator.ValidationIssue.DOCTOR_OUT_OF_STATION -> strings.errBookingBlockedOutOfStation
                                         BookingValidator.ValidationIssue.CHAMBER_PAUSED -> strings.errBookingBlockedPaused
+                                        BookingValidator.ValidationIssue.CHAMBER_NOT_CONFIRMED -> strings.errBookingBlockedChamberNotConfirmed
                                         else -> null
                                     }
                                     if (block == null) {
