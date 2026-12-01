@@ -75,6 +75,17 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
 }
 
 
+
+test('Public patient queue lookup is rate limited per client IP', async () => {
+  const { callApi } = setupTestEnv();
+  let last;
+  for (let i = 0; i < 21; i += 1) {
+    last = await callApi('GET', '/api/public/queue/lookup?hospitalId=hosp_vijayapura_01&query=UNKNOWN' + i + '&date=2026-12-02');
+  }
+  assert.equal(last.status, 429);
+  assert.match(last.json.error, /Too many queue lookup requests/);
+});
+
 test('Bootstrap setup secret is accepted only from the dedicated request header', async () => {
   const { callApi } = setupTestEnv();
   const result = await callApi('POST', '/api/auth/bootstrap-admin', {
