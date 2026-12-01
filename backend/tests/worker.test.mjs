@@ -41,6 +41,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
     DB: createD1Adapter(sqlite),
     SESSION_SIGNING_SECRET: 'test-session-signing-secret-32-bytes-minimum',
     DRIVE_TOKEN_ENCRYPTION_KEY: 'test-drive-aes-encryption-key-32bytes',
+    BOOTSTRAP_SETUP_SECRET: 'test-bootstrap-secret-with-32-characters',
     ALLOWED_ORIGINS: 'https://doctorvisit.pages.dev',
     D1_SOFT_ROW_WARNING_THRESHOLD: '400000',
     ...(withGoogleOAuth
@@ -57,6 +58,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
     const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
     if (body !== null) headers['Content-Type'] = 'application/json';
     if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (urlPath === '/api/auth/bootstrap-admin') headers['X-Bootstrap-Secret'] = env.BOOTSTRAP_SETUP_SECRET;
     const req = new Request(`https://api.doctorvisit.test${urlPath}`, {
       method,
       headers,
