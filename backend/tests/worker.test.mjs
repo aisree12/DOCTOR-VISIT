@@ -101,6 +101,13 @@ test('Patient booking is blocked until chamber status is explicitly confirmed', 
   assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
 });
 
+test('Patient booking is blocked when no doctor availability row exists', () => {
+  const result = checkAvailabilityForBooking(null, {}, false);
+  assert.equal(result.allowed, false);
+  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+  assert.equal(checkAvailabilityForBooking(null, {}, true).allowed, true);
+});
+
 test('Public patient queue lookup is rate limited per client IP', async () => {
   const { callApi } = setupTestEnv();
   let last;
