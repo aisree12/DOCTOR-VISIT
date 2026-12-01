@@ -54,11 +54,11 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   };
 
   const worker = createWorkerHandler({ fetchImpl });
-  const callApi = async (method, urlPath, { body = null, token = null } = {}) => {
+  const callApi = async (method, urlPath, { body = null, token = null, bootstrapHeader = true } = {}) => {
     const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
     if (body !== null) headers['Content-Type'] = 'application/json';
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (urlPath === '/api/auth/bootstrap-admin') headers['X-Bootstrap-Secret'] = env.BOOTSTRAP_SETUP_SECRET;
+    if (urlPath === '/api/auth/bootstrap-admin' && bootstrapHeader) headers['X-Bootstrap-Secret'] = env.BOOTSTRAP_SETUP_SECRET;
     const req = new Request(`https://api.doctorvisit.test${urlPath}`, {
       method,
       headers,
@@ -73,6 +73,23 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
 
   return { sqlite, env, worker, callApi };
 }
+
+
+test('Bootstrap setup secret is accepted only from the dedicated request header', async () => {
+  const { callApi } = setupTestEnv();
+  const result = await callApi('POST', '/api/auth/bootstrap-admin', {
+    bootstrapHeader: false,
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'header_only_admin',
+      fullName: 'Header Only Admin',
+      password: 'StrongPassword#2026',
+      setupSecret: 'test-bootstrap-secret-with-32-characters'
+    }
+  });
+  assert.equal(result.status, 403);
+  assert.match(result.json.error, /Invalid bootstrap setup secret/);
+});
 
 test('Staff bootstrap, login, logout, password reset, and Hospital A vs Hospital B isolation', async () => {
   const { callApi } = setupTestEnv();
