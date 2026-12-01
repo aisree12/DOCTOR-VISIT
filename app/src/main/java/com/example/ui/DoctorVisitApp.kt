@@ -245,9 +245,9 @@ fun DoctorVisitApp(
                             ) {
                                 Text(
                                     text = when (state.language) {
-                                        com.example.domain.model.AppLanguage.KANNADA -> "ಡೆಮೊ ಮೋಡ್: ಲೈವ್ ಕ್ಲಿನಿಕ್ ಸರ್ವರ್ ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ. ನೈಜ ರೋಗಿಗಳ ಮಾಹಿತಿಯನ್ನು ನಮೂದಿಸಬೇಡಿ."
-                                        com.example.domain.model.AppLanguage.HINDI -> "डेमो मोड: लाइव क्लिनिक सर्वर जुड़ा नहीं है। वास्तविक मरीजों का डेटा दर्ज न करें।"
-                                        else -> "DEMO MODE: Live clinic server is not connected. Do not enter real patient records."
+                                        com.example.domain.model.AppLanguage.KANNADA -> "ಡೆಮೊ ಮೋಡ್: ಬ್ಯಾಕ್‌ಎಂಡ್ URL ಹೊಂದಿಸಲಾಗಿಲ್ಲ. ನೈಜ ರೋಗಿಗಳ ಮಾಹಿತಿಯನ್ನು ನಮೂದಿಸಬೇಡಿ."
+                                        com.example.domain.model.AppLanguage.HINDI -> "डेमो मोड: बैकएंड URL सेट नहीं है। वास्तविक मरीजों का डेटा दर्ज न करें।"
+                                        else -> "DEMO MODE: Backend URL is not configured. Do not enter real patient records."
                                     },
                                     color = DeepTeal,
                                     style = MaterialTheme.typography.bodySmall,
