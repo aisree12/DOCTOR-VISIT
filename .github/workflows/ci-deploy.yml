@@ -33,6 +33,13 @@ jobs:
           fi
       - name: Run Android Unit Tests & Build Debug APK
         run: gradle :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload debug APK for pilot testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: doctor-visit-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
 
   deploy-cloudflare:
     needs: [test-backend, test-android]
