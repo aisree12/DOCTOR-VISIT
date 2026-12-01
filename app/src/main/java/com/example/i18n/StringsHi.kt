@@ -41,6 +41,7 @@ val StringsHi = AppStrings(
     chamberInChamber = "चैंबर में / परामर्श चालू है",
     chamberPaused = "चैंबर में नहीं / परामर्श रुका हुआ है",
     chamberDelayed = "विलंबित",
+    chamberNotConfirmed = "स्थिति की पुष्टि नहीं",
     outOfStationBookingWarning = "इस तिथि को डॉक्टर शहर से बाहर हैं। अस्पताल की विशेष व्यवस्था के बिना ऑनलाइन बुकिंग रुकी हुई है।",
     pausedBookingWarning = "परामर्श अभी रुका हुआ है। नई ऑनलाइन बुकिंग अस्थायी रूप से रोकी गई है।",
     delayedNoticeBanner = "परामर्श समय से थोड़ा पीछे चल रहा है। अनुमानित समय स्वचालित रूप से अपडेट हो गया है।",
@@ -78,6 +79,7 @@ val StringsHi = AppStrings(
     errVillageRequired = "कृपया रोगी के गाँव या स्थान का नाम दर्ज करें।",
     errBookingBlockedOutOfStation = "अस्पताल व्यवस्था के बिना डॉक्टर के बाहर रहने पर बुकिंग नहीं हो सकती।",
     errBookingBlockedPaused = "चैंबर बंद होने के दौरान नई बुकिंग अस्थायी रूप से रुकी हुई है।",
+    errBookingBlockedChamberNotConfirmed = "क्लिनिक ने अभी डॉक्टर के चैंबर की स्थिति की पुष्टि नहीं की है। कृपया क्लिनिक से संपर्क करें।",
 
     bookingConfirmedTitle = "बुकिंग की पुष्टि हो गई",
     bookingRefLabel = "बुकिंग संदर्भ",
