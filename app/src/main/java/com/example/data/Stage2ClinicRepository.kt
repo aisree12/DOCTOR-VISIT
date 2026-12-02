@@ -671,7 +671,7 @@ class Stage2ClinicRepository(
                     contactNumber = hospital.contactNumber,
                     upiId = hospital.upiId,
                     upiRecipientName = hospital.upiRecipientName,
-                    qrPayload = hospital.qrPayload,
+                    upiQrPayload = hospital.upiQrPayload,
                     consultationFeeRupees = hospital.consultationFee,
                     defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
                     retentionPolicyDays = hospital.retentionPolicyDays
@@ -1173,6 +1173,7 @@ class Stage2ClinicRepository(
                 contactNumber = item.optString("contactNumber", ""),
                 bookingLink = item.optString("bookingLink", ""),
                 qrPayload = item.optString("qrPayload", ""),
+                upiQrPayload = item.optString("upiQrPayload", ""),
                 upiId = item.optString("upiId", ""),
                 upiRecipientName = item.optString("upiRecipientName", ""),
                 consultationFee = item.optInt("consultationFeeRupees", 300),
