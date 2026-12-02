@@ -681,6 +681,27 @@ class DemoClinicRepository : ClinicRepository {
         }
     }
 
+    /**
+     * Replace the in-memory demonstration directory with the authoritative public
+     * directory returned by the configured backend. Demo queue and staff records
+     * must never leak into a live clinic session.
+     */
+    fun replacePublicDirectory(hospitals: List<Hospital>, doctors: List<Doctor>) {
+        _hospitals.value = hospitals
+        _doctors.value = doctors
+        if (_activeHospitalId.value !in hospitals.map { it.id }) {
+            _activeHospitalId.value = hospitals.firstOrNull()?.id.orEmpty()
+        }
+        _appointments.value = emptyList()
+        _staffMembers.value = emptyList()
+        _auditLogs.value = emptyList()
+        _savedRegisters.value = emptyList()
+    }
+
+    fun clearDemoDirectoryForLiveMode() {
+        replacePublicDirectory(emptyList(), emptyList())
+    }
+
     override fun updateHospitalConfig(hospital: Hospital) {
         _hospitals.value = _hospitals.value.map { if (it.id == hospital.id) hospital else it }
     }
