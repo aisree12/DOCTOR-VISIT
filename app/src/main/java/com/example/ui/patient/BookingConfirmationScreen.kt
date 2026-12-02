@@ -1,5 +1,7 @@
 package com.example.ui.patient
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -183,7 +185,7 @@ fun BookingConfirmationScreen(
                     ReceiptRow(strings.consultationFeeLabel, "₹${appointment.feeTotal}")
                     ReceiptRow(
                         strings.paymentInfoLabel,
-                        "${strings.paymentModeText(appointment.paymentMode)} • ${strings.paymentStateText(appointment.paymentState)} (${strings.pdfColTokenPaid}: ₹${appointment.tokenPaid}, ${strings.pdfColBalanceDue}: ₹${appointment.balanceDue})"
+                        "${strings.paymentModeText(appointment.paymentMode)} (${strings.pdfColTokenPaid}: ₹${appointment.tokenPaid}, ${strings.pdfColBalanceDue}: ₹${appointment.balanceDue})"
                     )
                     ReceiptRow(strings.clinicContactTitle, hospital.contactNumber)
                 }
@@ -199,15 +201,28 @@ fun BookingConfirmationScreen(
                             Text("UPI ID: ${hospital.upiId}", style = MaterialTheme.typography.bodyMedium, color = DeepTeal, fontWeight = FontWeight.SemiBold)
                         }
                         if (hospital.upiQrPayload.isNotBlank()) {
+                            val payAmount = appointment.tokenPaid.takeIf { it > 0 } ?: hospital.defaultTokenAdvance
+                            val upiUri = BookingValidator.buildUpiPaymentUri(
+                                hospital = hospital,
+                                amountRupees = payAmount,
+                                bookingRef = appointment.bookingRef
+                            )
                             QrCodeCard(
                                 payload = hospital.upiQrPayload,
-                                caption = "Scan to pay the clinic directly. Keep your payment confirmation.",
-                                modifier = Modifier.fillMaxWidth(),
+                                caption = "Tap to open a UPI app, or scan from another device.",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        runCatching {
+                                            val paymentIntent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
+                                            context.startActivity(Intent.createChooser(paymentIntent, "Choose UPI app"))
+                                        }
+                                    },
                                 qrSizeDp = 160
                             )
                         }
                         Text(
-                            "The clinic must verify the credit in its own bank account. A screenshot alone is not proof of payment.",
+                            "Keep your UPI payment confirmation. Reception will confirm the payment in the clinic account when you arrive.",
                             style = MaterialTheme.typography.bodySmall,
                             color = SecondaryInk
                         )
