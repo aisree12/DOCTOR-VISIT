@@ -59,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
+import android.app.DatePickerDialog
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1212,33 +1214,44 @@ private fun FutureAvailabilityCard(
     onHolidayLeaveChanged: (Boolean) -> Unit,
     onPublish: () -> Unit
 ) {
-    val tomorrowIso = remember(activeDateIso) { addDaysIso(activeDateIso, 1) }
-    val rangeStartIso = remember(activeDateIso) { addDaysIso(activeDateIso, 2) }
-    val rangeEndIso = remember(activeDateIso) { addDaysIso(activeDateIso, 4) }
+    val context = LocalContext.current
+    fun showDatePicker(initialIso: String, onPicked: (String) -> Unit, minIso: String? = null) {
+        val parts = initialIso.split("-").mapNotNull { it.toIntOrNull() }
+        val year = parts.getOrNull(0) ?: Calendar.getInstance().get(Calendar.YEAR)
+        val month = (parts.getOrNull(1) ?: 1) - 1
+        val day = parts.getOrNull(2) ?: 1
+        DatePickerDialog(context, { _, y, m, d ->
+            onPicked(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
+        }, year, month, day).apply {
+            minIso?.let { minDate ->
+                val p = minDate.split("-").mapNotNull { it.toIntOrNull() }
+                if (p.size == 3) {
+                    val cal = Calendar.getInstance().apply { set(p[0], p[1] - 1, p[2], 0, 0, 0); set(Calendar.MILLISECOND, 0) }
+                    datePicker.minDate = cal.timeInMillis
+                }
+            }
+        }.show()
+    }
 
     ClinicSurfaceCard {
         Text(strings.manageFutureDatesTitle, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
         Spacer(modifier = Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            FilterChip(
-                selected = futureDate == activeDateIso && futureEndDate == activeDateIso,
-                onClick = { onDateRangeSelected(activeDateIso, activeDateIso) },
-                label = { Text(activeDateIso) }
-            )
-            FilterChip(
-                selected = futureDate == tomorrowIso && futureEndDate == tomorrowIso,
-                onClick = { onDateRangeSelected(tomorrowIso, tomorrowIso) },
-                label = { Text(tomorrowIso) }
-            )
-            FilterChip(
-                selected = futureDate == rangeStartIso && futureEndDate == rangeEndIso,
-                onClick = { onDateRangeSelected(rangeStartIso, rangeEndIso) },
-                label = { Text("$rangeStartIso .. ${rangeEndIso.takeLast(2)}") }
-            )
+        Text("Select the date or date range", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { showDatePicker(futureDate, { picked -> onDateRangeSelected(picked, if (futureEndDate < picked) picked else futureEndDate) }) },
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("doc_start_date_picker")
+            ) { Text("From: $futureDate") }
+            OutlinedButton(
+                onClick = { showDatePicker(futureEndDate, { picked -> onDateRangeSelected(futureDate, picked) }, futureDate) },
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("doc_end_date_picker")
+            ) { Text("To: $futureEndDate") }
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        OutlinedButton(
+            onClick = { onDateRangeSelected(activeDateIso, activeDateIso) },
+            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+        ) { Text("Use today") }
         Spacer(modifier = Modifier.height(6.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
