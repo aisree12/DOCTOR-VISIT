@@ -256,6 +256,7 @@
       }
     }
     loadHospitals();
+    let liveQueueRefreshTimer = null;
     document.getElementById('queueCheckBtn').addEventListener('click', async () => {
       const hospitalId = document.getElementById('hospitalSelect').value;
       const query = document.getElementById('queueQuery').value.trim();
@@ -297,6 +298,14 @@
           details.filter(Boolean).forEach(value => { const line=document.createElement('div'); line.textContent=value; card.append(line); });
           box.append(card);
         });
+        if (!liveQueueRefreshTimer) {
+          liveQueueRefreshTimer = setInterval(() => {
+            const currentQuery = document.getElementById('queueQuery').value.trim();
+            if (document.visibilityState === 'visible' && navigator.onLine && currentQuery.length >= 3) {
+              document.getElementById('queueCheckBtn').click();
+            }
+          }, 30000);
+        }
       } catch {
         box.className='banner offline';
         box.textContent=(translations[document.getElementById('langSelect').value] || translations.en).queueError;
