@@ -589,7 +589,7 @@
       const upiId = String(hosp?.upiId || '').trim();
       if (!hosp || !upiId) { panel.hidden = true; return; }
       const recipient = String(hosp.upiRecipientName || hosp.name || 'Clinic').trim();
-      const amount = Math.max(0, Number(hosp.consultationFeeRupees || 0));
+      const amount = Math.max(0, Number(hosp.defaultTokenAdvanceRupees || hosp.consultationFeeRupees || 0));
       const upiUri = 'upi://pay?pa=' + encodeURIComponent(upiId) +
         '&pn=' + encodeURIComponent(recipient) +
         (amount > 0 ? '&am=' + encodeURIComponent(amount.toFixed(2)) : '') +
