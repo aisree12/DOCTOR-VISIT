@@ -602,7 +602,7 @@ async function handleListPublicHospitals(request, url, db, env) {
   const hospitalsRes = await db
     .prepare(
       'SELECT h.id, h.name, h.branch_place, h.address, h.contact_number, h.booking_link, h.qr_payload, ' +
-      'h.upi_id, h.upi_recipient_name, h.consultation_fee_paise, h.default_token_advance_paise, h.active_session_name ' +
+      'h.upi_id, h.upi_recipient_name, h.upi_qr_payload, h.consultation_fee_paise, h.default_token_advance_paise, h.active_session_name ' +
       'FROM hospitals h'
     )
     .all();
@@ -662,6 +662,7 @@ async function handleListPublicHospitals(request, url, db, env) {
     qrPayload: h.qr_payload,
     upiId: h.upi_id,
     upiRecipientName: h.upi_recipient_name,
+    upiQrPayload: h.upi_qr_payload || "",
     consultationFeeRupees: Math.round(Number(h.consultation_fee_paise) / 100),
     defaultTokenAdvanceRupees: Math.round(Number(h.default_token_advance_paise) / 100),
     activeSessionName: h.active_session_name
@@ -1572,7 +1573,7 @@ async function handleUpdateHospitalSettings(request, db, env, session) {
   const now = new Date().toISOString();
   await db
     .prepare(
-      'UPDATE hospitals SET name = ?, branch_place = ?, address = ?, contact_number = ?, upi_id = ?, upi_recipient_name = ?, qr_payload = ?, consultation_fee_paise = ?, default_token_advance_paise = ?, updated_at = ? WHERE id = ?'
+      'UPDATE hospitals SET name = ?, branch_place = ?, address = ?, contact_number = ?, upi_id = ?, upi_recipient_name = ?, upi_qr_payload = ?, consultation_fee_paise = ?, default_token_advance_paise = ?, updated_at = ? WHERE id = ?'
     )
     .bind(
       String(body.name || '').trim(),
@@ -1581,7 +1582,7 @@ async function handleUpdateHospitalSettings(request, db, env, session) {
       String(body.contactNumber || '').trim(),
       String(body.upiId || '').trim(),
       String(body.upiRecipientName || '').trim(),
-      String(body.qrPayload || '').trim(),
+      String(body.upiQrPayload || '').trim(),
       Math.max(0, Number(body.consultationFeeRupees || 0) * 100),
       Math.max(0, Number(body.defaultTokenAdvanceRupees || 0) * 100),
       now,
