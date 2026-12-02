@@ -54,7 +54,8 @@ export function recalculateQueueEstimates({
 
   const updates = [];
   for (const sessionEntries of groups.values()) {
-    const sessionStart = Number(sessionEntries[0]?.session_start_minutes ?? 540);
+    const legacyWindow = ARRIVAL_WINDOWS[sessionEntries[0]?.arrival_window] || ARRIVAL_WINDOWS.MORNING_LATE;
+    const sessionStart = Number(sessionEntries[0]?.session_start_minutes ?? legacyWindow.startMinutes);
     const activeEntry = sessionEntries.find((entry) => entry.status === 'IN_CONSULTATION');
     const waiting = sessionEntries
       .filter((entry) => entry.status === 'WAITING')
