@@ -131,6 +131,7 @@ fun ReceptionDashboardScreen(
     onRefundPayment: (Appointment) -> Unit,
     onStartConsult: (String) -> Unit,
     onCompleteConsult: (String) -> Unit,
+    onMarkPatientReturnedPriority: (String) -> Unit,
     onUpdateQueueAndTiming: (appointmentId: String, newQueueNumber: Int?, newIssuedTiming: String) -> Unit = { _, _, _ -> },
     onUpdateChamberStatus: (ChamberStatus) -> Unit,
     onOpenQrVerifier: () -> Unit,
@@ -373,6 +374,7 @@ fun ReceptionDashboardScreen(
                                     onVerifyUpi = onVerifyUpi,
                                     onStartConsult = onStartConsult,
                                     onCompleteConsult = onCompleteConsult,
+                                    onMarkPatientReturnedPriority = onMarkPatientReturnedPriority,
                                     onEditTiming = { editingTimingApptId = it.id },
                                     onManagePaymentAndReceipt = { selectedPaymentAppointmentId = it.id }
                                 )
@@ -404,6 +406,7 @@ fun ReceptionDashboardScreen(
                             onVerifyUpi = onVerifyUpi,
                             onStartConsult = onStartConsult,
                             onCompleteConsult = onCompleteConsult,
+                            onMarkPatientReturnedPriority = onMarkPatientReturnedPriority,
                             onEditTiming = { editingTimingApptId = it.id },
                             onManagePaymentAndReceipt = { selectedPaymentAppointmentId = it.id }
                         )
@@ -679,6 +682,13 @@ private fun ReceptionQueueSection(
                                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(strings.editQueueTimingBtn)
+                                }
+                            } else if (appt.status == QueueStatus.ABSENT) {
+                                OutlinedButton(
+                                    onClick = { onMarkPatientReturnedPriority(appt.id) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_return_priority_${appt.id}")
+                                ) {
+                                    Text("Returned — priority")
                                 }
                             } else if (appt.status == QueueStatus.IN_CONSULTATION) {
                                 Button(
