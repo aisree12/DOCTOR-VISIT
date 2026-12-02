@@ -27,13 +27,12 @@ function createD1Adapter(sqliteDb) {
     prepare(sql) {
       const stmt = sqliteDb.prepare(sql);
       let bound = [];
-      const wrapped = { sql, args: [] };
       return {
         sql,
-        get args() { return bound; },
+        args: [],
         bind(...args) {
           bound = args;
-          wrapped.args = args;
+          this.args = args;
           return this;
         },
         async first() {
