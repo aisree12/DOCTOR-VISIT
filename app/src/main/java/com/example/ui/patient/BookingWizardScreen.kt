@@ -535,7 +535,6 @@ fun BookingWizardScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 ReviewRow(strings.selectDateLabel, selectedDateIso)
-                                ReviewRow(strings.arrivalWindowLabel, strings.hybridModelExplanation)
                                 ReviewRow(strings.patientFullNameLabel, patientName)
                                 ReviewRow(strings.mobileNumberLabel, "$mobileNumber (${strings.phoneOwnerText(phoneOwner)})")
                                 ReviewRow(strings.villagePlaceLabel, villagePlace)
