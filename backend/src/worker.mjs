@@ -73,6 +73,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           }, 200, request, runtimeEnv);
         }
 
+        if (url.pathname === '/api/owner/registration-codes' && method === 'POST') {
+          return handleCreateRegistrationCode(request, db, runtimeEnv);
+        }
+        if (url.pathname === '/api/auth/register-clinic' && method === 'POST') {
+          return handleRegisterClinic(request, db, runtimeEnv);
+        }
         if (url.pathname === '/api/auth/bootstrap-admin' && method === 'POST') {
           return handleBootstrapAdmin(request, db, runtimeEnv);
         }
@@ -314,6 +320,109 @@ async function enforceRateLimit(db, bucketKey, maxRequests, windowMs) {
     .bind(bucketKey)
     .run();
   return true;
+}
+
+async function handleCreateRegistrationCode(request, db, env) {
+  const ip = getClientIp(request);
+  if (!(await enforceRateLimit(db, `registration-code-owner:${ip}`, 5, 60_000))) {
+    return jsonResponse({ error: 'Too many code-generation requests. Try again shortly.' }, 429, request, env);
+  }
+  const configured = String(env.BOOTSTRAP_SETUP_SECRET || '');
+  const provided = request.headers.get('X-Bootstrap-Secret') || '';
+  if (configured.length < 24 || !constantTimeSecretEqual(provided, configured)) {
+    return jsonResponse({ error: 'Owner authorization failed.' }, 403, request, env);
+  }
+  const body = await parseJson(request);
+  const expiresInDays = Math.min(30, Math.max(1, Number(body.expiresInDays || 7)));
+  const code = `DAP-${randomToken(9).replace(/[-_]/g, '').toUpperCase()}`;
+  const codeHash = await sha256Hex(code);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
+  await db.prepare(
+    'INSERT INTO clinic_registration_codes (id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)'
+  ).bind(`reg_${randomHex(8)}`, codeHash, now.toISOString(), expiresAt).run();
+  return jsonResponse({ code, expiresAt, expiresInDays, message: 'Share this code with one doctor. It will be shown only once.' }, 201, request, env);
+}
+
+function constantTimeSecretEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function handleRegisterClinic(request, db, env) {
+  const ip = getClientIp(request);
+  if (!(await enforceRateLimit(db, `clinic-registration:${ip}`, 5, 60_000))) {
+    return jsonResponse({ error: 'Too many registration attempts. Try again shortly.' }, 429, request, env);
+  }
+  const body = await parseJson(request);
+  const code = String(body.code || '').trim().toUpperCase();
+  const clinicName = String(body.clinicName || '').trim();
+  const branchPlace = String(body.branchPlace || '').trim();
+  const contactNumber = String(body.contactNumber || '').trim();
+  const username = String(body.username || '').trim().toLowerCase();
+  const fullName = String(body.fullName || '').trim();
+  const password = String(body.password || '');
+  if (!/^DAP-[A-Z0-9]{10,16}$/.test(code) || clinicName.length < 2 || branchPlace.length < 2 ||
+      !/^[+0-9() -]{7,20}$/.test(contactNumber) || username.length < 3 ||
+      fullName.length < 2 || password.length < 8) {
+    return jsonResponse({ error: 'Enter a valid invitation code, clinic name, place, mobile number, username, doctor name, and password (at least 8 characters).' }, 400, request, env);
+  }
+
+  const codeHash = await sha256Hex(code);
+  const invite = await db.prepare(
+    'SELECT id FROM clinic_registration_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?'
+  ).bind(codeHash, new Date().toISOString()).first();
+  if (!invite) return jsonResponse({ error: 'Invitation code is invalid, expired, or already used.' }, 403, request, env);
+
+  const hospitalId = `hosp_${randomHex(10)}`;
+  const doctorId = `doc_${randomHex(10)}`;
+  const branchId = `branch_${randomHex(10)}`;
+  const locationId = `loc_${randomHex(10)}`;
+  const staffId = `staff_${randomHex(10)}`;
+  const now = new Date().toISOString();
+  const bookingLink = `pending-${hospitalId}`;
+  const qrPayload = `DOCTORAPPOINTMENTS:HOSPITAL:${hospitalId}`;
+  const { hash, salt } = await hashPassword(password);
+
+  // D1 batch is transactional. The conditional invite update and all account inserts
+  // either commit together or roll back together.
+  const results = await db.batch([
+    db.prepare('UPDATE clinic_registration_codes SET used_at = ?, used_by_hospital_id = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?')
+      .bind(now, hospitalId, invite.id, now),
+    db.prepare(
+      'INSERT INTO hospitals (id, name, branch_place, address, contact_number, booking_link, qr_payload, upi_id, upi_recipient_name, consultation_fee_paise, default_token_advance_paise, active_session_name, created_at, updated_at) ' +
+      'SELECT ?, ?, ?, ?, ?, ?, ?, \'\', \'\', 0, 0, \'Not configured\', ?, ? WHERE EXISTS (SELECT 1 FROM clinic_registration_codes WHERE id = ? AND used_by_hospital_id = ?)'
+    ).bind(hospitalId, clinicName, branchPlace, branchPlace, contactNumber, bookingLink, qrPayload, now, now, invite.id, hospitalId),
+    db.prepare('INSERT INTO hospital_branches (id, hospital_id, branch_name, place, address, contact_number, is_primary, created_at) SELECT ?, ?, ?, ?, ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM hospitals WHERE id = ?)')
+      .bind(branchId, hospitalId, clinicName, branchPlace, branchPlace, contactNumber, now, hospitalId),
+    db.prepare('INSERT INTO doctors (id, hospital_id, name, speciality, qualification, registration_number, published_contact_number, publish_contact_to_patients, avg_consult_minutes, active, created_at, updated_at) SELECT ?, ?, ?, \'Not configured\', \'\', \'\', \'\', 0, 12, 1, ?, ? WHERE EXISTS (SELECT 1 FROM hospitals WHERE id = ?)')
+      .bind(doctorId, hospitalId, fullName, now, now, hospitalId),
+    db.prepare('INSERT INTO doctor_locations (id, hospital_id, doctor_id, location_name, address, is_default) SELECT ?, ?, ?, ?, ?, 1 WHERE EXISTS (SELECT 1 FROM doctors WHERE id = ?)')
+      .bind(locationId, hospitalId, doctorId, branchPlace, branchPlace, doctorId),
+    db.prepare(
+      'INSERT INTO staff_users (id, hospital_id, username, full_name, role_code, password_hash, password_salt, active, created_at, updated_at) ' +
+      'SELECT ?, ?, ?, ?, \'ADMIN\', ?, ?, 1, ?, ? WHERE EXISTS (SELECT 1 FROM doctors WHERE id = ?)'
+    ).bind(staffId, hospitalId, username, fullName, hash, salt, now, now, doctorId),
+    db.prepare('INSERT INTO staff_permissions (staff_user_id, hospital_id, can_update_doctor_status, can_verify_upi, can_close_register, can_manage_staff, can_manage_drive) SELECT ?, ?, 1, 1, 1, 1, 1 WHERE EXISTS (SELECT 1 FROM staff_users WHERE id = ?)')
+      .bind(staffId, hospitalId, staffId)
+  ]);
+  const created = await db.prepare('SELECT id FROM staff_users WHERE id = ? AND hospital_id = ?').bind(staffId, hospitalId).first();
+  if (!created) return jsonResponse({ error: 'Registration could not be completed. The code may have just been used; please try a new invitation code.' }, 409, request, env);
+
+  await writeAuditLog(db, {
+    hospitalId, actorStaffId: staffId, actorName: fullName, actorRole: 'ADMIN',
+    actionType: 'CLINIC_REGISTERED', entityType: 'hospitals', entityId: hospitalId,
+    summary: `Clinic registered by initial administrator (${username})`
+  });
+  const session = await createSession(db, { staffId, hospitalId, roleCode: 'ADMIN' });
+  return jsonResponse({
+    token: session.rawToken, expiresAt: session.expiresAt,
+    staff: { id: staffId, hospitalId, username, fullName, role: 'ADMIN' },
+    clinic: { id: hospitalId, name: clinicName, branchPlace, contactNumber },
+    setupRequired: true
+  }, 201, request, env);
 }
 
 async function handleBootstrapAdmin(request, db, env) {
