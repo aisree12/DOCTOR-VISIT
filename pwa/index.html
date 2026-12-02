@@ -579,9 +579,10 @@
         doctorsCache = data.doctors || [];
         availabilityRanges = data.availabilityRanges || [];
         const sel = document.getElementById('hospitalSelect');
-        sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
         const params = new URLSearchParams(location.search);
-        if (params.get('hospital')) sel.value = params.get('hospital');
+        const preferredHospitalId = sel.value || params.get('hospital') || '';
+        sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
+        if (hospitalsCache.some(h => h.id === preferredHospitalId)) sel.value = preferredHospitalId;
         updateSessionNotice();
         renderBookingCalendar();
         renderClinicQr();
