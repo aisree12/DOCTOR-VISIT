@@ -41,6 +41,8 @@ export function selectNextEligiblePatients(entries, count = 3) {
   return [...entries]
     .filter((entry) => entry.status === 'WAITING')
     .sort((a, b) => {
+      const returnDiff = Number(b.is_priority_return || 0) - Number(a.is_priority_return || 0);
+      if (returnDiff !== 0) return returnDiff;
       const emergencyDiff = Number(b.is_emergency_priority || 0) - Number(a.is_emergency_priority || 0);
       if (emergencyDiff !== 0) return emergencyDiff;
       return Number(a.queue_number) - Number(b.queue_number);
