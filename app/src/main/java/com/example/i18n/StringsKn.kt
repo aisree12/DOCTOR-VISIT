@@ -1,7 +1,7 @@
 package com.example.i18n
 
 val StringsKn = AppStrings(
-    appTitle = "DOCTOR APPOINTMENTS",
+    appTitle = "DOCTOR APPOINTMENT",
     developerCredit = "Developed by www.svanamsofts.com - Vijayapura",
     chooseLanguageTitle = "ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
     chooseLanguageSubtitle = "ನೀವು ಮೇಲ್ಭಾಗದ ಬಾರ್ ಅಥವಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳಿಂದ ಯಾವಾಗ ಬೇಕಾದರೂ ಭಾಷೆಯನ್ನು ಬದಲಾಯಿಸಬಹುದು.",
@@ -106,7 +106,7 @@ val StringsKn = AppStrings(
     manualQrCodeHint = "ಆಸ್ಪತ್ರೆ ಲಿಂಕ್ ಅಥವಾ ಬುಕಿಂಗ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ",
     resolveQrBtn = "ಕೋಡ್ ತೆರೆಯಿರಿ",
     simulateClinicQrBtn = "ಡೆಮೊ ಆಸ್ಪತ್ರೆ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
-    invalidQrMessage = "ಕೋಡ್ ಗುರುತಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಸರಿಯಾದ DOCTOR APPOINTMENTS QR ಬಳಸಿ.",
+    invalidQrMessage = "ಕೋಡ್ ಗುರುತಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಸರಿಯಾದ DOCTOR APPOINTMENT QR ಬಳಸಿ.",
 
     doctorDashboardTitle = "ವೈದ್ಯರ ಕನ್ಸೋಲ್",
     currentPatientLabel = "ಪ್ರಸ್ತುತ ತಪಾಸಣೆ",
