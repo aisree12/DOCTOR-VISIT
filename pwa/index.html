@@ -92,6 +92,22 @@
 
   <main>
     <div id="netStatus" class="banner online">Checking connection...</div>
+    <div class="card" id="clinicRegistrationCard">
+      <h2 style="margin:0 0 8px;color:var(--teal);">Register a Clinic</h2>
+      <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">For doctors and clinic owners with a one-time invitation code from the app owner.</p>
+      <div class="row">
+        <div><label for="regCode">Clinic invitation code</label><input id="regCode" autocomplete="off" placeholder="DAP-..." /></div>
+        <div><label for="regClinicName">Clinic / hospital name</label><input id="regClinicName" autocomplete="organization" placeholder="Clinic name" /></div>
+        <div><label for="regPlace">Place / city</label><input id="regPlace" autocomplete="address-level2" placeholder="Place" /></div>
+        <div><label for="regMobile">Clinic mobile number</label><input id="regMobile" inputmode="tel" maxlength="15" autocomplete="tel" placeholder="Mobile number" /></div>
+        <div><label for="regFullName">Doctor / owner full name</label><input id="regFullName" autocomplete="name" placeholder="Full name" /></div>
+        <div><label for="regUsername">Create username</label><input id="regUsername" autocomplete="username" placeholder="Username" /></div>
+        <div><label for="regPassword">Create password (minimum 8 characters)</label><input id="regPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Password" /></div>
+      </div>
+      <button id="clinicRegisterBtn" class="sage" type="button">Register clinic</button>
+      <div id="clinicRegisterResult" role="status" aria-live="polite" style="margin-top:12px;"></div>
+    </div>
+
     <div class="card">
       <h2 id="titleText" style="margin:0 0 8px;color:var(--teal);">Book an Appointment</h2>
       <p id="subText" style="margin:0 0 12px;color:var(--muted);font-size:14px;">
@@ -285,6 +301,56 @@
         noMatchFound: 'आज के लिए कोई सक्रिय बुकिंग नहीं मिली।'
       }
     };
+
+    document.getElementById('clinicRegisterBtn').addEventListener('click', async () => {
+      const result = document.getElementById('clinicRegisterResult');
+      const button = document.getElementById('clinicRegisterBtn');
+      const payload = {
+        code: document.getElementById('regCode').value.trim().toUpperCase(),
+        clinicName: document.getElementById('regClinicName').value.trim(),
+        branchPlace: document.getElementById('regPlace').value.trim(),
+        contactNumber: document.getElementById('regMobile').value.trim(),
+        fullName: document.getElementById('regFullName').value.trim(),
+        username: document.getElementById('regUsername').value.trim().toLowerCase(),
+        password: document.getElementById('regPassword').value
+      };
+      if (!payload.code || payload.clinicName.length < 2 || payload.branchPlace.length < 2 ||
+          payload.contactNumber.replace(/\\D/g, '').length < 7 || payload.fullName.length < 2 ||
+          payload.username.length < 3 || payload.password.length < 8) {
+        result.innerHTML = '<div class="banner offline">Complete every field. Username must be at least 3 characters and password at least 8 characters.</div>';
+        return;
+      }
+      if (!navigator.onLine || !API_BASE) {
+        result.innerHTML = '<div class="banner offline">Internet connection is required to verify your invitation code.</div>';
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Registering securely...';
+      try {
+        const response = await fetch(`${API_BASE}/api/auth/register-clinic`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || data.message || 'Clinic registration failed.');
+        if (!data.token || !data.clinic || !data.staff) throw new Error('The server response was incomplete. Please contact support before trying again.');
+        localStorage.setItem('doctor_appointments_staff_session', JSON.stringify({
+          token: data.token, expiresAt: data.expiresAt, staff: data.staff, clinic: data.clinic
+        }));
+        result.innerHTML = '<div class="banner online"><b>Clinic registered successfully.</b><br/>' +
+          'Your administrator account has been created for ' +
+          String(data.clinic.name || 'your clinic').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) +
+          '. Your secure session is saved on this device. Open the Android app to manage appointments and clinic settings.</div>';
+        button.textContent = 'Registration complete';
+      } catch (error) {
+        result.innerHTML = '<div class="banner offline">' +
+          String(error.message || 'Clinic registration failed.').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) +
+          '</div>';
+        button.disabled = false;
+        button.textContent = 'Register clinic';
+      }
+    });
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
