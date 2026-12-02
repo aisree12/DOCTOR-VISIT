@@ -190,7 +190,10 @@ data class Appointment(
     val verifiedByStaff: String = "",
     val verifiedAtDisplay: String = "",
     val notes: String = "",
-    val createdAtDisplay: String = ""
+    val createdAtDisplay: String = "",
+    val sessionName: String = "",
+    val sessionStartMinutes: Int = 0,
+    val sessionEndMinutes: Int = 0
 )
 
 data class PendingBookingDraft(
