@@ -158,7 +158,7 @@ fun ReceptionDashboardScreen(
         ) {
             item {
                 Column(
-                    modifier = Modifier.widthIn(max = 1120.dp),
+                    modifier = Modifier.widthIn(max = 1120.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     if (bannerMessage != null) {
