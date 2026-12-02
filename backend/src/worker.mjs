@@ -687,7 +687,6 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     const existing = await db
       .prepare(
         'SELECT a.*, q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
-        'q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
         'FROM appointments a ' +
         'JOIN queue_entries q ON q.appointment_id = a.id ' +
         'JOIN payment_records p ON p.appointment_id = a.id ' +
