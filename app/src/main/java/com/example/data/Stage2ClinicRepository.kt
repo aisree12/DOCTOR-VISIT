@@ -451,6 +451,11 @@ class Stage2ClinicRepository(
         syncQueueAction(appointmentId, "MARK_ABSENT")
     }
 
+    override fun markPatientReturnedPriority(appointmentId: String) {
+        localRepo.markPatientReturnedPriority(appointmentId)
+        syncQueueAction(appointmentId, "MARK_RETURNED_PRIORITY")
+    }
+
     override fun cancelAppointment(appointmentId: String) {
         localRepo.cancelAppointment(appointmentId)
         syncQueueAction(appointmentId, "CANCEL")
@@ -1463,6 +1468,7 @@ class Stage2ClinicRepository(
                     bookingType = enumOrDefault(row.optString("booking_type"), BookingType.ONLINE_PATIENT),
                     status = enumOrDefault(row.optString("status"), QueueStatus.WAITING),
                     isEmergencyPriority = row.optInt("is_emergency_priority", 0) == 1,
+                    isPriorityReturn = row.optInt("is_priority_return", 0) == 1,
                     feeTotal = (row.optLong("fee_paise", 0L) / 100L).toInt(),
                     tokenPaid = (row.optLong("advance_paise", 0L) / 100L).toInt(),
                     balanceDue = (row.optLong("balance_due_paise", 0L) / 100L).toInt(),
