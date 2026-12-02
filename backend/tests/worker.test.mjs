@@ -29,6 +29,8 @@ function createD1Adapter(sqliteDb) {
       let bound = [];
       const wrapped = { sql, args: [] };
       return {
+        sql,
+        get args() { return bound; },
         bind(...args) {
           bound = args;
           wrapped.args = args;
