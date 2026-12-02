@@ -742,6 +742,29 @@ async function handleListPublicHospitals(request, url, db, env) {
     )
     .bind(date, date)
     .all();
+  const rangeStart = date;
+  const rangeEndDate = new Date(date + 'T00:00:00Z');
+  rangeEndDate.setUTCDate(rangeEndDate.getUTCDate() + 90);
+  const rangeEnd = rangeEndDate.toISOString().slice(0, 10);
+  const rangeRes = await db
+    .prepare(
+      'SELECT hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, blocked_reason, delay_minutes ' +
+      'FROM doctor_availability WHERE operating_date <= ? AND end_date >= ? ORDER BY updated_at DESC'
+    )
+    .bind(rangeEnd, rangeStart)
+    .all();
+  const availabilityRanges = (rangeRes.results || []).map(row => ({
+    hospitalId: row.hospital_id,
+    doctorId: row.doctor_id,
+    operatingDate: row.operating_date,
+    endDate: row.end_date,
+    locationStatus: row.location_status || 'NOT_CONFIRMED',
+    chamberStatus: row.chamber_status || 'NOT_CONFIRMED',
+    scheduleVisible: Number(row.schedule_visible) === 1,
+    isHolidayOrLeave: Number(row.is_holiday_or_leave) === 1,
+    blockedReason: row.blocked_reason || '',
+    delayMinutes: Number(row.delay_minutes || 0)
+  }));
 
   const availByDoctor = new Map();
   for (const row of availRes.results || []) {
@@ -789,7 +812,7 @@ async function handleListPublicHospitals(request, url, db, env) {
     activeSessionName: h.active_session_name
   }));
 
-  return jsonResponse({ date, hospitals, doctors }, 200, request, env);
+  return jsonResponse({ date, hospitals, doctors, availabilityRanges, availabilityRangeEnd: rangeEnd }, 200, request, env);
 }
 
 async function handleCreateBooking(request, db, env, isStaffCall, session = null) {
