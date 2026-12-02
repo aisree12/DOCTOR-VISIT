@@ -1,5 +1,7 @@
 package com.example.ui.patient
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -601,6 +604,7 @@ fun BookingWizardScreen(
                                             amountRupees = selectedHospital.defaultTokenAdvance,
                                             bookingRef = previewRef
                                         )
+                                        val paymentContext = LocalContext.current
                                         Column(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalAlignment = Alignment.CenterHorizontally
@@ -608,9 +612,20 @@ fun BookingWizardScreen(
                                             QrCodeCard(
                                                 payload = upiUri,
                                                 caption = "${selectedHospital.upiRecipientName} (${selectedHospital.upiId}) • ₹${selectedHospital.defaultTokenAdvance}",
-                                                qrSizeDp = 150
+                                                qrSizeDp = 150,
+                                                modifier = Modifier.clickable {
+                                                    runCatching {
+                                                        val paymentIntent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
+                                                        paymentContext.startActivity(Intent.createChooser(paymentIntent, "Choose UPI app"))
+                                                    }
+                                                }
                                             )
                                             Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = "Tap the QR to open a UPI app on this phone, or scan it from another device.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = SecondaryInk
+                                            )
                                             Text(
                                                 text = strings.upiDirectNotice,
                                                 style = MaterialTheme.typography.bodySmall,
