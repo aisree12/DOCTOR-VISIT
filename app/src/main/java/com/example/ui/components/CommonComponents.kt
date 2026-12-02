@@ -95,7 +95,7 @@ import com.example.ui.theme.TealTint
 import com.example.ui.theme.WarmIvory
 
 /**
- * Text-based DOCTOR APPOINTMENTS identity with a restrained medical doorway emblem,
+ * Text-based DOCTOR APPOINTMENT identity with a restrained medical doorway emblem,
  * designed to be cleanly replaceable with official supplied brand assets later.
  */
 @Composable
