@@ -2,6 +2,10 @@ package com.example.ui.admin
 
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +51,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,6 +134,35 @@ fun AdminScreen(
 ) {
     if (hospital == null || doctor == null) return
     val context = LocalContext.current
+    var upiQrPayload by remember(hospital.id) { mutableStateOf(hospital.upiQrPayload) }
+    var qrUploadMessage by remember(hospital.id) { mutableStateOf("") }
+    val upiQrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    ?: throw IllegalArgumentException("Unable to read selected image")
+                val scale = minOf(1f, 640f / maxOf(source.width, source.height).toFloat())
+                val resized = if (scale < 1f) Bitmap.createScaledBitmap(
+                    source, (source.width * scale).toInt().coerceAtLeast(1),
+                    (source.height * scale).toInt().coerceAtLeast(1), true
+                ) else source
+                val bytes = ByteArrayOutputStream()
+                resized.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+                val encoded = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                if (encoded.length > 280_000) {
+                    qrUploadMessage = "Image is too large. Please choose a smaller QR image."
+                } else {
+                    upiQrPayload = "data:image/png;base64,$encoded"
+                    qrUploadMessage = "Payment QR selected. Tap Save Settings to publish it."
+                    savedBanner = false
+                }
+                if (resized !== source) resized.recycle()
+                source.recycle()
+            } catch (_: Exception) {
+                qrUploadMessage = "Could not read this image. Please choose another QR image."
+            }
+        }
+    }
 
     var hospName by remember(hospital.id) { mutableStateOf(hospital.name) }
     var branchPlace by remember(hospital.id) { mutableStateOf(hospital.branchPlace) }
@@ -272,6 +307,28 @@ fun AdminScreen(
                         OutlinedTextField(value = upiId, onValueChange = { upiId = it; savedBanner = false }, label = { Text(strings.upiIdField) }, modifier = Modifier.fillMaxWidth())
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(value = upiRecipient, onValueChange = { upiRecipient = it; savedBanner = false }, label = { Text(strings.upiRecipientField) }, modifier = Modifier.fillMaxWidth())
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text("Payment QR Code", style = MaterialTheme.typography.titleSmall, color = DeepTeal)
+                        Text(
+                            if (upiQrPayload.isBlank()) "No payment QR uploaded yet." else "A payment QR is saved for patients.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SecondaryInk
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = { upiQrPicker.launch("image/*") }) {
+                                Text(if (upiQrPayload.isBlank()) "Upload Payment QR" else "Replace Payment QR")
+                            }
+                            if (upiQrPayload.isNotBlank()) {
+                                OutlinedButton(onClick = {
+                                    upiQrPayload = ""
+                                    qrUploadMessage = "Payment QR will be removed when you save."
+                                    savedBanner = false
+                                }) { Text("Remove") }
+                            }
+                        }
+                        if (qrUploadMessage.isNotBlank()) {
+                            Text(qrUploadMessage, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(
                             onClick = {
@@ -285,6 +342,7 @@ fun AdminScreen(
                                         defaultTokenAdvance = tokenText.toIntOrNull() ?: hospital.defaultTokenAdvance,
                                         upiId = upiId.trim().ifBlank { hospital.upiId },
                                         upiRecipientName = upiRecipient.trim().ifBlank { hospital.upiRecipientName },
+                                        upiQrPayload = upiQrPayload,
                                         retentionPolicyDays = (retentionText.toIntOrNull() ?: hospital.retentionPolicyDays).coerceAtLeast(30)
                                     )
                                 )
