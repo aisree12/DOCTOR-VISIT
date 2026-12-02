@@ -533,6 +533,7 @@ private fun ReceptionQueueSection(
     onVerifyUpi: (Appointment) -> Unit,
     onStartConsult: (String) -> Unit,
     onCompleteConsult: (String) -> Unit,
+    onMarkPatientReturnedPriority: (String) -> Unit,
     onEditTiming: (Appointment) -> Unit,
     onManagePaymentAndReceipt: (Appointment) -> Unit
 ) {
