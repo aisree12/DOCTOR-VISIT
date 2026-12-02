@@ -219,7 +219,7 @@ function legacyArrivalWindowForSession(startMinutes) {
   return 'EVENING_LATE';
 }
 
-async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fallbackSessionName = 'Clinic session') {
+async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fallbackSessionName = 'Clinic session', avgConsultMinutes = 12) {
   const dayOfWeek = operatingDayOfWeek(operatingDate);
   const result = await db.prepare(
     'SELECT id, session_name, start_minutes, end_minutes FROM doctor_schedules ' +
@@ -235,7 +235,32 @@ async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fall
 
   const today = indiaOperatingDate();
   const nowMinutes = operatingDate === today ? indiaClockMinutes() : -1;
-  return sessions.find((session) => Number(session.end_minutes) > nowMinutes) || null;
+  for (const session of sessions) {
+    const start = Number(session.start_minutes);
+    const end = Number(session.end_minutes);
+    if (end <= nowMinutes) continue;
+
+    const effectiveStart = Math.max(start, nowMinutes);
+    const remainingMinutes = Math.max(0, end - effectiveStart);
+    const capacity = Math.max(1, Math.floor(remainingMinutes / Math.max(1, Number(avgConsultMinutes || 12))));
+    let bookedCount = 0;
+    try {
+      const count = await db.prepare(
+        'SELECT COUNT(*) AS total FROM appointments WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND session_id = ?'
+      ).bind(hospitalId, doctorId, operatingDate, String(session.id)).first();
+      bookedCount = Number(count?.total || 0);
+    } catch (schemaError) {
+      if (!String(schemaError?.message || '').includes('session_id')) throw schemaError;
+      const legacyWindow = legacyArrivalWindowForSession(start);
+      const count = await db.prepare(
+        'SELECT COUNT(*) AS total FROM appointments WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND arrival_window = ?'
+      ).bind(hospitalId, doctorId, operatingDate, legacyWindow).first();
+      bookedCount = Number(count?.total || 0);
+    }
+
+    if (bookedCount < capacity) return session;
+  }
+  return null;
 }
 
 function normalizeEnv(env = {}) {
@@ -705,7 +730,11 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     return jsonResponse({ error: 'Hospital or doctor not found' }, 404, request, env);
   }
 
-  const selectedSession = await selectDoctorSession(db, hospitalId, doctorId, operatingDate, hospital.active_session_name || 'Clinic session');
+  const selectedSession = await selectDoctorSession(
+    db, hospitalId, doctorId, operatingDate,
+    hospital.active_session_name || 'Clinic session',
+    Number(doctor.avg_consult_minutes || 12)
+  );
   if (!selectedSession) {
     return jsonResponse({
       error: 'NO_SESSIONS_AVAILABLE',
