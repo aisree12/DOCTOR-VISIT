@@ -311,7 +311,7 @@ fun LiveQueueScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("${strings.queueStatusText(appt.status)} • ${strings.arrivalWindowLabel}: ${appt.arrivalWindow.rangeLabel}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${strings.queueStatusText(appt.status)} • Consultation session: ${appt.sessionName.ifBlank { appt.arrivalWindow.rangeLabel }}", style = MaterialTheme.typography.bodyMedium)
                             if (appt.status == QueueStatus.WAITING) {
                                 Text(
                                     text = "${strings.patientsAheadLabel}: $ahead • ${strings.estimatedConsultTimeLabel}: ~${QueueCalculator.formatMinutesToClock(appt.estimatedConsultMinutes)}",
