@@ -254,10 +254,18 @@ fun AdminScreen(
                         modifier = Modifier.fillMaxWidth().testTag("admin_upi_qr_payload_input")
                     )
                     Text(
-                        "You can replace or clear this value later. The app generates the payment QR from it; staff must still verify UPI payments in the bank account.",
+                        "You can replace or clear this value later. Staff must verify every payment in the clinic bank account.",
                         style = MaterialTheme.typography.bodySmall,
                         color = SecondaryInk
                     )
+                    if (qrPayload.isNotBlank()) {
+                        QrCodeCard(
+                            payload = qrPayload,
+                            caption = "Clinic UPI payment QR preview",
+                            modifier = Modifier.fillMaxWidth(),
+                            qrSizeDp = 160
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = {
