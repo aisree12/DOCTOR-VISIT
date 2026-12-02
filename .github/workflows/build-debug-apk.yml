@@ -1,4 +1,4 @@
-name: DOCTOR APPOINTMENTS - Build Debug APK
+name: DOCTOR APPOINTMENTS - Build Live-Connected APK
 
 on:
   push:
@@ -18,6 +18,8 @@ permissions:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
+    env:
+      DOCTOR_VISIT_API_BASE_URL: https://doctor-appointments-api.shrishailpujeri369.workers.dev
     steps:
       - name: Checkout latest source
         uses: actions/checkout@v4
@@ -31,17 +33,32 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Verify live API and security configuration
+        run: |
+          set -euo pipefail
+          HEALTH="$(curl --fail --silent --show-error --max-time 20 "${DOCTOR_VISIT_API_BASE_URL%/}/api/health")"
+          echo "$HEALTH" | node -e '
+            let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+              const h = JSON.parse(s);
+              if (h.ok !== true || h.securityConfigurationReady !== true || h.bootstrapSetupReady !== true) {
+                console.error("Live API security check failed; refusing to build an APK that falls back to demo mode.");
+                process.exit(1);
+              }
+              console.log("Live API and required security settings verified.");
+            });
+          '
+
       - name: Create temporary CI debug keystore
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Run Android unit tests and build debug APK
+      - name: Run Android unit tests and build live-connected debug APK
         run: gradle :app:testDebugUnitTest :app:assembleDebug
 
-      - name: Upload DOCTOR APPOINTMENTS debug APK
+      - name: Upload live-connected DOCTOR APPOINTMENTS APK
         uses: actions/upload-artifact@v4
         with:
-          name: doctor-appointments-debug-apk
+          name: doctor-appointments-live-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
