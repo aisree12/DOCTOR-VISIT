@@ -60,6 +60,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   const hospitalUpiQrMigration = fs.readFileSync(path.resolve('backend/migrations/0005_hospital_upi_qr.sql'), 'utf8');
   const timerAlertsMigration = fs.readFileSync(path.resolve('backend/migrations/0006_appointments_timer_alerts.sql'), 'utf8');
   const registrationCodesMigration = fs.readFileSync(path.resolve('backend/migrations/0007_clinic_registration_codes.sql'), 'utf8');
+  const priorityReturnMigration = fs.readFileSync(path.resolve('backend/migrations/0008_priority_return_queue.sql'), 'utf8');
   sqlite.exec(schemaSql);
   sqlite.exec(rolesMigration);
   sqlite.exec(chamberStatusMigration);
@@ -67,6 +68,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   sqlite.exec(hospitalUpiQrMigration);
   sqlite.exec(timerAlertsMigration);
   sqlite.exec(registrationCodesMigration);
+  sqlite.exec(priorityReturnMigration);
   sqlite.exec(testSeedSql);
   // Booking-flow integration tests use an explicitly published active status for the pilot date.
   sqlite.exec(`INSERT INTO doctor_availability (id, hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, break_active, break_minutes, delay_minutes, blocked_reason, updated_at) VALUES ('test_avail_vjp_20261201', 'hosp_vijayapura_01', 'doc_kulkarni_01', '2026-12-01', '2026-12-01', 'IN_TOWN', 'IN_CHAMBER_ACTIVE', 1, 0, 0, 0, 0, '', '2026-12-01T00:00:00Z')`);
