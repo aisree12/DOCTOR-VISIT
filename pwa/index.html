@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#183B43" />
-  <title>DOCTOR VISIT — SVANAM SOFTS</title>
+  <title>DOCTOR APPOINTMENT — SVANAM SOFTS</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -93,7 +93,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><img class="mark" src="/icons/doctor-visit.svg" alt="DOCTOR VISIT icon" /><span id="brandTitle">DOCTOR VISIT</span></div>
+    <div class="brand"><img class="mark" src="/icons/doctor-visit.svg" alt="DOCTOR APPOINTMENT icon" /><span id="brandTitle">DOCTOR APPOINTMENT</span></div>
     <div style="display:flex;gap:8px;align-items:center;">
       <select id="langSelect" aria-label="Language" style="width:auto;min-height:42px;padding:8px 12px;">
         <option value="en">English</option>
@@ -679,7 +679,7 @@
 
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
-          new Notification('DOCTOR VISIT', { body: KANNADA_ALERT_TEXT });
+          new Notification('DOCTOR APPOINTMENT', { body: KANNADA_ALERT_TEXT });
         } catch {}
       }
     }
