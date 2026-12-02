@@ -782,7 +782,7 @@ class DemoClinicRepository : ClinicRepository {
     }
 
     override suspend fun checkBootstrapStatus(hospitalId: String) {}
-    override suspend fun bootstrapAdmin(hospitalId: String, username: String, fullName: String, password: String): Result<StaffSession> =
+    override suspend fun bootstrapAdmin(hospitalId: String, username: String, fullName: String, password: String, setupSecret: String): Result<StaffSession> =
         Result.failure(UnsupportedOperationException("Use Stage2ClinicRepository"))
     override suspend fun login(hospitalId: String, username: String, password: String): Result<StaffSession> =
         Result.failure(UnsupportedOperationException("Use Stage2ClinicRepository"))
