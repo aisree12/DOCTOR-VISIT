@@ -943,7 +943,6 @@ class Stage2ClinicRepository(
         }
         return apiClient.registerClinic(code, clinicName, branchPlace, contactNumber, cleanUser, cleanName, password).map { registration ->
             localRepo.updateHospitalConfig(registration.hospital)
-            localRepo.updateDoctorProfile(registration.doctor)
             localRepo.selectHospital(registration.hospital.id)
             _staffSession.value = registration.session
             _adminClaimRequired.value = false
