@@ -37,41 +37,49 @@ export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, i
 export function recalculateQueueEstimates({
   entries,
   avgConsultMinutes = 12,
-  sessionStartMinutes = 540,
   delayMinutes = 0,
   breakActive = false,
   breakMinutes = 0,
   chamberStatus = 'NOT_CONFIRMED',
   currentClockMinutes = 585
 }) {
-  const activeEntry = entries.find((e) => e.status === 'IN_CONSULTATION');
-  const waiting = entries
-    .filter((e) => e.status === 'WAITING')
-    .sort((a, b) => {
-      if (Number(b.is_emergency_priority) !== Number(a.is_emergency_priority)) {
-        return Number(b.is_emergency_priority) - Number(a.is_emergency_priority);
-      }
-      return Number(a.queue_number) - Number(b.queue_number);
-    });
-
-  const pauseBuffer = chamberStatus === 'PAUSED_NOT_IN_CHAMBER' ? 20 : 0;
-  const breakBuffer = breakActive ? Number(breakMinutes || 0) : 0;
-  const baseStart = Math.max(sessionStartMinutes + delayMinutes, currentClockMinutes) + breakBuffer + pauseBuffer;
-
-  const updates = [];
-  let cursor = baseStart;
-
-  if (activeEntry) {
-    updates.push({ id: activeEntry.id, estimated_consult_minutes: currentClockMinutes });
-    cursor = currentClockMinutes + avgConsultMinutes;
+  // Each configured clinic session is an independent queue for ETA calculations.
+  // A consultation in the afternoon must never push the evening session's ETA.
+  const groups = new Map();
+  for (const entry of entries) {
+    const key = entry.session_id || entry.arrival_window || 'DEFAULT_SESSION';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
   }
 
-  for (const item of waiting) {
-    const win = ARRIVAL_WINDOWS[item.arrival_window] || ARRIVAL_WINDOWS.MORNING_LATE;
-    const windowFloor = Math.max(cursor, win.startMinutes + delayMinutes);
-    const eta = Number(item.is_emergency_priority) === 1 ? cursor : windowFloor;
-    updates.push({ id: item.id, estimated_consult_minutes: eta });
-    cursor = eta + avgConsultMinutes;
+  const updates = [];
+  for (const sessionEntries of groups.values()) {
+    const sessionStart = Number(sessionEntries[0]?.session_start_minutes ?? 540);
+    const activeEntry = sessionEntries.find((entry) => entry.status === 'IN_CONSULTATION');
+    const waiting = sessionEntries
+      .filter((entry) => entry.status === 'WAITING')
+      .sort((a, b) => {
+        if (Number(b.is_emergency_priority) !== Number(a.is_emergency_priority)) {
+          return Number(b.is_emergency_priority) - Number(a.is_emergency_priority);
+        }
+        return Number(a.queue_number) - Number(b.queue_number);
+      });
+
+    const pauseBuffer = chamberStatus === 'PAUSED_NOT_IN_CHAMBER' ? 20 : 0;
+    const breakBuffer = breakActive ? Number(breakMinutes || 0) : 0;
+    const baseStart = Math.max(sessionStart + delayMinutes, currentClockMinutes) + breakBuffer + pauseBuffer;
+    let cursor = baseStart;
+
+    if (activeEntry) {
+      updates.push({ id: activeEntry.id, estimated_consult_minutes: currentClockMinutes });
+      cursor = currentClockMinutes + avgConsultMinutes;
+    }
+
+    for (const item of waiting) {
+      const eta = Math.max(cursor, sessionStart + delayMinutes);
+      updates.push({ id: item.id, estimated_consult_minutes: eta });
+      cursor = eta + avgConsultMinutes;
+    }
   }
 
   return updates;
