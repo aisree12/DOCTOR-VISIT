@@ -36,8 +36,7 @@ jobs:
 
       - name: Build debug APK
         run: |
-          chmod +x ./gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          gradle :app:assembleDebug --no-daemon
 
       - name: Create APK checksum
         run: |
