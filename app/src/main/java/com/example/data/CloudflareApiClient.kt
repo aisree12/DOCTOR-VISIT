@@ -4,6 +4,8 @@ import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.BookingType
 import com.example.domain.model.ChamberStatus
 import com.example.domain.model.CloudUsageMetrics
+import com.example.domain.model.Doctor
+import com.example.domain.model.Hospital
 import com.example.domain.model.DoctorLocationStatus
 import com.example.domain.model.PhoneOwner
 import com.example.domain.model.StaffSession
@@ -17,6 +19,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+
+data class ClinicRegistrationResult(val session: StaffSession, val hospital: Hospital, val doctor: Doctor)
 
 data class DriveConnectInfo(
     val configured: Boolean,
@@ -58,6 +62,57 @@ class CloudflareApiClient(
             put("password", password)
         }
         return postJson("/api/auth/bootstrap-admin", body, setupSecret = setupSecret).map { parseSession(it) }
+    }
+
+    suspend fun registerClinic(
+        code: String,
+        clinicName: String,
+        branchPlace: String,
+        contactNumber: String,
+        username: String,
+        fullName: String,
+        password: String
+    ): Result<ClinicRegistrationResult> {
+        val body = JSONObject().apply {
+            put("code", code.trim().uppercase())
+            put("clinicName", clinicName.trim())
+            put("branchPlace", branchPlace.trim())
+            put("contactNumber", contactNumber.trim())
+            put("username", username.trim().lowercase())
+            put("fullName", fullName.trim())
+            put("password", password)
+        }
+        return postJson("/api/auth/register-clinic", body).map { json ->
+            val session = parseSession(json)
+            val clinic = json.getJSONObject("clinic")
+            val hospital = Hospital(
+                id = clinic.getString("id"),
+                name = clinic.getString("name"),
+                branchPlace = clinic.optString("branchPlace", ""),
+                address = clinic.optString("branchPlace", ""),
+                contactNumber = clinic.optString("contactNumber", ""),
+                bookingLink = "",
+                qrPayload = "",
+                upiId = "",
+                upiRecipientName = "",
+                consultationFee = 0,
+                defaultTokenAdvance = 0,
+                activeSessionName = "Not configured"
+            )
+            val doctor = Doctor(
+                id = "pending",
+                hospitalId = hospital.id,
+                name = fullName.trim(),
+                speciality = "Not configured",
+                qualification = "",
+                registrationNumber = "",
+                publishedContactNumber = "",
+                publishContactToPatients = false,
+                locationStatus = DoctorLocationStatus.NOT_CONFIRMED,
+                chamberStatus = ChamberStatus.NOT_CONFIRMED
+            )
+            ClinicRegistrationResult(session, hospital, doctor)
+        }
     }
 
     suspend fun login(
