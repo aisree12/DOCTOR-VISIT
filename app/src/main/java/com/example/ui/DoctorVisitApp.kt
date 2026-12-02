@@ -439,7 +439,7 @@ fun DoctorVisitApp(
                                             adminClaimRequired = state.adminClaimRequired,
                                             authBusy = state.authBusy,
                                             authError = state.authError,
-                                            onBootstrapAdmin = viewModel::bootstrapAdmin,
+                                            onRegisterClinic = viewModel::registerClinic,
                                             onLogin = viewModel::loginStaff,
                                             onConfirmReset = viewModel::confirmPasswordReset,
                                             onLogout = {
@@ -559,7 +559,7 @@ fun DoctorVisitApp(
                                             adminClaimRequired = state.adminClaimRequired,
                                             authBusy = state.authBusy,
                                             authError = state.authError,
-                                            onBootstrapAdmin = viewModel::bootstrapAdmin,
+                                            onRegisterClinic = viewModel::registerClinic,
                                             onLogin = viewModel::loginStaff,
                                             onConfirmReset = viewModel::confirmPasswordReset,
                                             onLogout = {
