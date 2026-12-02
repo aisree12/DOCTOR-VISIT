@@ -174,24 +174,33 @@ fun ReceptionDashboardScreen(
                         }
                     }
 
-                    // Counter Header & Fast Actions
+                    // Responsive counter header: never place clinic identity beside narrow action columns.
                     ClinicSurfaceCard {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(strings.receptionCounterTitle, style = MaterialTheme.typography.labelMedium, color = MutedSage)
-                                Text("${hospital.name} • ${doctor.name}", style = MaterialTheme.typography.titleLarge, color = DeepTeal)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(strings.receptionCounterTitle, style = MaterialTheme.typography.labelLarge, color = MutedSage)
+                                Text(
+                                    hospital.name,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = DeepTeal
+                                )
+                                Text(doctor.name, style = MaterialTheme.typography.titleSmall, color = SecondaryInk)
                                 Text("$activeDateIso • ${hospital.activeSessionName}", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
                                 if (signedInStaffName.isNotBlank()) {
                                     Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
                                 }
                             }
-                            Row(
+                            HorizontalDivider(color = SubtleDivider)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Surface(color = TealTint, shape = RoundedCornerShape(10.dp)) {
                                     Text(
@@ -207,11 +216,12 @@ fun ReceptionDashboardScreen(
                                     modifier = Modifier.height(42.dp).testTag("rec_logout_btn")
                                 ) {
                                     Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.logoutBtn)
                                 }
                             }
+                            DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
                         Spacer(modifier = Modifier.height(12.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
