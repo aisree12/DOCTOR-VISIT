@@ -81,6 +81,8 @@ class Stage2ClinicRepository(
     override val usageMetrics: StateFlow<CloudUsageMetrics> = _usageMetrics.asStateFlow()
 
     init {
+        // Never show hard-coded demonstration clinics while a real backend is configured.
+        if (apiClient.isConfigured) localRepo.clearDemoDirectoryForLiveMode()
         refreshLocalAdminClaimFlag(activeHospitalId.value)
         repoScope.launch {
             checkBootstrapStatus(activeHospitalId.value)
@@ -1140,9 +1142,67 @@ class Stage2ClinicRepository(
                 refreshUsageMetrics()
             }
         } else {
-            apiClient.fetchPublicHospitals(activeDateIso.value)
+            apiClient.fetchPublicHospitals(activeDateIso.value).onSuccess { json ->
+                applyPublicDirectoryJson(json)
+            }
         }
     }
+
+    private fun applyPublicDirectoryJson(json: JSONObject) {
+        val hospitalArray = json.optJSONArray("hospitals") ?: return
+        val doctorArray = json.optJSONArray("doctors") ?: return
+        val parsedHospitals = mutableListOf<Hospital>()
+        for (index in 0 until hospitalArray.length()) {
+            val item = hospitalArray.optJSONObject(index) ?: continue
+            val id = item.optString("id").trim()
+            val name = item.optString("name").trim()
+            if (id.isBlank() || name.isBlank()) continue
+            parsedHospitals += Hospital(
+                id = id,
+                name = name,
+                branchPlace = item.optString("branchPlace", ""),
+                address = item.optString("address", ""),
+                contactNumber = item.optString("contactNumber", ""),
+                bookingLink = item.optString("bookingLink", ""),
+                qrPayload = item.optString("qrPayload", ""),
+                upiId = item.optString("upiId", ""),
+                upiRecipientName = item.optString("upiRecipientName", ""),
+                consultationFee = item.optInt("consultationFeeRupees", 300),
+                defaultTokenAdvance = item.optInt("defaultTokenAdvanceRupees", 100),
+                activeSessionName = item.optString("activeSessionName", "")
+            )
+        }
+        val parsedDoctors = mutableListOf<Doctor>()
+        for (index in 0 until doctorArray.length()) {
+            val item = doctorArray.optJSONObject(index) ?: continue
+            val id = item.optString("id").trim()
+            val hospitalId = item.optString("hospitalId").trim()
+            val name = item.optString("name").trim()
+            if (id.isBlank() || hospitalId.isBlank() || name.isBlank()) continue
+            parsedDoctors += Doctor(
+                id = id,
+                hospitalId = hospitalId,
+                name = name,
+                speciality = item.optString("speciality", ""),
+                qualification = item.optString("qualification", ""),
+                registrationNumber = item.optString("registrationNumber", ""),
+                publishedContactNumber = item.optString("publishedContactNumber", ""),
+                publishContactToPatients = item.optBoolean("publishContactToPatients", false),
+                locationStatus = enumOrDefault(item.optString("locationStatus"), DoctorLocationStatus.NOT_CONFIRMED),
+                chamberStatus = enumOrDefault(item.optString("chamberStatus"), ChamberStatus.NOT_CONFIRMED),
+                avgConsultMinutes = item.optInt("avgConsultMinutes", 12).coerceAtLeast(1),
+                scheduleVisible = item.optBoolean("scheduleVisible", true),
+                isHolidayOrLeave = item.optBoolean("isHolidayOrLeave", false),
+                breakActive = item.optBoolean("breakActive", false),
+                breakMinutes = item.optInt("breakMinutes", 0).coerceAtLeast(0),
+                delayMinutes = item.optInt("delayMinutes", 0).coerceAtLeast(0)
+            )
+        }
+        localRepo.replacePublicDirectory(parsedHospitals, parsedDoctors)
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(value: String, fallback: T): T =
+        runCatching { enumValueOf<T>(value) }.getOrDefault(fallback)
 
     private fun applyHospitalDashboardJson(json: JSONObject) {
         val hospObj = json.optJSONObject("hospital")
