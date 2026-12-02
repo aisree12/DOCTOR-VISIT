@@ -946,6 +946,7 @@ class Stage2ClinicRepository(
             localRepo.selectHospital(registration.hospital.id)
             _staffSession.value = registration.session
             _adminClaimRequired.value = false
+            refreshFromBackend()
             registration.session
         }
     }
