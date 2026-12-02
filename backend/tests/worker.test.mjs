@@ -92,7 +92,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
     const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
     if (body !== null) headers['Content-Type'] = 'application/json';
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (urlPath === '/api/auth/bootstrap-admin' && bootstrapHeader) headers['X-Bootstrap-Secret'] = env.BOOTSTRAP_SETUP_SECRET;
+    if (['/api/auth/bootstrap-admin', '/api/owner/registration-codes'].includes(urlPath) && bootstrapHeader) headers['X-Bootstrap-Secret'] = env.BOOTSTRAP_SETUP_SECRET;
     const req = new Request(`https://api.doctorvisit.test${urlPath}`, {
       method,
       headers,
@@ -109,6 +109,69 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
 }
 
 
+
+
+test('Clinic registration codes require the private owner authorization header', async () => {
+  const { callApi } = setupTestEnv();
+  const denied = await callApi('POST', '/api/owner/registration-codes', {
+    bootstrapHeader: false,
+    body: { expiresInDays: 7 }
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.json.code, undefined);
+
+  const issued = await callApi('POST', '/api/owner/registration-codes', {
+    body: { expiresInDays: 7 }
+  });
+  assert.equal(issued.status, 201);
+  assert.match(issued.json.code, /^DAP-[A-Z0-9]{10,16}$/);
+  assert.equal(issued.json.expiresInDays, 7);
+});
+
+test('Clinic registration consumes an invitation once and creates an isolated clinic administrator', async () => {
+  const { callApi, sqlite } = setupTestEnv();
+  const issued = await callApi('POST', '/api/owner/registration-codes', {
+    body: { expiresInDays: 7 }
+  });
+  assert.equal(issued.status, 201);
+
+  const registrationBody = {
+    code: issued.json.code,
+    clinicName: 'Sri Sai Clinic',
+    branchPlace: 'Vijayapura',
+    contactNumber: '+91 9876543210',
+    username: 'sai_doctor',
+    fullName: 'Dr Sai Kumar',
+    password: 'ClinicPassword#2026'
+  };
+  const registered = await callApi('POST', '/api/auth/register-clinic', { body: registrationBody });
+  assert.equal(registered.status, 201);
+  assert.ok(registered.json.token);
+  assert.equal(registered.json.staff.role, 'ADMIN');
+  assert.equal(registered.json.staff.username, 'sai_doctor');
+  assert.equal(registered.json.clinic.name, 'Sri Sai Clinic');
+  assert.equal(registered.json.setupRequired, true);
+
+  const clinicCount = sqlite.prepare('SELECT COUNT(*) AS total FROM hospitals WHERE id = ?')
+    .get(registered.json.clinic.id).total;
+  assert.equal(clinicCount, 1);
+  const doctorCount = sqlite.prepare('SELECT COUNT(*) AS total FROM doctors WHERE hospital_id = ?')
+    .get(registered.json.clinic.id).total;
+  assert.equal(doctorCount, 1);
+
+  const replay = await callApi('POST', '/api/auth/register-clinic', { body: registrationBody });
+  assert.equal(replay.status, 403);
+
+  const login = await callApi('POST', '/api/auth/login', {
+    body: {
+      hospitalId: registered.json.clinic.id,
+      username: 'sai_doctor',
+      password: 'ClinicPassword#2026'
+    }
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.json.staff.hospitalId, registered.json.clinic.id);
+});
 
 
 test('Public directory does not infer location or chamber status when no status has been published', async () => {
