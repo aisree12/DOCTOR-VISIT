@@ -98,6 +98,44 @@ test('Public directory does not infer location or chamber status when no status 
   assert.equal(doctor.chamberStatus, 'NOT_CONFIRMED');
 });
 
+test('Hospital administrator can replace UPI details and payment QR without changing booking QR', async () => {
+  const { callApi } = setupTestEnv();
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'upi_admin',
+      fullName: 'Clinic Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(claim.status, 201);
+
+  const update = await callApi('PUT', '/api/admin/hospital', {
+    token: claim.json.token,
+    body: {
+      name: 'Sri Siddheshwara Clinic',
+      branchPlace: 'Station Road, Vijayapura',
+      address: 'Near Gandhi Chowk, Vijayapura',
+      contactNumber: '+91 8352 250142',
+      upiId: 'newclinic@sbi',
+      upiRecipientName: 'Clinic New Account',
+      upiQrPayload: 'upi://pay?pa=newclinic@sbi&pn=Clinic%20New%20Account',
+      consultationFeeRupees: 350,
+      defaultTokenAdvanceRupees: 100,
+      retentionPolicyDays: 365
+    }
+  });
+  assert.equal(update.status, 200);
+
+  const directory = await callApi('GET', '/api/public/hospitals');
+  assert.equal(directory.status, 200);
+  const hospital = directory.json.hospitals.find(item => item.id === 'hosp_vijayapura_01');
+  assert.equal(hospital.upiId, 'newclinic@sbi');
+  assert.equal(hospital.upiRecipientName, 'Clinic New Account');
+  assert.equal(hospital.upiQrPayload, 'upi://pay?pa=newclinic@sbi&pn=Clinic%20New%20Account');
+  assert.match(hospital.qrPayload, /^DOCTORVISIT:HOSPITAL:/);
+});
+
 test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
   const result = checkAvailabilityForBooking({
     schedule_visible: 1,
