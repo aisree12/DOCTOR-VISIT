@@ -356,14 +356,14 @@ fun DoctorStatusSummaryRow(
     ) {
         StatusPillBadge(
             text = "${strings.locationStatusTitle}: ${strings.locationText(locationStatus)}",
-            icon = locIcon,
+            icon = locAppearance.icon,
             backgroundColor = locAppearance.background,
             contentColor = locAppearance.foreground,
             flashing = locAppearance.flashing
         )
         StatusPillBadge(
             text = "${strings.chamberStatusTitle}: ${strings.chamberText(chamberStatus)}",
-            icon = chIcon,
+            icon = chAppearance.icon,
             backgroundColor = chAppearance.background,
             contentColor = chAppearance.foreground,
             flashing = chAppearance.flashing
