@@ -662,6 +662,7 @@ fun DoctorVisitApp(
                                                 onRefundPayment = viewModel::refundPayment,
                                                 onStartConsult = { id -> viewModel.startConsultation(id) },
                                                 onCompleteConsult = { id -> viewModel.completeConsultation(id) },
+                                                 onMarkPatientReturnedPriority = viewModel::markPatientReturnedPriority,
                                                 onUpdateQueueAndTiming = { id, q, timing ->
                                                     viewModel.updateAppointmentQueueAndTiming(id, q, timing, UserRole.RECEPTIONIST)
                                                 },
