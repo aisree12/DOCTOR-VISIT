@@ -103,6 +103,7 @@ data class Hospital(
     val consultationFee: Int,
     val defaultTokenAdvance: Int,
     val activeSessionName: String,
+    val upiQrPayload: String = "",
     val googleDriveConnected: Boolean = false,
     val googleDriveAccount: String = "",
     val hospitalArrangementForOutOfStation: Boolean = false,
