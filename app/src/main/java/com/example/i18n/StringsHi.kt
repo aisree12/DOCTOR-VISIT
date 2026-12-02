@@ -264,6 +264,13 @@ val StringsHi = AppStrings(
         pendingDriveBackupsLabel = "लंबित Drive PDF अपलोड",
         usageMonitorSection = "डेटाबेस और क्षमता मॉनिटर",
         softCapacityNote = "सीमा तक पहुँचने से पहले सुचारू विस्तार के लिए उपयोग की निगरानी करता है।",
-        awaitingOAuthNotice = "Google Drive सहमति शुरू करने के लिए Cloudflare Worker URL और Google OAuth विवरण की प्रतीक्षा है।"
+        awaitingOAuthNotice = "Google Drive सहमति शुरू करने के लिए Cloudflare Worker URL और Google OAuth विवरण की प्रतीक्षा है।",
+        viewReceiptQrBtn = "रसीद और QR देखें",
+        managePaymentBtn = "भुगतान / रसीद",
+        grantReceptionAuthorityLabel = "रिसेप्शनिस्ट को पूर्ण क्लिनिक अधिकार दें",
+        clinicSettingsBtn = "क्लिनिक सेटिंग्स व रजिस्टर",
+        payAtClinicDynamic = "रिसेप्शन पर ₹%d भुगतान करें (नकद / UPI)",
+        payTokenUpiDynamic = "UPI QR से ₹%d टोकन दें (₹%d क्लिनिक में शेष)",
+        fullMobileLabel = "मोबाइल"
     )
 )

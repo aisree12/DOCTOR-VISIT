@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,28 +18,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,11 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.example.domain.logic.BookingValidator
-import com.example.domain.logic.QueueCalculator
 import com.example.domain.model.Appointment
 import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.BookingType
@@ -73,11 +76,12 @@ import com.example.pdf.DailyRegisterPdfGenerator
 import com.example.ui.ClosingDialogState
 import com.example.ui.components.ClinicSurfaceCard
 import com.example.ui.components.DoctorStatusSummaryRow
-import com.example.ui.components.WarningBanner
+import com.example.ui.components.WalkInOrCounterBookingDialog
+import com.example.ui.theme.AmberTint
 import com.example.ui.theme.BrassTint
-import com.example.ui.theme.CoralTint
 import com.example.ui.theme.DarkCharcoal
 import com.example.ui.theme.DeepTeal
+import com.example.ui.theme.DelayAmber
 import com.example.ui.theme.MutedSage
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RestrainedCoral
@@ -85,8 +89,7 @@ import com.example.ui.theme.SageTint
 import com.example.ui.theme.SecondaryInk
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TealTint
-
-import androidx.compose.material.icons.filled.Logout
+import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,6 +105,11 @@ fun ReceptionDashboardScreen(
     closingDialogState: ClosingDialogState,
     bannerMessage: String?,
     signedInStaffName: String = "",
+    canUpdateDoctorStatus: Boolean = true,
+    canVerifyUpi: Boolean = true,
+    canCloseRegister: Boolean = true,
+    hasFullClinicAuthority: Boolean = false,
+    onOpenClinicSettings: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
     onRegisterPatient: (
         bookingType: BookingType,
@@ -137,6 +145,9 @@ fun ReceptionDashboardScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showWalkInDialog by remember { mutableStateOf<BookingType?>(null) }
     var showSummaryDialog by remember { mutableStateOf(false) }
+    var selectedPaymentAppointmentId by remember { mutableStateOf<String?>(null) }
+
+    val selectedPaymentAppt = appointments.firstOrNull { it.id == selectedPaymentAppointmentId }
 
     val filteredAppointments = remember(appointments, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -151,6 +162,8 @@ fun ReceptionDashboardScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 840.dp
+        val isCompactWidth = maxWidth < 600.dp
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -158,7 +171,7 @@ fun ReceptionDashboardScreen(
         ) {
             item {
                 Column(
-                    modifier = Modifier.widthIn(max = 1120.dp).fillMaxWidth(),
+                    modifier = Modifier.widthIn(max = 1120.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     if (bannerMessage != null) {
@@ -168,60 +181,104 @@ fun ReceptionDashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(bannerMessage, color = DeepTeal, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                OutlinedButton(onClick = onDismissBanner) { Text(strings.closeLabel) }
+                                Text(
+                                    text = bannerMessage,
+                                    color = DeepTeal,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                OutlinedButton(
+                                    onClick = onDismissBanner,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text(strings.closeLabel)
+                                }
                             }
                         }
                     }
 
-                    // Responsive counter header: never place clinic identity beside narrow action columns.
+                    // Counter Header & Fast Actions
                     ClinicSurfaceCard {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(strings.receptionCounterTitle, style = MaterialTheme.typography.labelLarge, color = MutedSage)
-                                Text(
-                                    hospital.name,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = DeepTeal
-                                )
-                                Text(doctor.name, style = MaterialTheme.typography.titleSmall, color = SecondaryInk)
-                                Text("$activeDateIso • ${hospital.activeSessionName}", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
-                                if (signedInStaffName.isNotBlank()) {
-                                    Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
+                        if (isCompactWidth) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column {
+                                    Text(strings.receptionCounterTitle, style = MaterialTheme.typography.labelMedium, color = MutedSage)
+                                    Text("${hospital.name} • ${doctor.name}", style = MaterialTheme.typography.titleLarge, color = DeepTeal)
+                                    Text("$activeDateIso • ${hospital.activeSessionName}", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                    if (signedInStaffName.isNotBlank()) {
+                                        Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
+                                    }
                                 }
-                            }
-                            HorizontalDivider(color = SubtleDivider)
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(color = TealTint, shape = RoundedCornerShape(10.dp)) {
-                                    Text(
-                                        text = "${strings.totalCollectionLabel}: ₹${dailySummary.totalCollection}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = DeepTeal,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = onLogout,
-                                    modifier = Modifier.height(42.dp).testTag("rec_logout_btn")
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.logoutBtn)
+                                    Surface(
+                                        color = TealTint,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                    ) {
+                                        Text(
+                                            text = "${strings.totalCollectionLabel}: ₹${dailySummary.totalCollection}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = DeepTeal,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onLogout,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .align(Alignment.CenterVertically)
+                                            .testTag("rec_logout_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(strings.logoutBtn)
+                                    }
                                 }
                             }
-                            DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(strings.receptionCounterTitle, style = MaterialTheme.typography.labelMedium, color = MutedSage)
+                                    Text("${hospital.name} • ${doctor.name}", style = MaterialTheme.typography.titleLarge, color = DeepTeal)
+                                    Text("$activeDateIso • ${hospital.activeSessionName}", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                    if (signedInStaffName.isNotBlank()) {
+                                        Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(color = TealTint, shape = RoundedCornerShape(10.dp)) {
+                                        Text(
+                                            text = "${strings.totalCollectionLabel}: ₹${dailySummary.totalCollection}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = DeepTeal,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = onLogout,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_logout_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
                         Spacer(modifier = Modifier.height(12.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,7 +286,7 @@ fun ReceptionDashboardScreen(
                         ) {
                             Button(
                                 onClick = { showWalkInDialog = BookingType.WALK_IN },
-                                modifier = Modifier.height(48.dp).testTag("rec_walkin_btn"),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_walkin_btn"),
                                 colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                             ) {
                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -238,7 +295,7 @@ fun ReceptionDashboardScreen(
                             }
                             Button(
                                 onClick = { showWalkInDialog = BookingType.RECEPTION_BOOKING },
-                                modifier = Modifier.height(48.dp).testTag("rec_book_btn"),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_book_btn"),
                                 colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -247,7 +304,7 @@ fun ReceptionDashboardScreen(
                             }
                             OutlinedButton(
                                 onClick = onOpenQrVerifier,
-                                modifier = Modifier.height(48.dp).testTag("rec_verify_qr_btn")
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_verify_qr_btn")
                             ) {
                                 Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -255,20 +312,32 @@ fun ReceptionDashboardScreen(
                             }
                             OutlinedButton(
                                 onClick = { showSummaryDialog = true },
-                                modifier = Modifier.height(48.dp).testTag("rec_daily_summary_btn")
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_daily_summary_btn")
                             ) {
                                 Icon(Icons.Filled.Assessment, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(strings.dailySummaryBtn)
                             }
-                            Button(
-                                onClick = { onInitiateCloseRegister(activeReceptionist) },
-                                modifier = Modifier.height(48.dp).testTag("rec_close_register_btn"),
-                                colors = ButtonDefaults.buttonColors(containerColor = RestrainedCoral)
-                            ) {
-                                Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.closeTodayRegisterBtn)
+                            if (canCloseRegister) {
+                                Button(
+                                    onClick = { onInitiateCloseRegister(activeReceptionist) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_close_register_btn"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = RestrainedCoral)
+                                ) {
+                                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.closeTodayRegisterBtn)
+                                }
+                            }
+                            if (hasFullClinicAuthority && onOpenClinicSettings != null) {
+                                OutlinedButton(
+                                    onClick = onOpenClinicSettings,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_clinic_settings_btn")
+                                ) {
+                                    Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.clinicSettingsBtn)
+                                }
                             }
                         }
                     }
@@ -286,19 +355,15 @@ fun ReceptionDashboardScreen(
                             ) {
                                 ReceptionQueueSection(
                                     strings = strings,
-                                    hospital = hospital,
-                                    doctor = doctor,
                                     searchQuery = searchQuery,
                                     onSearchQueryChange = { searchQuery = it },
                                     appointments = filteredAppointments,
+                                    canVerifyUpi = canVerifyUpi,
                                     onCollectCash = onCollectCash,
-                                    onSubmitUpiRef = onSubmitUpiRef,
                                     onVerifyUpi = onVerifyUpi,
-                                    onMarkBalanceDue = onMarkBalanceDue,
-                                    onRefundPayment = onRefundPayment,
                                     onStartConsult = onStartConsult,
                                     onCompleteConsult = onCompleteConsult,
-                                    onViewReceipt = onViewReceipt
+                                    onManagePaymentAndReceipt = { selectedPaymentAppointmentId = it.id }
                                 )
                             }
                             Column(
@@ -310,6 +375,7 @@ fun ReceptionDashboardScreen(
                                     doctor = doctor,
                                     dailySummary = dailySummary,
                                     auditLogs = auditLogs,
+                                    canUpdateDoctorStatus = canUpdateDoctorStatus,
                                     onUpdateChamberStatus = onUpdateChamberStatus
                                 )
                             }
@@ -317,25 +383,22 @@ fun ReceptionDashboardScreen(
                     } else {
                         ReceptionQueueSection(
                             strings = strings,
-                            hospital = hospital,
-                            doctor = doctor,
                             searchQuery = searchQuery,
                             onSearchQueryChange = { searchQuery = it },
                             appointments = filteredAppointments,
+                            canVerifyUpi = canVerifyUpi,
                             onCollectCash = onCollectCash,
-                            onSubmitUpiRef = onSubmitUpiRef,
                             onVerifyUpi = onVerifyUpi,
-                            onMarkBalanceDue = onMarkBalanceDue,
-                            onRefundPayment = onRefundPayment,
                             onStartConsult = onStartConsult,
                             onCompleteConsult = onCompleteConsult,
-                            onViewReceipt = onViewReceipt
+                            onManagePaymentAndReceipt = { selectedPaymentAppointmentId = it.id }
                         )
                         ReceptionSummaryAndStatusPanel(
                             strings = strings,
                             doctor = doctor,
                             dailySummary = dailySummary,
                             auditLogs = auditLogs,
+                            canUpdateDoctorStatus = canUpdateDoctorStatus,
                             onUpdateChamberStatus = onUpdateChamberStatus
                         )
                     }
@@ -354,6 +417,27 @@ fun ReceptionDashboardScreen(
             onSubmit = { name, mobile, village, owner, window, override ->
                 onRegisterPatient(activeModalType, name, mobile, village, owner, window, override)
             }
+        )
+    }
+
+    // Focused Payment & Receipt Modal (declutters each queue card cleanly)
+    if (selectedPaymentAppt != null) {
+        PaymentAndReceiptDialog(
+            strings = strings,
+            hospital = hospital,
+            doctor = doctor,
+            appointment = selectedPaymentAppt,
+            canVerifyUpi = canVerifyUpi,
+            onCollectCash = { onCollectCash(selectedPaymentAppt) },
+            onSubmitUpiRef = { ref -> onSubmitUpiRef(selectedPaymentAppt, ref) },
+            onVerifyUpi = { onVerifyUpi(selectedPaymentAppt) },
+            onMarkBalanceDue = { onMarkBalanceDue(selectedPaymentAppt) },
+            onRefundPayment = { onRefundPayment(selectedPaymentAppt) },
+            onViewReceipt = {
+                selectedPaymentAppointmentId = null
+                onViewReceipt(selectedPaymentAppt)
+            },
+            onDismiss = { selectedPaymentAppointmentId = null }
         )
     }
 
@@ -378,7 +462,7 @@ fun ReceptionDashboardScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Button(
                         onClick = { showSummaryDialog = false },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                     ) {
                         Text(strings.closeLabel)
@@ -410,21 +494,16 @@ fun ReceptionDashboardScreen(
 @Composable
 private fun ReceptionQueueSection(
     strings: AppStrings,
-    hospital: Hospital,
-    doctor: Doctor,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     appointments: List<Appointment>,
+    canVerifyUpi: Boolean,
     onCollectCash: (Appointment) -> Unit,
-    onSubmitUpiRef: (Appointment, String) -> Unit,
     onVerifyUpi: (Appointment) -> Unit,
-    onMarkBalanceDue: (Appointment) -> Unit,
-    onRefundPayment: (Appointment) -> Unit,
     onStartConsult: (String) -> Unit,
     onCompleteConsult: (String) -> Unit,
-    onViewReceipt: (Appointment) -> Unit
+    onManagePaymentAndReceipt: (Appointment) -> Unit
 ) {
-    val context = LocalContext.current
     ClinicSurfaceCard {
         OutlinedTextField(
             value = searchQuery,
@@ -434,58 +513,78 @@ private fun ReceptionQueueSection(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("rec_search_input")
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(strings.upiVerificationChecklist, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
         Spacer(modifier = Modifier.height(10.dp))
 
         if (appointments.isEmpty()) {
             Text(strings.noBookingsFound, style = MaterialTheme.typography.bodyMedium, color = SecondaryInk)
         } else {
             appointments.forEach { appt ->
-                var upiRefInput by remember(appt.id, appt.transactionRef) { mutableStateOf(appt.transactionRef) }
+                val isPaid = appt.paymentState == PaymentState.COLLECTED || appt.paymentState == PaymentState.VERIFIED
+                val payBg = when {
+                    isPaid -> SageTint
+                    appt.paymentState == PaymentState.BALANCE_DUE -> AmberTint
+                    else -> TealTint
+                }
+                val payFg = when {
+                    isPaid -> MutedSage
+                    appt.paymentState == PaymentState.BALANCE_DUE -> DelayAmber
+                    else -> DeepTeal
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
                     color = if (appt.status == QueueStatus.IN_CONSULTATION) TealTint else PureWhite,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, SubtleDivider)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.Top
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Q-${appt.queueNumber} • ${appt.patientName} (${strings.bookingTypeText(appt.bookingType)})",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    text = "Q-${appt.queueNumber} • ${appt.patientName}",
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = DeepTeal,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "${appt.bookingRef} • ${appt.mobileNumber} • ${appt.villagePlace}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "${strings.fullMobileLabel}: ${appt.mobileNumber} • ${appt.villagePlace}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = DarkCharcoal
+                                )
+                                Text(
+                                    text = "${strings.bookingTypeText(appt.bookingType)} • ${appt.bookingRef}",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = SecondaryInk
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Surface(color = SageTint, shape = RoundedCornerShape(8.dp)) {
                                 Text(
-                                    strings.queueStatusText(appt.status),
+                                    text = strings.queueStatusText(appt.status),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DeepTeal,
+                                    fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            "${strings.paymentStateText(appt.paymentState)} (${strings.paymentModeText(appt.paymentMode)}) • ${strings.pdfColTokenPaid}: ₹${appt.tokenPaid} • ${strings.pdfColBalanceDue}: ₹${appt.balanceDue}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DarkCharcoal,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(color = payBg, shape = RoundedCornerShape(8.dp)) {
+                            Text(
+                                text = "${strings.paymentStateText(appt.paymentState)} (${strings.paymentModeText(appt.paymentMode)}) • ${strings.pdfColTokenPaid}: ₹${appt.tokenPaid} • ${strings.pdfColBalanceDue}: ₹${appt.balanceDue}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = payFg,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                         if (appt.transactionRef.isNotBlank() || appt.verifiedByStaff.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = buildString {
                                     if (appt.transactionRef.isNotBlank()) append("UTR: ${appt.transactionRef}  ")
@@ -498,91 +597,59 @@ private fun ReceptionQueueSection(
                                 color = SecondaryInk
                             )
                         }
-                        if (appt.paymentState != PaymentState.COLLECTED && appt.paymentState != PaymentState.VERIFIED) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = upiRefInput,
-                                    onValueChange = { upiRefInput = it },
-                                    label = { Text(strings.upiTransactionRefHint) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f).testTag("rec_upi_ref_input_${appt.id}")
-                                )
-                                OutlinedButton(
-                                    onClick = { onSubmitUpiRef(appt, upiRefInput) },
-                                    enabled = upiRefInput.isNotBlank(),
-                                    modifier = Modifier.height(44.dp).testTag("rec_save_upi_ref_${appt.id}")
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        // Clean, focused max-3 actions on queue card
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (appt.status == QueueStatus.WAITING) {
+                                Button(
+                                    onClick = { onStartConsult(appt.id) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                                 ) {
-                                    Text(strings.saveUpiRefBtn, style = MaterialTheme.typography.labelSmall)
+                                    Text(strings.startConsultationBtn)
+                                }
+                            } else if (appt.status == QueueStatus.IN_CONSULTATION) {
+                                Button(
+                                    onClick = { onCompleteConsult(appt.id) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                                ) {
+                                    Text(strings.completeConsultationBtn)
                                 }
                             }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (appt.paymentState != PaymentState.COLLECTED && appt.paymentState != PaymentState.VERIFIED) {
+
+                            if (!isPaid) {
                                 OutlinedButton(
                                     onClick = { onCollectCash(appt) },
-                                    modifier = Modifier.height(38.dp).testTag("rec_cash_${appt.id}")
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_cash_${appt.id}")
                                 ) {
-                                    Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(strings.collectCashBtn)
                                 }
-                                OutlinedButton(
-                                    onClick = { onVerifyUpi(appt) },
-                                    modifier = Modifier.height(38.dp).testTag("rec_verify_upi_${appt.id}")
-                                ) {
-                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(strings.verifyUpiBtn)
+                                if (canVerifyUpi && appt.transactionRef.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { onVerifyUpi(appt) },
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_verify_upi_${appt.id}")
+                                    ) {
+                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(strings.verifyUpiBtn)
+                                    }
                                 }
                             }
-                            if (appt.balanceDue > 0 && appt.paymentState != PaymentState.BALANCE_DUE) {
-                                OutlinedButton(
-                                    onClick = { onMarkBalanceDue(appt) },
-                                    modifier = Modifier.height(38.dp)
-                                ) { Text(strings.markBalanceDueBtn) }
-                            }
-                            if (appt.tokenPaid > 0 && appt.paymentState != PaymentState.REFUNDED) {
-                                OutlinedButton(
-                                    onClick = { onRefundPayment(appt) },
-                                    modifier = Modifier.height(38.dp)
-                                ) { Text(strings.refundPaymentBtn) }
-                            }
-                            if (appt.status == QueueStatus.WAITING) {
-                                OutlinedButton(
-                                    onClick = { onStartConsult(appt.id) },
-                                    modifier = Modifier.height(38.dp)
-                                ) { Text(strings.startConsultationBtn) }
-                            } else if (appt.status == QueueStatus.IN_CONSULTATION) {
-                                OutlinedButton(
-                                    onClick = { onCompleteConsult(appt.id) },
-                                    modifier = Modifier.height(38.dp)
-                                ) { Text(strings.completeConsultationBtn) }
-                            }
+
                             OutlinedButton(
-                                onClick = {
-                                    val pdf = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
-                                        context, hospital, doctor, appt, strings
-                                    )
-                                    DailyRegisterPdfGenerator.printPdfFile(context, pdf, "Receipt_${appt.bookingRef}", landscape = false)
-                                },
-                                modifier = Modifier.height(38.dp)
+                                onClick = { onManagePaymentAndReceipt(appt) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_manage_pay_${appt.id}")
                             ) {
-                                Icon(Icons.Filled.Print, contentDescription = strings.printReceiptBtn, modifier = Modifier.size(14.dp))
-                            }
-                            OutlinedButton(
-                                onClick = { onViewReceipt(appt) },
-                                modifier = Modifier.height(38.dp)
-                            ) {
-                                Text("QR")
+                                Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(strings.managePaymentBtn)
                             }
                         }
                     }
@@ -592,12 +659,155 @@ private fun ReceptionQueueSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaymentAndReceiptDialog(
+    strings: AppStrings,
+    hospital: Hospital,
+    doctor: Doctor,
+    appointment: Appointment,
+    canVerifyUpi: Boolean,
+    onCollectCash: () -> Unit,
+    onSubmitUpiRef: (String) -> Unit,
+    onVerifyUpi: () -> Unit,
+    onMarkBalanceDue: () -> Unit,
+    onRefundPayment: () -> Unit,
+    onViewReceipt: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var upiRefInput by remember(appointment.id, appointment.transactionRef) { mutableStateOf(appointment.transactionRef) }
+    val isPaid = appointment.paymentState == PaymentState.COLLECTED || appointment.paymentState == PaymentState.VERIFIED
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.large, color = PureWhite) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Q-${appointment.queueNumber} • ${appointment.patientName}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DeepTeal
+                )
+                Text(
+                    text = "${strings.fullMobileLabel}: ${appointment.mobileNumber} • ${appointment.villagePlace}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkCharcoal
+                )
+                Text(
+                    text = "${strings.paymentStateText(appointment.paymentState)} (${strings.paymentModeText(appointment.paymentMode)}) • ${strings.pdfColTokenPaid}: ₹${appointment.tokenPaid} • ${strings.pdfColBalanceDue}: ₹${appointment.balanceDue}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SecondaryInk,
+                    fontWeight = FontWeight.SemiBold
+                )
+                HorizontalDivider(color = SubtleDivider)
+
+                if (!isPaid) {
+                    Text(strings.upiVerificationChecklist, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                    OutlinedTextField(
+                        value = upiRefInput,
+                        onValueChange = { upiRefInput = it },
+                        label = { Text(strings.upiTransactionRefHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("rec_upi_ref_input_${appointment.id}")
+                    )
+                    OutlinedButton(
+                        onClick = { onSubmitUpiRef(upiRefInput) },
+                        enabled = upiRefInput.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("rec_save_upi_ref_${appointment.id}")
+                    ) {
+                        Text(strings.saveUpiRefBtn)
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onCollectCash,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                        ) {
+                            Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(strings.collectCashBtn)
+                        }
+                        if (canVerifyUpi) {
+                            Button(
+                                onClick = onVerifyUpi,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_modal_verify_upi_${appointment.id}"),
+                                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                            ) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(strings.verifyUpiBtn)
+                            }
+                        }
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (appointment.balanceDue > 0 && appointment.paymentState != PaymentState.BALANCE_DUE) {
+                        OutlinedButton(
+                            onClick = onMarkBalanceDue,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) { Text(strings.markBalanceDueBtn) }
+                    }
+                    if (appointment.tokenPaid > 0 && appointment.paymentState != PaymentState.REFUNDED) {
+                        OutlinedButton(
+                            onClick = onRefundPayment,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) { Text(strings.refundPaymentBtn) }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val pdf = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
+                                context, hospital, doctor, appointment, strings
+                            )
+                            DailyRegisterPdfGenerator.printPdfFile(context, pdf, "Receipt_${appointment.bookingRef}", landscape = false)
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.printReceiptBtn)
+                    }
+                    OutlinedButton(
+                        onClick = onViewReceipt,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.viewReceiptQrBtn)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text(strings.closeLabel)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReceptionSummaryAndStatusPanel(
     strings: AppStrings,
     doctor: Doctor,
     dailySummary: DailySummary,
     auditLogs: List<StatusAuditEntry>,
+    canUpdateDoctorStatus: Boolean,
     onUpdateChamberStatus: (ChamberStatus) -> Unit
 ) {
     ClinicSurfaceCard {
@@ -614,25 +824,28 @@ private fun ReceptionSummaryAndStatusPanel(
     ClinicSurfaceCard {
         Text(strings.chamberStatusTitle, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
         Spacer(modifier = Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             ChamberStatus.entries.forEach { ch ->
                 val isSelected = doctor.chamberStatus == ch
-                Button(
+                FilterChip(
+                    selected = isSelected,
+                    enabled = canUpdateDoctorStatus,
                     onClick = { onUpdateChamberStatus(ch) },
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) DeepTeal else PureWhite,
-                        contentColor = if (isSelected) PureWhite else DarkCharcoal
-                    ),
-                    border = BorderStroke(1.dp, SubtleDivider)
-                ) {
-                    Text(
-                        text = strings.chamberText(ch).substringBefore(" /"),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
+                    label = { Text(strings.chamberText(ch)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = DeepTeal,
+                        selectedLabelColor = PureWhite
                     )
-                }
+                )
             }
+        }
+        if (!canUpdateDoctorStatus) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(strings.accessRestrictedLabel, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(strings.staffAuditLogTitle, style = MaterialTheme.typography.titleSmall, color = DeepTeal)
@@ -649,115 +862,12 @@ private fun ReceptionSummaryAndStatusPanel(
 }
 
 @Composable
-private fun WalkInOrCounterBookingDialog(
-    strings: AppStrings,
-    bookingType: BookingType,
-    onDismiss: () -> Unit,
-    onSubmit: (
-        name: String,
-        mobile: String,
-        village: String,
-        owner: PhoneOwner,
-        window: ArrivalWindow,
-        override: Boolean
-    ) -> Result<Appointment>
-) {
-    var name by remember { mutableStateOf("") }
-    var mobile by remember { mutableStateOf("") }
-    var village by remember { mutableStateOf("") }
-    var owner by remember { mutableStateOf(PhoneOwner.PATIENT_OWN) }
-    var window by remember { mutableStateOf(ArrivalWindow.MORNING_LATE) }
-    var overrideBlock by remember { mutableStateOf(true) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.large, color = PureWhite) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = if (bookingType == BookingType.WALK_IN) strings.registerWalkInBtn else strings.bookForPatientBtn,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = DeepTeal
-                )
-                if (bookingType == BookingType.WALK_IN) {
-                    Text(strings.walkInSameQueueNote, style = MaterialTheme.typography.bodySmall, color = MutedSage)
-                }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it; errorText = null },
-                    label = { Text(strings.patientFullNameLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("rec_modal_name")
-                )
-                OutlinedTextField(
-                    value = mobile,
-                    onValueChange = { if (it.count(Char::isDigit) <= 10) { mobile = it; errorText = null } },
-                    label = { Text(strings.mobileNumberLabel) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("rec_modal_mobile")
-                )
-                OutlinedTextField(
-                    value = village,
-                    onValueChange = { village = it; errorText = null },
-                    label = { Text(strings.villagePlaceLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("rec_modal_village")
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PhoneOwner.entries.forEach { o ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            RadioButton(selected = owner == o, onClick = { owner = o })
-                            Text(strings.phoneOwnerText(o), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = overrideBlock, onCheckedChange = { overrideBlock = it })
-                    Text(strings.authoriseOverrideLabel, style = MaterialTheme.typography.bodySmall)
-                }
-                if (errorText != null) {
-                    WarningBanner(message = errorText!!, isError = true)
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
-                        Text(strings.cancelLabel)
-                    }
-                    Button(
-                        onClick = {
-                            val issues = BookingValidator.validatePatientForm(name, mobile, village)
-                            if (issues.isNotEmpty()) {
-                                errorText = when (issues.first()) {
-                                    BookingValidator.ValidationIssue.NAME_REQUIRED -> strings.errNameRequired
-                                    BookingValidator.ValidationIssue.MOBILE_INVALID -> strings.errMobileInvalid
-                                    else -> strings.errVillageRequired
-                                }
-                            } else {
-                                onSubmit(name, mobile, village, owner, window, overrideBlock)
-                                    .onSuccess { onDismiss() }
-                                    .onFailure { errorText = it.message }
-                            }
-                        },
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("rec_modal_submit"),
-                        colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
-                    ) {
-                        Text(strings.confirmLabel)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CloseRegisterWorkflowDialog(
     strings: AppStrings,
     hospital: Hospital,
     closingDialogState: ClosingDialogState,
-    onPrintPdf: (java.io.File) -> Unit,
-    onSharePdf: (java.io.File) -> Unit,
+    onPrintPdf: (File) -> Unit,
+    onSharePdf: (File) -> Unit,
     onStartFreshTomorrow: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -765,7 +875,9 @@ private fun CloseRegisterWorkflowDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.large, color = PureWhite) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(strings.closeTodayRegisterBtn, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
@@ -782,7 +894,7 @@ private fun CloseRegisterWorkflowDialog(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = { onPrintPdf(pdfFile) },
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("close_print_pdf_btn")
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("close_print_pdf_btn")
                         ) {
                             Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -790,7 +902,7 @@ private fun CloseRegisterWorkflowDialog(
                         }
                         OutlinedButton(
                             onClick = { onSharePdf(pdfFile) },
-                            modifier = Modifier.weight(1f).height(46.dp).testTag("close_share_pdf_btn")
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("close_share_pdf_btn")
                         ) {
                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -819,7 +931,7 @@ private fun CloseRegisterWorkflowDialog(
                         }
                         Button(
                             onClick = onStartFreshTomorrow,
-                            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("btn_start_fresh_tomorrow"),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("btn_start_fresh_tomorrow"),
                             colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                         ) {
                             Text(strings.startFreshTomorrowBtn)
@@ -836,7 +948,7 @@ private fun CloseRegisterWorkflowDialog(
                         }
                         Button(
                             onClick = onDismiss,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                         ) {
                             Text(strings.closeLabel)
@@ -851,7 +963,19 @@ private fun CloseRegisterWorkflowDialog(
 @Composable
 private fun SummaryRow(label: String, value: String, bold: Boolean = false) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = if (bold) DeepTeal else SecondaryInk, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = DeepTeal, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (bold) DeepTeal else SecondaryInk,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = DeepTeal,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold
+        )
     }
 }

@@ -705,6 +705,32 @@ class Stage2ClinicRepository(
     ) {
         localRepo.toggleStaffPermission(staffId, canUpdateStatus, canVerifyUpi, canCloseRegister)
         val updated = staffMembers.value.firstOrNull { it.id == staffId } ?: return
+
+        val creds = draftStore.loadLocalStaffCredentials()
+        if (creds.any { it.id == staffId }) {
+            draftStore.saveLocalStaffCredentials(
+                creds.map { cred ->
+                    if (cred.id == staffId) {
+                        cred.copy(
+                            canUpdateDoctorStatus = updated.canUpdateDoctorStatus,
+                            canVerifyUpi = updated.canVerifyUpi,
+                            canCloseRegister = updated.canCloseRegister
+                        )
+                    } else cred
+                }
+            )
+        }
+
+        val currentSess = _staffSession.value
+        if (currentSess != null && currentSess.staffId == staffId) {
+            val isOwner = currentSess.role == UserRole.ADMIN || currentSess.role == UserRole.DOCTOR
+            _staffSession.value = currentSess.copy(
+                canUpdateDoctorStatus = updated.canUpdateDoctorStatus || isOwner,
+                canVerifyUpi = updated.canVerifyUpi || isOwner,
+                canCloseRegister = updated.canCloseRegister || isOwner
+            )
+        }
+
         val sess = activeSessionOrNull() ?: return
         if (apiClient.isConfigured && isOnline.value && sess.role == UserRole.ADMIN) {
             repoScope.launch {
@@ -902,7 +928,7 @@ class Stage2ClinicRepository(
             return Result.failure(IllegalArgumentException("Invalid username or password for this clinic."))
         }
 
-        val isAdmin = match.role == UserRole.ADMIN
+        val isOwner = match.role == UserRole.ADMIN || match.role == UserRole.DOCTOR
         val session = StaffSession(
             token = "local_${UUID.randomUUID()}",
             staffId = match.id,
@@ -911,11 +937,11 @@ class Stage2ClinicRepository(
             fullName = match.fullName,
             role = match.role,
             expiresAtMs = System.currentTimeMillis() + 12 * 60 * 60 * 1000L,
-            canUpdateDoctorStatus = match.canUpdateDoctorStatus || isAdmin || match.role == UserRole.DOCTOR,
-            canVerifyUpi = match.canVerifyUpi || isAdmin,
-            canCloseRegister = match.canCloseRegister || isAdmin,
-            canManageStaff = isAdmin,
-            canManageDrive = isAdmin
+            canUpdateDoctorStatus = match.canUpdateDoctorStatus || isOwner,
+            canVerifyUpi = match.canVerifyUpi || isOwner,
+            canCloseRegister = match.canCloseRegister || isOwner,
+            canManageStaff = isOwner,
+            canManageDrive = isOwner
         )
         _staffSession.value = session
         return Result.success(session)
@@ -931,9 +957,9 @@ class Stage2ClinicRepository(
 
     override suspend fun requestPasswordReset(username: String): Result<String> {
         val sess = activeSessionOrNull()
-            ?: return Result.failure(IllegalStateException("Administrator sign-in required"))
-        if (sess.role != UserRole.ADMIN) {
-            return Result.failure(IllegalStateException("Only Hospital Administrator can issue reset codes"))
+            ?: return Result.failure(IllegalStateException("Administrator or Doctor sign-in required"))
+        if (sess.role != UserRole.ADMIN && sess.role != UserRole.DOCTOR) {
+            return Result.failure(IllegalStateException("Only Clinic Owner / Administrator can issue reset codes"))
         }
         val cleanUser = username.trim().lowercase(Locale.US)
         if (apiClient.isConfigured && isOnline.value) {
@@ -1009,9 +1035,9 @@ class Stage2ClinicRepository(
         canCloseRegister: Boolean
     ): Result<StaffMember> {
         val sess = activeSessionOrNull()
-            ?: return Result.failure(IllegalStateException("Administrator sign-in required"))
-        if (sess.role != UserRole.ADMIN) {
-            return Result.failure(IllegalStateException("Only Hospital Administrator can create staff accounts"))
+            ?: return Result.failure(IllegalStateException("Administrator or Doctor sign-in required"))
+        if (sess.role != UserRole.ADMIN && sess.role != UserRole.DOCTOR) {
+            return Result.failure(IllegalStateException("Only Clinic Owner / Administrator can create staff accounts"))
         }
         val cleanUser = username.trim().lowercase(Locale.US)
         val cleanName = fullName.trim()

@@ -49,7 +49,14 @@ data class Stage2Strings(
     val pendingDriveBackupsLabel: String,
     val usageMonitorSection: String,
     val softCapacityNote: String,
-    val awaitingOAuthNotice: String
+    val awaitingOAuthNotice: String,
+    val viewReceiptQrBtn: String,
+    val managePaymentBtn: String,
+    val grantReceptionAuthorityLabel: String,
+    val clinicSettingsBtn: String,
+    val payAtClinicDynamic: String,
+    val payTokenUpiDynamic: String,
+    val fullMobileLabel: String
 )
 
 data class AppStrings(
@@ -331,6 +338,13 @@ data class AppStrings(
     val usageMonitorSection: String get() = stage2.usageMonitorSection
     val softCapacityNote: String get() = stage2.softCapacityNote
     val awaitingOAuthNotice: String get() = stage2.awaitingOAuthNotice
+    val viewReceiptQrBtn: String get() = stage2.viewReceiptQrBtn
+    val managePaymentBtn: String get() = stage2.managePaymentBtn
+    val grantReceptionAuthorityLabel: String get() = stage2.grantReceptionAuthorityLabel
+    val clinicSettingsBtn: String get() = stage2.clinicSettingsBtn
+    val payAtClinicDynamic: String get() = stage2.payAtClinicDynamic
+    val payTokenUpiDynamic: String get() = stage2.payTokenUpiDynamic
+    val fullMobileLabel: String get() = stage2.fullMobileLabel
     fun locationText(status: DoctorLocationStatus): String = when (status) {
         DoctorLocationStatus.IN_TOWN -> locationInTown
         DoctorLocationStatus.OUT_OF_STATION -> locationOutOfStation

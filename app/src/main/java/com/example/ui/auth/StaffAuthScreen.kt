@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -90,7 +91,8 @@ fun StaffAuthGateScreen(
                             Text(
                                 text = "${strings.signedInAsLabel}: ${staffSession.fullName} (${strings.roleText(staffSession.role)})",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = DeepTeal
+                                color = DeepTeal,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
@@ -98,7 +100,7 @@ fun StaffAuthGateScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
                             onClick = onLogout,
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("auth_logout_btn")
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("auth_logout_btn")
                         ) {
                             Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -173,7 +175,7 @@ fun StaffAuthGateScreen(
                         Button(
                             onClick = { onBootstrapAdmin(username, fullName, password, setupSecret) },
                             enabled = !authBusy,
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("claim_admin_submit_btn"),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("claim_admin_submit_btn"),
                             colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                         ) {
                             if (authBusy) {
@@ -188,7 +190,7 @@ fun StaffAuthGateScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.VpnKey, contentDescription = null, tint = DeepTeal)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${strings.staffLoginTitle} — ${strings.roleText(requestedRole)}",
                                     style = MaterialTheme.typography.titleLarge,
@@ -230,7 +232,7 @@ fun StaffAuthGateScreen(
                             Button(
                                 onClick = { onLogin(username, password) },
                                 enabled = !authBusy,
-                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("login_submit_btn"),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("login_submit_btn"),
                                 colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                             ) {
                                 if (authBusy) {
@@ -270,7 +272,7 @@ fun StaffAuthGateScreen(
                                     }
                                 },
                                 enabled = !authBusy,
-                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("reset_confirm_btn"),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("reset_confirm_btn"),
                                 colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                             ) {
                                 Text(strings.confirmResetPasswordBtn)

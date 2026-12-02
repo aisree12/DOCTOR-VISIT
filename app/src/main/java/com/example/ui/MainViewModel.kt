@@ -488,12 +488,31 @@ class MainViewModel(
         }
     }
 
+    private fun hasClinicPermission(
+        permissionSelector: (StaffMember) -> Boolean,
+        sessionSelector: (StaffSession) -> Boolean
+    ): Boolean {
+        val sess = repository.staffSession.value?.takeIf { System.currentTimeMillis() < it.expiresAtMs }
+            ?: return true
+        if (sess.role == UserRole.ADMIN || sess.role == UserRole.DOCTOR) return true
+        val liveStaff = repository.staffMembers.value.firstOrNull { it.id == sess.staffId }
+        return if (liveStaff != null) permissionSelector(liveStaff) else sessionSelector(sess)
+    }
+
     fun updateDoctorLocationStatus(status: DoctorLocationStatus, byRole: UserRole) {
+        if (!hasClinicPermission({ it.canUpdateDoctorStatus }, { it.canUpdateDoctorStatus })) {
+            _bannerMessage.value = uiState.value.strings.accessRestrictedLabel
+            return
+        }
         val doc = uiState.value.activeDoctor ?: return
         repository.updateDoctorLocationStatus(doc.id, status, currentActorName(byRole), byRole)
     }
 
     fun updateDoctorChamberStatus(status: ChamberStatus, delayMinutes: Int = 0, byRole: UserRole) {
+        if (!hasClinicPermission({ it.canUpdateDoctorStatus }, { it.canUpdateDoctorStatus })) {
+            _bannerMessage.value = uiState.value.strings.accessRestrictedLabel
+            return
+        }
         val doc = uiState.value.activeDoctor ?: return
         repository.updateDoctorChamberStatus(doc.id, status, delayMinutes, currentActorName(byRole), byRole)
     }
@@ -567,8 +586,7 @@ class MainViewModel(
     }
 
     fun verifyUpiPayment(appointment: Appointment) {
-        val sess = uiState.value.staffSession
-        if (sess != null && !sess.canVerifyUpi && sess.role != UserRole.ADMIN) {
+        if (!hasClinicPermission({ it.canVerifyUpi }, { it.canVerifyUpi })) {
             _bannerMessage.value = uiState.value.strings.accessRestrictedLabel
             return
         }
@@ -615,6 +633,15 @@ class MainViewModel(
         canCloseRegister: Boolean? = null
     ) = repository.toggleStaffPermission(staffId, canUpdateStatus, canVerifyUpi, canCloseRegister)
 
+    fun grantReceptionFullAuthority(staffId: String, granted: Boolean) {
+        repository.toggleStaffPermission(
+            staffId = staffId,
+            canUpdateStatus = granted,
+            canVerifyUpi = granted,
+            canCloseRegister = granted
+        )
+    }
+
     fun loadDriveConnectInfo(onInfo: (DriveConnectInfo) -> Unit) {
         viewModelScope.launch {
             repository.getDriveConnectInfo().onSuccess { info ->
@@ -648,6 +675,10 @@ class MainViewModel(
 
     // Daily Closing Workflow
     fun initiateCloseTodayRegister(context: Context, receptionistName: String) {
+        if (!hasClinicPermission({ it.canCloseRegister }, { it.canCloseRegister })) {
+            _bannerMessage.value = uiState.value.strings.accessRestrictedLabel
+            return
+        }
         val state = uiState.value
         val hospital = state.activeHospital ?: return
         val doctor = state.activeDoctor ?: return

@@ -186,6 +186,16 @@ class DoctorVisitLogicTest {
             assertTrue(s.offlineDraftSavedWarning.isNotBlank())
             assertTrue(s.scheduleVisibilityLabel.isNotBlank())
             assertTrue(s.awaitingOAuthNotice.isNotBlank())
+            assertTrue(s.viewReceiptQrBtn.isNotBlank())
+            assertTrue(s.managePaymentBtn.isNotBlank())
+            assertTrue(s.grantReceptionAuthorityLabel.isNotBlank())
+            assertTrue(s.clinicSettingsBtn.isNotBlank())
+            assertTrue(s.fullMobileLabel.isNotBlank())
+            val cashText = String.format(java.util.Locale.US, s.payAtClinicDynamic, 350)
+            val upiText = String.format(java.util.Locale.US, s.payTokenUpiDynamic, 100, 250)
+            assertTrue(cashText.contains("350"))
+            assertTrue(upiText.contains("100"))
+            assertTrue(upiText.contains("250"))
         }
     }
 
@@ -305,5 +315,41 @@ class DoctorVisitLogicTest {
         assertEquals(PaymentState.VERIFIED, afterVerify.paymentState)
         assertEquals("Kavita Desai", afterVerify.verifiedByStaff)
         assertTrue(afterVerify.verifiedAtDisplay.isNotBlank())
+    }
+
+    @Test
+    fun `doctor can grant and revoke receptionist full clinic authority cleanly`() {
+        val repo = DemoClinicRepository()
+        val receptionist = repo.staffMembers.value.first { it.role == UserRole.RECEPTIONIST }
+        repo.toggleStaffPermission(receptionist.id, true, true, true)
+        val granted = repo.staffMembers.value.first { it.id == receptionist.id }
+        assertTrue(granted.canUpdateDoctorStatus)
+        assertTrue(granted.canVerifyUpi)
+        assertTrue(granted.canCloseRegister)
+
+        repo.toggleStaffPermission(receptionist.id, false, false, false)
+        val revoked = repo.staffMembers.value.first { it.id == receptionist.id }
+        assertFalse(revoked.canUpdateDoctorStatus)
+        assertFalse(revoked.canVerifyUpi)
+        assertFalse(revoked.canCloseRegister)
+    }
+
+    @Test
+    fun `three-step patient booking validates form and generates exact upi payment uri`() {
+        val blankIssues = BookingValidator.validatePatientForm("", "9845", "")
+        assertTrue(blankIssues.contains(BookingValidator.ValidationIssue.NAME_REQUIRED))
+        assertTrue(blankIssues.contains(BookingValidator.ValidationIssue.MOBILE_INVALID))
+        assertTrue(blankIssues.contains(BookingValidator.ValidationIssue.VILLAGE_REQUIRED))
+
+        val validIssues = BookingValidator.validatePatientForm("Basavaraj Patil", "9845012345", "Indi")
+        assertTrue(validIssues.isEmpty())
+
+        val repo = DemoClinicRepository()
+        val hospital = repo.hospitals.value.first()
+        val uri = BookingValidator.buildUpiPaymentUri(hospital, hospital.defaultTokenAdvance, "DV-011201-010")
+        assertTrue(uri.startsWith("upi://pay?"))
+        assertTrue(uri.contains("pa=${hospital.upiId}"))
+        assertTrue(uri.contains("am=${hospital.defaultTokenAdvance}"))
+        assertTrue(uri.contains("cu=INR"))
     }
 }

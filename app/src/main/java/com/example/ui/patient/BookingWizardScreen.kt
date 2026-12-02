@@ -5,10 +5,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +32,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,13 +57,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.OfflineDraftSavedException
 import com.example.domain.logic.BookingValidator
 import com.example.domain.logic.QueueCalculator
 import com.example.domain.model.Appointment
 import com.example.domain.model.ArrivalWindow
-import com.example.domain.model.BookingType
 import com.example.domain.model.ChamberStatus
 import com.example.domain.model.Doctor
 import com.example.domain.model.DoctorLocationStatus
@@ -77,13 +83,11 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SageTint
 import com.example.ui.theme.SecondaryInk
 import com.example.ui.theme.SubtleDivider
-import com.example.ui.theme.TealTint
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-import com.example.data.OfflineDraftSavedException
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookingWizardScreen(
     strings: AppStrings,
@@ -109,6 +113,10 @@ fun BookingWizardScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Streamlined 3-step flow:
+    // Step 1: Clinic/Doctor Status + Date & Arrival Window
+    // Step 2: Patient Details
+    // Step 3: Review & Payment
     var step by remember { mutableIntStateOf(1) }
     var selectedHospitalId by remember(activeHospital?.id) {
         mutableStateOf(activeHospital?.id ?: hospitals.firstOrNull()?.id.orEmpty())
@@ -138,512 +146,500 @@ fun BookingWizardScreen(
     }
 
     val stepTitle = when (step) {
-        1 -> strings.step1SelectHospital
-        2 -> strings.step2DoctorAvailability
-        3 -> strings.selectDateLabel
-        4 -> strings.step4PatientDetails
+        1 -> strings.step3DateArrivalWindow
+        2 -> strings.step4PatientDetails
         else -> strings.step5ReviewConfirm
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        item {
-            Column(
-                modifier = Modifier.widthIn(max = 720.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Step Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (step > 1) {
-                                step -= 1
-                                validationError = null
-                            } else {
-                                onBack()
-                            }
-                        },
-                        modifier = Modifier.testTag("booking_back_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = strings.backLabel,
-                            tint = DeepTeal
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${strings.bookingStepPrefix} $step / 5",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MutedSage,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = stepTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = DeepTeal
-                        )
-                    }
-                }
-                LinearProgressIndicator(
-                    progress = { step / 5f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = MutedSage,
-                    trackColor = SubtleDivider
-                )
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompactPhone = maxWidth < 380.dp
 
-                // Step Content
-                when (step) {
-                    1 -> {
-                        hospitals.forEach { hosp ->
-                            val doc = doctors.firstOrNull { it.hospitalId == hosp.id }
-                            val isSelected = hosp.id == selectedHospitalId
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("select_hospital_${hosp.id}")
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable {
-                                        selectedHospitalId = hosp.id
-                                        onSelectHospital(hosp.id)
-                                    },
-                                color = if (isSelected) TealTint else PureWhite,
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) DeepTeal else SubtleDivider)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item {
+                Column(
+                    modifier = Modifier.widthIn(max = 720.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Streamlined 3-step Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (step > 1) {
+                                    step -= 1
+                                    validationError = null
+                                } else {
+                                    onBack()
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("booking_back_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = strings.backLabel,
+                                tint = DeepTeal
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${strings.bookingStepPrefix} $step / 3",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MutedSage,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stepTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = DeepTeal
+                            )
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = { step / 3f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = MutedSage,
+                        trackColor = SubtleDivider
+                    )
+
+                    when (step) {
+                        1 -> {
+                            // Optional clinic selector chips only when > 1 clinic exists
+                            if (hospitals.size > 1) {
+                                ClinicSurfaceCard {
+                                    Text(
+                                        text = strings.step1SelectHospital,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DeepTeal
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        hospitals.forEach { hosp ->
+                                            FilterChip(
+                                                selected = hosp.id == selectedHospitalId,
+                                                onClick = {
+                                                    selectedHospitalId = hosp.id
+                                                    onSelectHospital(hosp.id)
+                                                },
+                                                label = { Text(hosp.name) },
+                                                modifier = Modifier.testTag("select_hospital_${hosp.id}")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (selectedHospital != null && selectedDoctor != null) {
+                                ClinicSurfaceCard {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.img_doctor_avatar),
+                                            contentDescription = selectedDoctor.name,
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(CircleShape),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = selectedDoctor.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = DeepTeal
+                                            )
+                                            Text(
+                                                text = "${selectedDoctor.qualification} • ${selectedDoctor.speciality}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = SecondaryInk
+                                            )
+                                            Text(
+                                                text = "${selectedHospital.name} • ${selectedHospital.branchPlace}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = DarkCharcoal
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    HorizontalDivider(color = SubtleDivider)
+                                    Spacer(modifier = Modifier.height(10.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = hosp.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
+                                            text = strings.consultationFeeLabel,
+                                            color = SecondaryInk,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "₹${selectedHospital.consultationFee}",
+                                            fontWeight = FontWeight.Bold,
                                             color = DeepTeal
                                         )
-                                        if (isSelected) {
-                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MutedSage)
-                                        }
                                     }
-                                    Text(
-                                        text = hosp.branchPlace,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = SecondaryInk
-                                    )
-                                    if (doc != null) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = "${doc.name} • ${doc.speciality}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = DarkCharcoal
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        DoctorStatusSummaryRow(
-                                            locationStatus = doc.locationStatus,
-                                            chamberStatus = doc.chamberStatus,
-                                            strings = strings
-                                        )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Filled.Phone, contentDescription = null, tint = SecondaryInk, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(selectedHospital.contactNumber, style = MaterialTheme.typography.bodyMedium)
                                     }
-                                }
-                            }
-                        }
-                    }
-
-                    2 -> {
-                        if (selectedHospital != null && selectedDoctor != null) {
-                            ClinicSurfaceCard {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_doctor_avatar),
-                                        contentDescription = selectedDoctor.name,
-                                        modifier = Modifier
-                                            .size(68.dp)
-                                            .clip(CircleShape),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column {
+                                    if (selectedDoctor.publishContactToPatients && selectedDoctor.publishedContactNumber.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = selectedDoctor.name,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = DeepTeal
-                                        )
-                                        Text(
-                                            text = selectedDoctor.qualification,
+                                            text = "${strings.roleDoctor}: ${selectedDoctor.publishedContactNumber}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = SecondaryInk
-                                        )
-                                        Text(
-                                            text = selectedDoctor.speciality,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = DarkCharcoal
+                                            color = MutedSage
                                         )
                                     }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    DoctorStatusSummaryRow(
+                                        locationStatus = selectedDoctor.locationStatus,
+                                        chamberStatus = selectedDoctor.chamberStatus,
+                                        strings = strings
+                                    )
                                 }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                HorizontalDivider(color = SubtleDivider)
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = "${selectedHospital.name} — ${selectedHospital.branchPlace}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DeepTeal
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+
+                                if (!selectedDoctor.scheduleVisible) {
+                                    WarningBanner(message = strings.errScheduleVisibilityOff, isError = true)
+                                }
+                                if (selectedDoctor.isHolidayOrLeave) {
+                                    WarningBanner(message = strings.errDoctorOnLeave, isError = true)
+                                }
+                                if (selectedDoctor.locationStatus == DoctorLocationStatus.OUT_OF_STATION &&
+                                    !selectedHospital.hospitalArrangementForOutOfStation
                                 ) {
-                                    Text(strings.consultationFeeLabel, color = SecondaryInk)
+                                    WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
+                                }
+                                if (selectedDoctor.chamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER) {
+                                    WarningBanner(message = strings.pausedBookingWarning, isError = true)
+                                }
+                                if (selectedDoctor.chamberStatus == ChamberStatus.DELAYED) {
+                                    WarningBanner(message = strings.delayedNoticeBanner, isError = false)
+                                }
+
+                                // Date & Preferred Arrival Window
+                                ClinicSurfaceCard {
                                     Text(
-                                        "₹${selectedHospital.consultationFee}",
-                                        fontWeight = FontWeight.Bold,
+                                        text = strings.selectDateLabel,
+                                        style = MaterialTheme.typography.titleSmall,
                                         color = DeepTeal
                                     )
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Phone, contentDescription = null, tint = SecondaryInk, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(selectedHospital.contactNumber, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                // Doctor phone shown ONLY when explicitly enabled by the doctor
-                                if (selectedDoctor.publishContactToPatients && selectedDoctor.publishedContactNumber.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "${strings.roleDoctor}: ${selectedDoctor.publishedContactNumber}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MutedSage
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                DoctorStatusSummaryRow(
-                                    locationStatus = selectedDoctor.locationStatus,
-                                    chamberStatus = selectedDoctor.chamberStatus,
-                                    strings = strings
-                                )
-                            }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        dateOptions.forEach { dateIso ->
+                                            val isSelected = selectedDateIso == dateIso
+                                            Surface(
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("date_option_$dateIso")
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable { selectedDateIso = dateIso },
+                                                color = if (isSelected) DeepTeal else PureWhite,
+                                                border = BorderStroke(1.dp, if (isSelected) DeepTeal else SubtleDivider),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Text(
+                                                    text = formatCompactDateLabel(dateIso),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (isSelected) PureWhite else DarkCharcoal,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
 
-                            if (!selectedDoctor.scheduleVisible) {
-                                WarningBanner(message = strings.errScheduleVisibilityOff, isError = true)
-                            }
-                            if (selectedDoctor.isHolidayOrLeave) {
-                                WarningBanner(message = strings.errDoctorOnLeave, isError = true)
-                            }
-                            if (selectedDoctor.locationStatus == DoctorLocationStatus.OUT_OF_STATION &&
-                                !selectedHospital.hospitalArrangementForOutOfStation
-                            ) {
-                                WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
-                            }
-                            if (selectedDoctor.chamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER) {
-                                WarningBanner(message = strings.pausedBookingWarning, isError = true)
-                            }
-                            if (selectedDoctor.chamberStatus == ChamberStatus.DELAYED) {
-                                WarningBanner(message = strings.delayedNoticeBanner, isError = false)
+                                    val dateLocation = selectedDoctor.futureLocationOverrides
+                                        .firstOrNull { it.dateIso == selectedDateIso }
+                                        ?.locationStatus ?: selectedDoctor.locationStatus
+
+                                    if (dateLocation == DoctorLocationStatus.OUT_OF_STATION &&
+                                        !selectedHospital.hospitalArrangementForOutOfStation
+                                    ) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
+                                    }
+
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Text(
+                                        text = strings.preferredArrivalWindowLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DeepTeal
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    ArrivalWindow.entries.forEach { window ->
+                                        val isSelected = selectedWindow == window
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("window_${window.name}")
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { selectedWindow = window },
+                                            color = if (isSelected) SageTint else PureWhite,
+                                            border = BorderStroke(1.dp, if (isSelected) MutedSage else SubtleDivider),
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Schedule,
+                                                    contentDescription = null,
+                                                    tint = if (isSelected) MutedSage else SecondaryInk,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Text(
+                                                    text = window.rangeLabel,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = DarkCharcoal,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (isSelected) {
+                                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MutedSage)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ClinicSurfaceCard(containerColor = BrassTint) {
+                                    Row(verticalAlignment = Alignment.Top) {
+                                        Icon(Icons.Filled.Info, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(strings.hybridModelExplanation, style = MaterialTheme.typography.bodySmall, color = DarkCharcoal)
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(strings.estimateDisclaimer, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    3 -> {
-                        if (selectedHospital != null && selectedDoctor != null) {
+                        2 -> {
                             ClinicSurfaceCard {
+                                OutlinedTextField(
+                                    value = patientName,
+                                    onValueChange = {
+                                        patientName = it
+                                        validationError = null
+                                    },
+                                    label = { Text(strings.patientFullNameLabel) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_patient_name")
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                OutlinedTextField(
+                                    value = mobileNumber,
+                                    onValueChange = {
+                                        if (it.count { ch -> ch.isDigit() } <= 10) {
+                                            mobileNumber = it
+                                            validationError = null
+                                        }
+                                    },
+                                    label = { Text(strings.mobileNumberLabel) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_mobile_number")
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                OutlinedTextField(
+                                    value = villagePlace,
+                                    onValueChange = {
+                                        villagePlace = it
+                                        validationError = null
+                                    },
+                                    label = { Text(strings.villagePlaceLabel) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_village_place")
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = strings.selectDateLabel,
+                                    text = strings.mobileBelongsToLabel,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = DeepTeal
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    dateOptions.forEach { dateIso ->
-                                        val isSelected = selectedDateIso == dateIso
-                                        Surface(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("date_option_$dateIso")
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .clickable { selectedDateIso = dateIso },
-                                            color = if (isSelected) DeepTeal else PureWhite,
-                                            border = BorderStroke(1.dp, if (isSelected) DeepTeal else SubtleDivider),
-                                            shape = RoundedCornerShape(10.dp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                PhoneOwner.entries.forEach { owner ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { phoneOwner = owner }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = phoneOwner == owner,
+                                            onClick = { phoneOwner = owner }
+                                        )
+                                        Text(
+                                            text = strings.phoneOwnerText(owner),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = DarkCharcoal,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = strings.familyMobileHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SecondaryInk
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = strings.noOtpAccountNotice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedSage,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        else -> {
+                            if (selectedHospital != null && selectedDoctor != null) {
+                                val nextQueue = QueueCalculator.nextQueueNumber(
+                                    existingAppointments.filter {
+                                        it.hospitalId == selectedHospital.id && it.dateIso == selectedDateIso
+                                    }
+                                )
+                                val previewRef = BookingValidator.createBookingReference(
+                                    selectedHospital.id,
+                                    nextQueue,
+                                    selectedDateIso
+                                )
+
+                                ClinicSurfaceCard {
+                                    Text(
+                                        text = "${selectedHospital.name} • ${selectedDoctor.name}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = DeepTeal
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    ReviewRow(strings.selectDateLabel, formatCompactDateLabel(selectedDateIso))
+                                    ReviewRow(strings.arrivalWindowLabel, selectedWindow.rangeLabel)
+                                    ReviewRow(strings.patientFullNameLabel, patientName)
+                                    ReviewRow(strings.fullMobileLabel, "$mobileNumber (${strings.phoneOwnerText(phoneOwner)})")
+                                    ReviewRow(strings.villagePlaceLabel, villagePlace)
+                                    ReviewRow(strings.consultationFeeLabel, "₹${selectedHospital.consultationFee}")
+                                }
+
+                                ClinicSurfaceCard {
+                                    Text(
+                                        text = strings.paymentOptionTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DeepTeal
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val fullFee = selectedHospital.consultationFee
+                                    val tokenAmt = selectedHospital.defaultTokenAdvance
+                                    val remAmt = (fullFee - tokenAmt).coerceAtLeast(0)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { payTokenViaUpi = false }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(selected = !payTokenViaUpi, onClick = { payTokenViaUpi = false })
+                                        Text(
+                                            text = String.format(Locale.US, strings.payAtClinicDynamic, fullFee),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { payTokenViaUpi = true }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(selected = payTokenViaUpi, onClick = { payTokenViaUpi = true })
+                                        Text(
+                                            text = String.format(Locale.US, strings.payTokenUpiDynamic, tokenAmt, remAmt),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+
+                                    if (payTokenViaUpi) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        val upiUri = BookingValidator.buildUpiPaymentUri(
+                                            hospital = selectedHospital,
+                                            amountRupees = selectedHospital.defaultTokenAdvance,
+                                            bookingRef = previewRef
+                                        )
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
+                                            QrCodeCard(
+                                                payload = upiUri,
+                                                caption = "${selectedHospital.upiRecipientName} (${selectedHospital.upiId}) • ₹${selectedHospital.defaultTokenAdvance}",
+                                                qrSizeDp = 150
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
                                             Text(
-                                                text = dateIso,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (isSelected) PureWhite else DarkCharcoal,
-                                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                                                text = strings.upiDirectNotice,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = SecondaryInk
                                             )
                                         }
                                     }
                                 }
-
-                                val dateLocation = selectedDoctor.futureLocationOverrides
-                                    .firstOrNull { it.dateIso == selectedDateIso }
-                                    ?.locationStatus ?: selectedDoctor.locationStatus
-
-                                if (dateLocation == DoctorLocationStatus.OUT_OF_STATION &&
-                                    !selectedHospital.hospitalArrangementForOutOfStation
-                                ) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
-                                }
-
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = strings.hybridModelExplanation,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = DeepTeal
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = strings.estimateDisclaimer,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SecondaryInk
-                                )
-                            }
-
-                            ClinicSurfaceCard(containerColor = BrassTint) {
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Icon(Icons.Filled.Info, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(strings.hybridModelExplanation, style = MaterialTheme.typography.bodySmall, color = DarkCharcoal)
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(strings.estimateDisclaimer, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
-                                    }
-                                }
                             }
                         }
                     }
 
-                    4 -> {
-                        ClinicSurfaceCard {
-                            OutlinedTextField(
-                                value = patientName,
-                                onValueChange = {
-                                    patientName = it
-                                    validationError = null
-                                },
-                                label = { Text(strings.patientFullNameLabel) },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("input_patient_name")
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = mobileNumber,
-                                onValueChange = {
-                                    if (it.count { ch -> ch.isDigit() } <= 10) {
-                                        mobileNumber = it
-                                        validationError = null
-                                    }
-                                },
-                                label = { Text(strings.mobileNumberLabel) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("input_mobile_number")
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = villagePlace,
-                                onValueChange = {
-                                    villagePlace = it
-                                    validationError = null
-                                },
-                                label = { Text(strings.villagePlaceLabel) },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("input_village_place")
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = strings.mobileBelongsToLabel,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = DeepTeal
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            PhoneOwner.entries.forEach { owner ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { phoneOwner = owner }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(
-                                        selected = phoneOwner == owner,
-                                        onClick = { phoneOwner = owner }
-                                    )
-                                    Text(
-                                        text = strings.phoneOwnerText(owner),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkCharcoal
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = strings.familyMobileHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SecondaryInk
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = strings.noOtpAccountNotice,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedSage,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                    if (validationError != null) {
+                        WarningBanner(message = validationError!!, isError = true)
                     }
 
-                    5 -> {
-                        if (selectedHospital != null && selectedDoctor != null) {
-                            val nextQueue = QueueCalculator.nextQueueNumber(
-                                existingAppointments.filter {
-                                    it.hospitalId == selectedHospital.id && it.dateIso == selectedDateIso
-                                }
-                            )
-                            val previewRef = BookingValidator.createBookingReference(
-                                selectedHospital.id,
-                                nextQueue,
-                                selectedDateIso
-                            )
-
-                            ClinicSurfaceCard {
-                                Text(
-                                    text = "${selectedHospital.name} • ${selectedDoctor.name}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = DeepTeal
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                ReviewRow(strings.selectDateLabel, selectedDateIso)
-                                ReviewRow(strings.patientFullNameLabel, patientName)
-                                ReviewRow(strings.mobileNumberLabel, "$mobileNumber (${strings.phoneOwnerText(phoneOwner)})")
-                                ReviewRow(strings.villagePlaceLabel, villagePlace)
-                                ReviewRow(strings.consultationFeeLabel, "₹${selectedHospital.consultationFee}")
-                            }
-
-                            ClinicSurfaceCard {
-                                Text(
-                                    text = strings.paymentOptionTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DeepTeal
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                val fullFee = selectedHospital.consultationFee
-                                val tokenAmt = selectedHospital.defaultTokenAdvance
-                                val remAmt = (fullFee - tokenAmt).coerceAtLeast(0)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { payTokenViaUpi = false }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(selected = !payTokenViaUpi, onClick = { payTokenViaUpi = false })
-                                    Text(
-                                        text = "${strings.payAtReceptionCash.replace("₹300", "₹$fullFee")}",
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { payTokenViaUpi = true }
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(selected = payTokenViaUpi, onClick = { payTokenViaUpi = true })
-                                    Text(
-                                        text = strings.payTokenUpiQr
-                                            .replace("₹100", "₹$tokenAmt")
-                                            .replace("₹200", "₹$remAmt"),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-
-                                if (payTokenViaUpi) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    val upiUri = BookingValidator.buildUpiPaymentUri(
-                                        hospital = selectedHospital,
-                                        amountRupees = selectedHospital.defaultTokenAdvance,
-                                        bookingRef = previewRef
-                                    )
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        QrCodeCard(
-                                            payload = upiUri,
-                                            caption = "${selectedHospital.upiRecipientName} (${selectedHospital.upiId}) • ₹${selectedHospital.defaultTokenAdvance}",
-                                            qrSizeDp = 150
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = strings.upiDirectNotice,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = SecondaryInk
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (validationError != null) {
-                    WarningBanner(message = validationError!!, isError = true)
-                }
-
-                // Step Navigation Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (step > 1) {
-                        OutlinedButton(
-                            onClick = {
-                                step -= 1
-                                validationError = null
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("booking_prev_btn")
-                        ) {
-                            Text(strings.previousStepBtn)
-                        }
-                    }
-                    Button(
-                        enabled = !isSubmitting,
-                        onClick = {
-                            val hosp = selectedHospital
-                            val doc = selectedDoctor
-                            if (hosp == null || doc == null) return@Button
-
+                    // Step Navigation Buttons
+                    val onNextOrConfirm = {
+                        val hosp = selectedHospital
+                        val doc = selectedDoctor
+                        if (hosp != null && doc != null) {
                             when (step) {
-                                1 -> step = 2
-                                2, 3 -> {
+                                1 -> {
                                     val block = BookingValidator.checkBookingAllowed(
                                         doctor = doc,
                                         hospital = hosp,
@@ -654,14 +650,14 @@ fun BookingWizardScreen(
                                         BookingValidator.ValidationIssue.DOCTOR_ON_LEAVE -> strings.errDoctorOnLeave
                                         BookingValidator.ValidationIssue.DOCTOR_OUT_OF_STATION -> strings.errBookingBlockedOutOfStation
                                         BookingValidator.ValidationIssue.CHAMBER_PAUSED -> strings.errBookingBlockedPaused
-                                        BookingValidator.ValidationIssue.CHAMBER_NOT_CONFIRMED -> strings.errBookingBlockedChamberNotConfirmed
                                         else -> null
                                     }
                                     if (block == null) {
-                                        step += 1
+                                        step = 2
                                     }
                                 }
-                                4 -> {
+
+                                2 -> {
                                     val issues = BookingValidator.validatePatientForm(
                                         patientName,
                                         mobileNumber,
@@ -676,10 +672,11 @@ fun BookingWizardScreen(
                                         }
                                     } else {
                                         validationError = null
-                                        step = 5
+                                        step = 3
                                     }
                                 }
-                                5 -> {
+
+                                else -> {
                                     isSubmitting = true
                                     validationError = null
                                     onSubmitBookingAsync(
@@ -711,16 +708,73 @@ fun BookingWizardScreen(
                                     }
                                 }
                             }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("booking_next_confirm_btn"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (step == 5) MutedSage else DeepTeal
-                        )
-                    ) {
-                        Text(if (step == 5) strings.reviewAndConfirmBtn else strings.nextStepBtn)
+                        }
+                    }
+
+                    if (isCompactPhone && step > 1) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                enabled = !isSubmitting,
+                                onClick = onNextOrConfirm,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("booking_next_confirm_btn"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (step == 3) MutedSage else DeepTeal
+                                )
+                            ) {
+                                Text(if (step == 3) strings.reviewAndConfirmBtn else strings.nextStepBtn)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    step -= 1
+                                    validationError = null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("booking_prev_btn")
+                            ) {
+                                Text(strings.previousStepBtn)
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (step > 1) {
+                                OutlinedButton(
+                                    onClick = {
+                                        step -= 1
+                                        validationError = null
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("booking_prev_btn")
+                                ) {
+                                    Text(strings.previousStepBtn)
+                                }
+                            }
+                            Button(
+                                enabled = !isSubmitting,
+                                onClick = onNextOrConfirm,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("booking_next_confirm_btn"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (step == 3) MutedSage else DeepTeal
+                                )
+                            ) {
+                                Text(if (step == 3) strings.reviewAndConfirmBtn else strings.nextStepBtn)
+                            }
+                        }
                     }
                 }
             }
@@ -734,11 +788,24 @@ private fun ReviewRow(label: String, value: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = SecondaryInk)
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = DarkCharcoal)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = SecondaryInk,
+            modifier = Modifier.weight(0.42f)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = DarkCharcoal,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.58f)
+        )
     }
 }
 
@@ -755,5 +822,16 @@ private fun buildUpcomingDates(startDateIso: String): List<String> {
         }
     } catch (_: Exception) {
         listOf(startDateIso)
+    }
+}
+
+private fun formatCompactDateLabel(dateIso: String): String {
+    return try {
+        val inFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val outFmt = SimpleDateFormat("dd MMM", Locale.US)
+        val parsed = inFmt.parse(dateIso) ?: return dateIso
+        outFmt.format(parsed)
+    } catch (_: Exception) {
+        dateIso
     }
 }

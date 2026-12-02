@@ -14,10 +14,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -157,7 +159,7 @@ fun DirectoryScreen(
                             onClick = { onSelectAndBook(hosp) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .testTag("directory_book_${hosp.id}"),
                             colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                         ) {
@@ -184,7 +186,7 @@ fun LiveQueueScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
-    var query by remember(initialHighlightedRef) { mutableStateOf(initialHighlightedRef ?: "9741088212") }
+    var query by remember(initialHighlightedRef) { mutableStateOf(initialHighlightedRef.orEmpty()) }
     var matchedBookings by remember(appointments, query) {
         mutableStateOf(
             if (query.isNotBlank()) onSearch(query) else emptyList()
@@ -270,7 +272,7 @@ fun LiveQueueScreen(
                         onClick = { matchedBookings = onSearch(query) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("queue_search_btn"),
                         colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                     ) {
@@ -280,7 +282,11 @@ fun LiveQueueScreen(
                     }
                 }
 
-                if (matchedBookings.isEmpty()) {
+                if (query.isBlank()) {
+                    ClinicSurfaceCard {
+                        Text(strings.enterRefOrMobileHint, style = MaterialTheme.typography.bodyMedium, color = SecondaryInk)
+                    }
+                } else if (matchedBookings.isEmpty()) {
                     ClinicSurfaceCard {
                         Text(strings.noBookingsFound, style = MaterialTheme.typography.bodyMedium, color = SecondaryInk)
                     }
@@ -296,10 +302,16 @@ fun LiveQueueScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(appt.patientName, style = MaterialTheme.typography.titleMedium, color = DeepTeal, fontWeight = FontWeight.Bold)
-                                    Text("${appt.bookingRef} • ${appt.villagePlace}", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                    Text(
+                                        text = "${strings.fullMobileLabel}: ${appt.mobileNumber} • ${appt.villagePlace}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = DarkCharcoal
+                                    )
+                                    Text(appt.bookingRef, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
                                 }
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Surface(color = SageTint, shape = RoundedCornerShape(10.dp)) {
                                     Text(
                                         text = "Q-${appt.queueNumber}",
@@ -325,9 +337,9 @@ fun LiveQueueScreen(
                                 onClick = { onViewReceipt(appt) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                             ) {
-                                Text(strings.qrVerificationNote.take(28) + "...")
+                                Text(strings.viewReceiptQrBtn)
                             }
                         }
                     }
@@ -380,102 +392,131 @@ fun QrScannerScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        item {
-            Column(
-                modifier = Modifier.widthIn(max = 680.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("qr_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backLabel, tint = DeepTeal)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompactPhone = maxWidth < 400.dp
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            item {
+                Column(
+                    modifier = Modifier.widthIn(max = 680.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("qr_back_btn")) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backLabel, tint = DeepTeal)
+                        }
+                        Text(strings.scanHospitalQr, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
                     }
-                    Text(strings.scanHospitalQr, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
-                }
 
-                ClinicSurfaceCard {
-                    if (hasCameraPermission) {
-                        CameraQrPreviewBox(
-                            onCodeDetected = { detected -> handleScanned(detected) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(240.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(40.dp))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(strings.cameraPermissionTitle, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(strings.cameraPermissionBody, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    ClinicSurfaceCard {
+                        if (hasCameraPermission) {
+                            CameraQrPreviewBox(
+                                onCodeDetected = { detected -> handleScanned(detected) },
                                 modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("btn_grant_camera"),
-                                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                    .fillMaxWidth()
+                                    .height(240.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(strings.grantCameraPermissionBtn)
+                                Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(40.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(strings.cameraPermissionTitle, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(strings.cameraPermissionBody, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("btn_grant_camera"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                ) {
+                                    Text(strings.grantCameraPermissionBtn)
+                                }
                             }
                         }
                     }
-                }
 
-                ClinicSurfaceCard {
-                    OutlinedTextField(
-                        value = manualInput,
-                        onValueChange = {
-                            manualInput = it
-                            errorMessage = null
-                        },
-                        label = { Text(strings.manualQrCodeHint) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_manual_qr")
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { handleScanned(manualInput) },
+                    ClinicSurfaceCard {
+                        OutlinedTextField(
+                            value = manualInput,
+                            onValueChange = {
+                                manualInput = it
+                                errorMessage = null
+                            },
+                            label = { Text(strings.manualQrCodeHint) },
+                            singleLine = true,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("btn_resolve_manual_qr"),
-                            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
-                        ) {
-                            Text(strings.resolveQrBtn)
-                        }
-                        OutlinedButton(
-                            onClick = { handleScanned(pilotHospitalQrPayload) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("btn_scan_demo_clinic_qr")
-                        ) {
-                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.simulateClinicQrBtn)
+                                .fillMaxWidth()
+                                .testTag("input_manual_qr")
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (isCompactPhone) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { handleScanned(manualInput) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("btn_resolve_manual_qr"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                ) {
+                                    Text(strings.resolveQrBtn)
+                                }
+                                OutlinedButton(
+                                    onClick = { handleScanned(pilotHospitalQrPayload) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("btn_scan_demo_clinic_qr")
+                                ) {
+                                    Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.simulateClinicQrBtn)
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = { handleScanned(manualInput) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("btn_resolve_manual_qr"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                ) {
+                                    Text(strings.resolveQrBtn)
+                                }
+                                OutlinedButton(
+                                    onClick = { handleScanned(pilotHospitalQrPayload) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("btn_scan_demo_clinic_qr")
+                                ) {
+                                    Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.simulateClinicQrBtn)
+                                }
+                            }
                         }
                     }
-                }
 
-                if (errorMessage != null) {
-                    WarningBanner(message = errorMessage!!, isError = true)
+                    if (errorMessage != null) {
+                        WarningBanner(message = errorMessage!!, isError = true)
+                    }
                 }
             }
         }

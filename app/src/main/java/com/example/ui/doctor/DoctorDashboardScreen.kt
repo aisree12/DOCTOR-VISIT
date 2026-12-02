@@ -1,7 +1,6 @@
 package com.example.ui.doctor
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,10 +25,14 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -37,6 +41,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,20 +52,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.logic.QueueCalculator
 import com.example.domain.model.Appointment
+import com.example.domain.model.ArrivalWindow
+import com.example.domain.model.BookingType
 import com.example.domain.model.ChamberStatus
 import com.example.domain.model.Doctor
 import com.example.domain.model.DoctorLocationStatus
 import com.example.domain.model.Hospital
+import com.example.domain.model.PaymentState
+import com.example.domain.model.PhoneOwner
 import com.example.domain.model.QueueStatus
 import com.example.i18n.AppStrings
 import com.example.ui.components.ClinicSurfaceCard
 import com.example.ui.components.DoctorStatusSummaryRow
+import com.example.ui.components.WalkInOrCounterBookingDialog
 import com.example.ui.theme.AmberTint
 import com.example.ui.theme.CoralTint
 import com.example.ui.theme.DarkCharcoal
@@ -73,8 +84,9 @@ import com.example.ui.theme.SageTint
 import com.example.ui.theme.SecondaryInk
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TealTint
-
-import androidx.compose.material.icons.filled.Logout
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,6 +98,18 @@ fun DoctorDashboardScreen(
     appointments: List<Appointment>,
     signedInStaffName: String = "",
     onLogout: () -> Unit = {},
+    onOpenClinicSettings: (() -> Unit)? = null,
+    onQuickAddPatient: (
+        bookingType: BookingType,
+        name: String,
+        mobile: String,
+        village: String,
+        owner: PhoneOwner,
+        window: ArrivalWindow,
+        override: Boolean
+    ) -> Result<Appointment> = { _, _, _, _, _, _, _ ->
+        Result.failure(IllegalStateException("Not configured"))
+    },
     onStartConsultation: (String) -> Unit,
     onCompleteConsultation: (String) -> Unit,
     onMarkAbsent: (String) -> Unit,
@@ -116,14 +140,18 @@ fun DoctorDashboardScreen(
     val nextPatient = waitingQueue.firstOrNull()
     val completedCount = appointments.count { it.status == QueueStatus.COMPLETED }
 
-    var futureDate by remember { mutableStateOf(activeDateIso) }
-    var futureEndDate by remember { mutableStateOf(activeDateIso) }
-    var futureStatus by remember { mutableStateOf(doctor.locationStatus) }
+    var futureDate by remember(activeDateIso) { mutableStateOf(activeDateIso) }
+    var futureEndDate by remember(activeDateIso) { mutableStateOf(activeDateIso) }
+    var futureStatus by remember(doctor.locationStatus) { mutableStateOf(doctor.locationStatus) }
     var futureVisible by remember(doctor.scheduleVisible) { mutableStateOf(doctor.scheduleVisible) }
     var futureHolidayLeave by remember(doctor.isHolidayOrLeave) { mutableStateOf(doctor.isHolidayOrLeave) }
+    var showAddPatientDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWide = maxWidth >= 840.dp
+        val isCompactWidth = maxWidth < 600.dp
+        val isCompactPhone = maxWidth < 400.dp
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -131,53 +159,93 @@ fun DoctorDashboardScreen(
         ) {
             item {
                 Column(
-                    modifier = Modifier.widthIn(max = 1040.dp).fillMaxWidth(),
+                    modifier = Modifier.widthIn(max = 1040.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Responsive header: identity always gets the full card width.
+                    // Top Summary Header (responsive stacking on phones)
                     ClinicSurfaceCard {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(strings.doctorDashboardTitle, style = MaterialTheme.typography.labelLarge, color = MutedSage)
-                                Text(
-                                    doctor.name,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = DeepTeal
-                                )
-                                Text(
-                                    hospital.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = SecondaryInk
-                                )
-                                Text(activeDateIso, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
-                                if (signedInStaffName.isNotBlank()) {
-                                    Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
+                        if (isCompactWidth) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column {
+                                    Text(strings.doctorDashboardTitle, style = MaterialTheme.typography.labelMedium, color = MutedSage)
+                                    Text(doctor.name, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
+                                    Text("${hospital.name} • $activeDateIso", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                    if (signedInStaffName.isNotBlank()) {
+                                        Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
+                                    }
                                 }
-                            }
-                            HorizontalDivider(color = SubtleDivider)
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                StatPill(strings.waitingCountLabel, "${waitingQueue.size}", TealTint, DeepTeal)
-                                StatPill(strings.completedCountLabel, "$completedCount", SageTint, MutedSage)
-                                OutlinedButton(
-                                    onClick = onLogout,
-                                    modifier = Modifier.height(42.dp).testTag("doc_logout_btn")
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.logoutBtn)
+                                    StatPill(strings.waitingCountLabel, "${waitingQueue.size}", TealTint, DeepTeal)
+                                    StatPill(strings.completedCountLabel, "$completedCount", SageTint, MutedSage)
+                                    OutlinedButton(
+                                        onClick = onLogout,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_logout_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(strings.logoutBtn)
+                                    }
                                 }
                             }
-                            DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(strings.doctorDashboardTitle, style = MaterialTheme.typography.labelMedium, color = MutedSage)
+                                    Text(doctor.name, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
+                                    Text("${hospital.name} • $activeDateIso", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                    if (signedInStaffName.isNotBlank()) {
+                                        Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    StatPill(strings.waitingCountLabel, "${waitingQueue.size}", TealTint, DeepTeal)
+                                    StatPill(strings.completedCountLabel, "$completedCount", SageTint, MutedSage)
+                                    OutlinedButton(
+                                        onClick = onLogout,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_logout_btn")
+                                    ) {
+                                        Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { showAddPatientDialog = true },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_add_patient_btn"),
+                                colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                            ) {
+                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.registerWalkInBtn)
+                            }
+                            if (onOpenClinicSettings != null) {
+                                OutlinedButton(
+                                    onClick = onOpenClinicSettings,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_clinic_settings_btn")
+                                ) {
+                                    Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.clinicSettingsBtn)
+                                }
+                            }
                         }
                     }
 
@@ -195,6 +263,7 @@ fun DoctorDashboardScreen(
                                     strings = strings,
                                     currentPatient = currentPatient,
                                     nextPatient = nextPatient,
+                                    isCompact = false,
                                     onStartConsultation = onStartConsultation,
                                     onCompleteConsultation = onCompleteConsultation,
                                     onMarkAbsent = onMarkAbsent
@@ -255,9 +324,17 @@ fun DoctorDashboardScreen(
                             strings = strings,
                             currentPatient = currentPatient,
                             nextPatient = nextPatient,
+                            isCompact = isCompactPhone,
                             onStartConsultation = onStartConsultation,
                             onCompleteConsultation = onCompleteConsultation,
                             onMarkAbsent = onMarkAbsent
+                        )
+                        DoctorWaitingListCard(
+                            strings = strings,
+                            waitingQueue = waitingQueue,
+                            hasActiveConsult = currentPatient != null,
+                            onStartConsultation = onStartConsultation,
+                            onToggleEmergency = onToggleEmergency
                         )
                         DoctorQuickControlsCard(
                             strings = strings,
@@ -268,13 +345,6 @@ fun DoctorDashboardScreen(
                             onResumeEarly = onResumeEarly,
                             onExtendHours = onExtendHours,
                             onTogglePublishPhone = onTogglePublishPhone
-                        )
-                        DoctorWaitingListCard(
-                            strings = strings,
-                            waitingQueue = waitingQueue,
-                            hasActiveConsult = currentPatient != null,
-                            onStartConsultation = onStartConsultation,
-                            onToggleEmergency = onToggleEmergency
                         )
                         FutureAvailabilityCard(
                             strings = strings,
@@ -308,10 +378,21 @@ fun DoctorDashboardScreen(
             }
         }
     }
+
+    if (showAddPatientDialog) {
+        WalkInOrCounterBookingDialog(
+            strings = strings,
+            bookingType = BookingType.WALK_IN,
+            onDismiss = { showAddPatientDialog = false },
+            onSubmit = { name, mobile, village, owner, window, override ->
+                onQuickAddPatient(BookingType.WALK_IN, name, mobile, village, owner, window, override)
+            }
+        )
+    }
 }
 
 @Composable
-private fun StatPill(label: String, value: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) {
+private fun StatPill(label: String, value: String, bg: Color, fg: Color) {
     Surface(color = bg, shape = RoundedCornerShape(12.dp)) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -328,6 +409,7 @@ private fun CurrentAndNextConsultationCards(
     strings: AppStrings,
     currentPatient: Appointment?,
     nextPatient: Appointment?,
+    isCompact: Boolean,
     onStartConsultation: (String) -> Unit,
     onCompleteConsultation: (String) -> Unit,
     onMarkAbsent: (String) -> Unit
@@ -336,48 +418,71 @@ private fun CurrentAndNextConsultationCards(
         Text(strings.currentPatientLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
         Spacer(modifier = Modifier.height(6.dp))
         if (currentPatient != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Q-${currentPatient.queueNumber} • ${currentPatient.patientName}",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = DeepTeal
-                    )
-                    Text(
-                        text = "${currentPatient.villagePlace} • ${currentPatient.mobileNumber}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SecondaryInk
-                    )
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Q-${currentPatient.queueNumber} • ${currentPatient.patientName}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DeepTeal
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${strings.fullMobileLabel}: ${currentPatient.mobileNumber} • ${currentPatient.villagePlace}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkCharcoal
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                DoctorPaymentSummaryChip(strings = strings, appt = currentPatient)
             }
             Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { onCompleteConsultation(currentPatient.id) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("doc_complete_consult_btn"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
-                ) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(strings.completeConsultationBtn)
+            if (isCompact) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onCompleteConsultation(currentPatient.id) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("doc_complete_consult_btn"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.completeConsultationBtn)
+                    }
+                    OutlinedButton(
+                        onClick = { onMarkAbsent(currentPatient.id) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("doc_mark_absent_btn")
+                    ) {
+                        Text(strings.markAbsentBtn)
+                    }
                 }
-                OutlinedButton(
-                    onClick = { onMarkAbsent(currentPatient.id) },
-                    modifier = Modifier
-                        .height(50.dp)
-                        .testTag("doc_mark_absent_btn")
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(strings.markAbsentBtn)
+                    Button(
+                        onClick = { onCompleteConsultation(currentPatient.id) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("doc_complete_consult_btn"),
+                        colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.completeConsultationBtn)
+                    }
+                    OutlinedButton(
+                        onClick = { onMarkAbsent(currentPatient.id) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("doc_mark_absent_btn")
+                    ) {
+                        Text(strings.markAbsentBtn)
+                    }
                 }
             }
         } else {
@@ -388,7 +493,7 @@ private fun CurrentAndNextConsultationCards(
                     onClick = { onStartConsultation(nextPatient.id) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("doc_start_next_btn"),
                     colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                 ) {
@@ -404,20 +509,30 @@ private fun CurrentAndNextConsultationCards(
             HorizontalDivider(color = SubtleDivider)
             Spacer(modifier = Modifier.height(8.dp))
             Text(strings.nextPatientLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Q-${nextPatient.queueNumber} • ${nextPatient.patientName} (${nextPatient.villagePlace})",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = DeepTeal
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Q-${nextPatient.queueNumber} • ${nextPatient.patientName}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = DeepTeal,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${strings.fullMobileLabel}: ${nextPatient.mobileNumber} • ${nextPatient.villagePlace}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryInk
+                    )
+                }
                 if (currentPatient != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
                     OutlinedButton(
                         onClick = { onStartConsultation(nextPatient.id) },
-                        modifier = Modifier.height(40.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     ) {
                         Text(strings.startConsultationBtn)
                     }
@@ -492,14 +607,12 @@ private fun DoctorQuickControlsCard(
                                 ChamberStatus.IN_CHAMBER_ACTIVE -> Icons.Filled.CheckCircle
                                 ChamberStatus.PAUSED_NOT_IN_CHAMBER -> Icons.Filled.PauseCircle
                                 ChamberStatus.DELAYED -> Icons.Filled.Schedule
-                                ChamberStatus.NOT_CONFIRMED -> Icons.Filled.HelpOutline
                             },
                             contentDescription = null,
                             tint = when (ch) {
                                 ChamberStatus.IN_CHAMBER_ACTIVE -> MutedSage
                                 ChamberStatus.PAUSED_NOT_IN_CHAMBER -> RestrainedCoral
                                 ChamberStatus.DELAYED -> DelayAmber
-                                ChamberStatus.NOT_CONFIRMED -> SecondaryInk
                             },
                             modifier = Modifier.size(16.dp)
                         )
@@ -510,7 +623,6 @@ private fun DoctorQuickControlsCard(
                             ChamberStatus.IN_CHAMBER_ACTIVE -> SageTint
                             ChamberStatus.PAUSED_NOT_IN_CHAMBER -> CoralTint
                             ChamberStatus.DELAYED -> AmberTint
-                            ChamberStatus.NOT_CONFIRMED -> TealTint
                         }
                     )
                 )
@@ -525,7 +637,7 @@ private fun DoctorQuickControlsCard(
             if (doctor.chamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER) {
                 Button(
                     onClick = onResumeEarly,
-                    modifier = Modifier.height(48.dp).testTag("doc_resume_early_btn"),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_resume_early_btn"),
                     colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -535,7 +647,7 @@ private fun DoctorQuickControlsCard(
             } else {
                 OutlinedButton(
                     onClick = { onUpdateChamberStatus(ChamberStatus.PAUSED_NOT_IN_CHAMBER, 0) },
-                    modifier = Modifier.height(48.dp).testTag("doc_pause_btn")
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_pause_btn")
                 ) {
                     Icon(Icons.Filled.PauseCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -544,7 +656,7 @@ private fun DoctorQuickControlsCard(
             }
             OutlinedButton(
                 onClick = { onAddBreak(15) },
-                modifier = Modifier.height(48.dp).testTag("doc_break_btn")
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_break_btn")
             ) {
                 Icon(Icons.Filled.Coffee, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
@@ -552,7 +664,7 @@ private fun DoctorQuickControlsCard(
             }
             OutlinedButton(
                 onClick = { onExtendHours(30) },
-                modifier = Modifier.height(48.dp).testTag("doc_extend_btn")
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_extend_btn")
             ) {
                 Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
@@ -569,6 +681,7 @@ private fun DoctorQuickControlsCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(strings.doctorContactVisibleLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.width(8.dp))
             Switch(
                 checked = doctor.publishContactToPatients,
                 onCheckedChange = onTogglePublishPhone
@@ -577,6 +690,7 @@ private fun DoctorQuickControlsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DoctorWaitingListCard(
     strings: AppStrings,
@@ -585,13 +699,35 @@ private fun DoctorWaitingListCard(
     onStartConsultation: (String) -> Unit,
     onToggleEmergency: (String) -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredQueue = remember(waitingQueue, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isBlank()) waitingQueue
+        else waitingQueue.filter {
+            it.patientName.lowercase().contains(q) ||
+                it.mobileNumber.contains(q) ||
+                it.villagePlace.lowercase().contains(q) ||
+                it.bookingRef.lowercase().contains(q)
+        }
+    }
+
     ClinicSurfaceCard {
         Text("${strings.waitingCountLabel} (${waitingQueue.size})", style = MaterialTheme.typography.titleMedium, color = DeepTeal)
         Spacer(modifier = Modifier.height(8.dp))
-        if (waitingQueue.isEmpty()) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text(strings.enterRefOrMobileHint) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("doc_queue_search")
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (filteredQueue.isEmpty()) {
             Text(strings.noBookingsFound, style = MaterialTheme.typography.bodyMedium, color = SecondaryInk)
         } else {
-            waitingQueue.forEach { appt ->
+            filteredQueue.forEach { appt ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -600,53 +736,112 @@ private fun DoctorWaitingListCard(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, SubtleDivider)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Q-${appt.queueNumber}", fontWeight = FontWeight.Bold, color = DeepTeal)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(appt.patientName, fontWeight = FontWeight.SemiBold, color = DarkCharcoal)
-                                if (appt.isEmergencyPriority) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(color = RestrainedCoral, shape = RoundedCornerShape(6.dp)) {
-                                        Text(
-                                            strings.emergencyBadge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = PureWhite,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        "Q-${appt.queueNumber}",
+                                        fontWeight = FontWeight.Bold,
+                                        color = DeepTeal,
+                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                    )
+                                    Text(
+                                        appt.patientName,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = DarkCharcoal,
+                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                    )
+                                    if (appt.isEmergencyPriority) {
+                                        Surface(
+                                            color = RestrainedCoral,
+                                            shape = RoundedCornerShape(6.dp),
+                                            modifier = Modifier.align(Alignment.CenterVertically)
+                                        ) {
+                                            Text(
+                                                strings.emergencyBadge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PureWhite,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "${strings.fullMobileLabel}: ${appt.mobileNumber} • ${appt.villagePlace}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DarkCharcoal
+                                )
+                                Text(
+                                    text = "${strings.bookingTypeText(appt.bookingType)} • ~${QueueCalculator.formatMinutesToClock(appt.estimatedConsultMinutes)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SecondaryInk
+                                )
                             }
-                            Text(
-                                "${appt.villagePlace} • ~${QueueCalculator.formatMinutesToClock(appt.estimatedConsultMinutes)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SecondaryInk
-                            )
                         }
-                        OutlinedButton(
-                            onClick = { onToggleEmergency(appt.id) },
-                            modifier = Modifier.height(40.dp).testTag("btn_emergency_${appt.id}")
+                        Spacer(modifier = Modifier.height(8.dp))
+                        DoctorPaymentSummaryChip(strings = strings, appt = appt)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.PriorityHigh, contentDescription = strings.markEmergencyBtn, modifier = Modifier.size(16.dp))
-                        }
-                        if (!hasActiveConsult) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Button(
-                                onClick = { onStartConsultation(appt.id) },
-                                modifier = Modifier.height(40.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                            OutlinedButton(
+                                onClick = { onToggleEmergency(appt.id) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_emergency_${appt.id}")
                             ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = strings.startConsultationBtn, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.PriorityHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(strings.markEmergencyBtn)
+                            }
+                            if (!hasActiveConsult) {
+                                Button(
+                                    onClick = { onStartConsultation(appt.id) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(strings.startConsultationBtn)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DoctorPaymentSummaryChip(strings: AppStrings, appt: Appointment) {
+    val isPaid = appt.paymentState == PaymentState.COLLECTED || appt.paymentState == PaymentState.VERIFIED
+    val bg = when {
+        isPaid -> SageTint
+        appt.paymentState == PaymentState.BALANCE_DUE -> AmberTint
+        else -> TealTint
+    }
+    val fg = when {
+        isPaid -> MutedSage
+        appt.paymentState == PaymentState.BALANCE_DUE -> DelayAmber
+        else -> DeepTeal
+    }
+    Surface(color = bg, shape = RoundedCornerShape(8.dp)) {
+        Text(
+            text = "${strings.paymentStateText(appt.paymentState)} (${strings.paymentModeText(appt.paymentMode)}) • ${strings.pdfColTokenPaid}: ₹${appt.tokenPaid} • ${strings.pdfColBalanceDue}: ₹${appt.balanceDue}",
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -667,28 +862,38 @@ private fun FutureAvailabilityCard(
     onHolidayLeaveChanged: (Boolean) -> Unit,
     onPublish: () -> Unit
 ) {
+    val tomorrowIso = remember(activeDateIso) { addDaysIso(activeDateIso, 1) }
+    val rangeStartIso = remember(activeDateIso) { addDaysIso(activeDateIso, 2) }
+    val rangeEndIso = remember(activeDateIso) { addDaysIso(activeDateIso, 4) }
+
     ClinicSurfaceCard {
         Text(strings.manageFutureDatesTitle, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
         Spacer(modifier = Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             FilterChip(
                 selected = futureDate == activeDateIso && futureEndDate == activeDateIso,
                 onClick = { onDateRangeSelected(activeDateIso, activeDateIso) },
                 label = { Text(activeDateIso) }
             )
             FilterChip(
-                selected = futureDate == "2026-12-02" && futureEndDate == "2026-12-02",
-                onClick = { onDateRangeSelected("2026-12-02", "2026-12-02") },
-                label = { Text("2026-12-02") }
+                selected = futureDate == tomorrowIso && futureEndDate == tomorrowIso,
+                onClick = { onDateRangeSelected(tomorrowIso, tomorrowIso) },
+                label = { Text(tomorrowIso) }
             )
             FilterChip(
-                selected = futureDate == "2026-12-03" && futureEndDate == "2026-12-05",
-                onClick = { onDateRangeSelected("2026-12-03", "2026-12-05") },
-                label = { Text("2026-12-03 .. 05") }
+                selected = futureDate == rangeStartIso && futureEndDate == rangeEndIso,
+                onClick = { onDateRangeSelected(rangeStartIso, rangeEndIso) },
+                label = { Text("$rangeStartIso .. ${rangeEndIso.takeLast(2)}") }
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             DoctorLocationStatus.entries.forEach { st ->
                 FilterChip(
                     selected = futureStatus == st,
@@ -732,7 +937,7 @@ private fun FutureAvailabilityCard(
         Spacer(modifier = Modifier.height(8.dp))
         Button(
             onClick = onPublish,
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("doc_publish_visibility_btn"),
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("doc_publish_visibility_btn"),
             colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
         ) {
             Text(strings.applyVisibilityRangeBtn)
@@ -754,5 +959,19 @@ private fun FutureAvailabilityCard(
                 )
             }
         }
+    }
+}
+
+private fun addDaysIso(baseDateIso: String, days: Int): String {
+    return try {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val parsed = sdf.parse(baseDateIso) ?: return baseDateIso
+        val cal = Calendar.getInstance().apply {
+            time = parsed
+            add(Calendar.DAY_OF_MONTH, days)
+        }
+        sdf.format(cal.time)
+    } catch (_: Exception) {
+        baseDateIso
     }
 }

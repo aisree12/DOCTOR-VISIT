@@ -3,10 +3,12 @@ package com.example.ui.patient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.logic.BookingValidator
@@ -69,11 +72,13 @@ fun BookingConfirmationScreen(
     val qrPayload = BookingValidator.buildBookingQrPayload(appointment.bookingRef, hospital.id)
     val etaDisplay = "~${QueueCalculator.formatMinutesToClock(appointment.estimatedConsultMinutes)}"
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompactPhone = maxWidth < 400.dp
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         item {
             Column(
                 modifier = Modifier.widthIn(max = 680.dp),
@@ -121,7 +126,7 @@ fun BookingConfirmationScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(strings.queueNumberLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
                             Text(
                                 text = "Q-${appointment.queueNumber}",
@@ -131,13 +136,23 @@ fun BookingConfirmationScreen(
                                 modifier = Modifier.testTag("confirmed_queue_number")
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(strings.estimatedConsultTimeLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = strings.estimatedConsultTimeLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SecondaryInk,
+                                textAlign = TextAlign.End
+                            )
                             Text(
                                 text = etaDisplay,
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = DeepTeal,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.End
                             )
                         }
                     }
@@ -209,80 +224,147 @@ fun BookingConfirmationScreen(
                     )
                 }
 
-                // Print & Share Receipt Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
-                                context, hospital, doctor, appointment, strings
-                            )
-                            DailyRegisterPdfGenerator.printPdfFile(
-                                context,
-                                file,
-                                "DoctorVisit_Receipt_${appointment.bookingRef}",
-                                landscape = false
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("btn_print_receipt")
-                    ) {
-                        Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.printReceiptBtn)
+                // Print & Share Receipt Buttons (stack on narrow screens so localized labels never clip)
+                if (isCompactPhone) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
+                                    context, hospital, doctor, appointment, strings
+                                )
+                                DailyRegisterPdfGenerator.printPdfFile(
+                                    context,
+                                    file,
+                                    "DoctorVisit_Receipt_${appointment.bookingRef}",
+                                    landscape = false
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_print_receipt")
+                        ) {
+                            Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.printReceiptBtn)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
+                                    context, hospital, doctor, appointment, strings
+                                )
+                                DailyRegisterPdfGenerator.sharePdfFile(
+                                    context,
+                                    file,
+                                    "${strings.bookingConfirmedTitle} - ${appointment.bookingRef}"
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_share_receipt")
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.shareReceiptBtn)
+                        }
+                        Button(
+                            onClick = onTrackLiveQueue,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_track_live_queue"),
+                            colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                        ) {
+                            Text(strings.viewLiveQueueBtn)
+                        }
+                        Button(
+                            onClick = onBackToHome,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_back_home_from_confirm"),
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                        ) {
+                            Text(strings.backToHomeBtn)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
-                                context, hospital, doctor, appointment, strings
-                            )
-                            DailyRegisterPdfGenerator.sharePdfFile(
-                                context,
-                                file,
-                                "${strings.bookingConfirmedTitle} - ${appointment.bookingRef}"
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("btn_share_receipt")
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.shareReceiptBtn)
+                        OutlinedButton(
+                            onClick = {
+                                val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
+                                    context, hospital, doctor, appointment, strings
+                                )
+                                DailyRegisterPdfGenerator.printPdfFile(
+                                    context,
+                                    file,
+                                    "DoctorVisit_Receipt_${appointment.bookingRef}",
+                                    landscape = false
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_print_receipt")
+                        ) {
+                            Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.printReceiptBtn)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val file = DailyRegisterPdfGenerator.generateBookingReceiptPdf(
+                                    context, hospital, doctor, appointment, strings
+                                )
+                                DailyRegisterPdfGenerator.sharePdfFile(
+                                    context,
+                                    file,
+                                    "${strings.bookingConfirmedTitle} - ${appointment.bookingRef}"
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_share_receipt")
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.shareReceiptBtn)
+                        }
                     }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onTrackLiveQueue,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("btn_track_live_queue"),
-                        colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(strings.viewLiveQueueBtn)
-                    }
-                    Button(
-                        onClick = onBackToHome,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("btn_back_home_from_confirm"),
-                        colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
-                    ) {
-                        Text(strings.backToHomeBtn)
+                        Button(
+                            onClick = onTrackLiveQueue,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_track_live_queue"),
+                            colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                        ) {
+                            Text(strings.viewLiveQueueBtn)
+                        }
+                        Button(
+                            onClick = onBackToHome,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_back_home_from_confirm"),
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                        ) {
+                            Text(strings.backToHomeBtn)
+                        }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -292,11 +374,24 @@ private fun ReceiptRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = SecondaryInk,
+            modifier = Modifier.weight(0.45f)
+        )
         Spacer(modifier = Modifier.width(12.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = DarkCharcoal)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = DarkCharcoal,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.55f)
+        )
     }
 }

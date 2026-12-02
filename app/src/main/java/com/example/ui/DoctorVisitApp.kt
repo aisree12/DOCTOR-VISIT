@@ -1,27 +1,31 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SupportAgent
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.MedicalServices
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -35,6 +39,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +58,7 @@ import com.example.domain.model.BookingType
 import com.example.domain.model.UserRole
 import com.example.ui.admin.AdminScreen
 import com.example.ui.auth.StaffAuthGateScreen
+import com.example.ui.components.ClinicSurfaceCard
 import com.example.ui.components.DeveloperCreditFooter
 import com.example.ui.components.DoctorVisitTopBar
 import com.example.ui.components.LanguageSelectionDialog
@@ -95,6 +104,13 @@ fun DoctorVisitApp(
     val navController = rememberNavController()
     val strings = state.strings
 
+    var showClinicSettings by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showClinicSettings && state.activeRole != UserRole.PATIENT) {
+        showClinicSettings = false
+    }
+
+    // Simplified 3-role bottom/rail navigation: Patient, Doctor (Clinic Owner), Reception
     val navItems = listOf(
         RoleNavItem(
             role = UserRole.PATIENT,
@@ -116,15 +132,10 @@ fun DoctorVisitApp(
             selectedIcon = Icons.Filled.SupportAgent,
             unselectedIcon = Icons.Outlined.SupportAgent,
             testTag = "nav_role_reception"
-        ),
-        RoleNavItem(
-            role = UserRole.ADMIN,
-            label = strings.roleAdmin,
-            selectedIcon = Icons.Filled.AdminPanelSettings,
-            unselectedIcon = Icons.Outlined.AdminPanelSettings,
-            testTag = "nav_role_admin"
         )
     )
+
+    val effectiveTabRole = if (state.activeRole == UserRole.ADMIN) UserRole.DOCTOR else state.activeRole
 
     DoctorVisitTheme(language = state.language) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -150,10 +161,13 @@ fun DoctorVisitApp(
                                 tonalElevation = 0.dp
                             ) {
                                 navItems.forEach { item ->
-                                    val selected = state.activeRole == item.role
+                                    val selected = effectiveTabRole == item.role
                                     NavigationBarItem(
                                         selected = selected,
-                                        onClick = { viewModel.setActiveRole(item.role) },
+                                        onClick = {
+                                            showClinicSettings = false
+                                            viewModel.setActiveRole(item.role)
+                                        },
                                         icon = {
                                             Icon(
                                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -196,10 +210,13 @@ fun DoctorVisitApp(
                         ) {
                             Spacer(modifier = Modifier.weight(0.1f))
                             navItems.forEach { item ->
-                                val selected = state.activeRole == item.role
+                                val selected = effectiveTabRole == item.role
                                 NavigationRailItem(
                                     selected = selected,
-                                    onClick = { viewModel.setActiveRole(item.role) },
+                                    onClick = {
+                                        showClinicSettings = false
+                                        viewModel.setActiveRole(item.role)
+                                    },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -260,7 +277,8 @@ fun DoctorVisitApp(
                             val sameHospitalSession = session?.takeIf {
                                 state.activeHospital == null || it.hospitalId == state.activeHospital?.id
                             }
-                            when (state.activeRole) {
+
+                            when (effectiveTabRole) {
                                 UserRole.PATIENT -> {
                                     NavHost(
                                         navController = navController,
@@ -271,6 +289,7 @@ fun DoctorVisitApp(
                                                 strings = strings,
                                                 hospital = state.activeHospital,
                                                 doctor = state.activeDoctor,
+                                                hospitalCount = state.hospitals.size,
                                                 onFindHospital = { navController.navigate(PatientRoutes.DIRECTORY) },
                                                 onBookAppointment = { navController.navigate(PatientRoutes.BOOKING) },
                                                 onMyBookingLiveQueue = { navController.navigate(PatientRoutes.LIVE_QUEUE) },
@@ -338,6 +357,32 @@ fun DoctorVisitApp(
                                                         navController.popBackStack(PatientRoutes.HOME, inclusive = false)
                                                     }
                                                 )
+                                            } else {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .padding(24.dp),
+                                                    verticalArrangement = Arrangement.Center,
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    ClinicSurfaceCard {
+                                                        Text(
+                                                            text = strings.noBookingsFound,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            color = DeepTeal
+                                                        )
+                                                        Spacer(modifier = Modifier.height(12.dp))
+                                                        Button(
+                                                            onClick = {
+                                                                navController.popBackStack(PatientRoutes.HOME, inclusive = false)
+                                                            },
+                                                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                                            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                                        ) {
+                                                            Text(strings.backToHomeBtn)
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                         composable(PatientRoutes.LIVE_QUEUE) {
@@ -393,7 +438,40 @@ fun DoctorVisitApp(
                                             onBootstrapAdmin = viewModel::bootstrapAdmin,
                                             onLogin = viewModel::loginStaff,
                                             onConfirmReset = viewModel::confirmPasswordReset,
-                                            onLogout = viewModel::logoutStaff
+                                            onLogout = {
+                                                showClinicSettings = false
+                                                viewModel.logoutStaff()
+                                            }
+                                        )
+                                    } else if (showClinicSettings) {
+                                        AdminScreen(
+                                            strings = strings,
+                                            currentLanguage = state.language,
+                                            hospital = state.activeHospital,
+                                            doctor = state.activeDoctor,
+                                            staffMembers = state.staffMembers,
+                                            savedRegisters = state.savedRegisters,
+                                            signedInStaffName = sameHospitalSession.fullName,
+                                            usageMetrics = state.usageMetrics,
+                                            pendingDriveUploads = state.pendingDriveUploads,
+                                            issuedResetCode = state.issuedResetCode,
+                                            driveConnectInfo = state.driveConnectInfo,
+                                            onBack = { showClinicSettings = false },
+                                            onLogout = {
+                                                showClinicSettings = false
+                                                viewModel.logoutStaff()
+                                            },
+                                            onUpdateHospital = viewModel::updateHospitalConfig,
+                                            onUpdateDoctor = viewModel::updateDoctorProfile,
+                                            onToggleStaffPermission = viewModel::toggleStaffPermission,
+                                            onGrantFullAuthority = viewModel::grantReceptionFullAuthority,
+                                            onCreateStaffAccount = viewModel::createStaffAccount,
+                                            onRequestPasswordReset = viewModel::requestPasswordReset,
+                                            onConnectGoogleDrive = viewModel::loadDriveConnectInfo,
+                                            onDisconnectDrive = viewModel::disconnectDrive,
+                                            onRetryDriveBackups = viewModel::retryPendingDriveUploads,
+                                            onRefreshUsage = viewModel::refreshUsageMetrics,
+                                            onOpenLanguagePicker = viewModel::openLanguagePicker
                                         )
                                     } else {
                                         DoctorDashboardScreen(
@@ -403,7 +481,36 @@ fun DoctorVisitApp(
                                             activeDateIso = state.activeDateIso,
                                             appointments = state.activeAppointments,
                                             signedInStaffName = sameHospitalSession.fullName,
-                                            onLogout = viewModel::logoutStaff,
+                                            onLogout = {
+                                                showClinicSettings = false
+                                                viewModel.logoutStaff()
+                                            },
+                                            onOpenClinicSettings = {
+                                                viewModel.refreshUsageMetrics()
+                                                showClinicSettings = true
+                                            },
+                                            onQuickAddPatient = { type, name, mobile, village, owner, window, override ->
+                                                val hosp = state.activeHospital
+                                                val doc = state.activeDoctor
+                                                if (hosp == null || doc == null) {
+                                                    Result.failure(IllegalStateException("Missing clinic"))
+                                                } else {
+                                                    viewModel.createBooking(
+                                                        hospitalId = hosp.id,
+                                                        doctorId = doc.id,
+                                                        dateIso = state.activeDateIso,
+                                                        arrivalWindow = window,
+                                                        patientName = name,
+                                                        mobileNumber = mobile,
+                                                        phoneOwner = owner,
+                                                        villagePlace = village,
+                                                        bookingType = type,
+                                                        payTokenNowViaUpi = false,
+                                                        notes = "Added by doctor",
+                                                        staffOverride = override
+                                                    )
+                                                }
+                                            },
                                             onStartConsultation = viewModel::startConsultation,
                                             onCompleteConsultation = viewModel::completeConsultation,
                                             onMarkAbsent = viewModel::markAbsent,
@@ -427,8 +534,11 @@ fun DoctorVisitApp(
                                 }
 
                                 UserRole.RECEPTIONIST -> {
+                                    // Doctor is clinic owner and can also access Reception counter directly
                                     val allowed = sameHospitalSession != null &&
-                                        (sameHospitalSession.role == UserRole.RECEPTIONIST || sameHospitalSession.role == UserRole.ADMIN)
+                                        (sameHospitalSession.role == UserRole.RECEPTIONIST ||
+                                            sameHospitalSession.role == UserRole.ADMIN ||
+                                            sameHospitalSession.role == UserRole.DOCTOR)
                                     if (!allowed) {
                                         StaffAuthGateScreen(
                                             strings = strings,
@@ -441,116 +551,129 @@ fun DoctorVisitApp(
                                             onBootstrapAdmin = viewModel::bootstrapAdmin,
                                             onLogin = viewModel::loginStaff,
                                             onConfirmReset = viewModel::confirmPasswordReset,
-                                            onLogout = viewModel::logoutStaff
+                                            onLogout = {
+                                                showClinicSettings = false
+                                                viewModel.logoutStaff()
+                                            }
                                         )
                                     } else {
-                                        ReceptionDashboardScreen(
-                                            strings = strings,
-                                            hospital = state.activeHospital,
-                                            doctor = state.activeDoctor,
-                                            activeDateIso = state.activeDateIso,
-                                            appointments = state.activeAppointments,
-                                            dailySummary = state.dailySummary,
-                                            staffMembers = state.staffMembers,
-                                            auditLogs = state.auditLogs,
-                                            closingDialogState = state.closingDialogState,
-                                            bannerMessage = state.bannerMessage,
-                                            signedInStaffName = sameHospitalSession.fullName,
-                                            onLogout = viewModel::logoutStaff,
-                                            onRegisterPatient = { type, name, mobile, village, owner, window, override ->
-                                                val hosp = state.activeHospital
-                                                val doc = state.activeDoctor
-                                                if (hosp == null || doc == null) {
-                                                    Result.failure(IllegalStateException("Missing clinic"))
-                                                } else {
-                                                    viewModel.createBooking(
-                                                        hospitalId = hosp.id,
-                                                        doctorId = doc.id,
-                                                        dateIso = state.activeDateIso,
-                                                        arrivalWindow = window,
-                                                        patientName = name,
-                                                        mobileNumber = mobile,
-                                                        phoneOwner = owner,
-                                                        villagePlace = village,
-                                                        bookingType = type,
-                                                        payTokenNowViaUpi = false,
-                                                        notes = if (type == BookingType.WALK_IN) "Walk-in at reception" else "Booked at reception",
-                                                        staffOverride = override
-                                                    )
-                                                }
-                                            },
-                                            onCollectCash = viewModel::collectCashFull,
-                                            onSubmitUpiRef = viewModel::submitUpiTransactionRef,
-                                            onVerifyUpi = viewModel::verifyUpiPayment,
-                                            onMarkBalanceDue = viewModel::markBalanceDue,
-                                            onRefundPayment = viewModel::refundPayment,
-                                            onStartConsult = viewModel::startConsultation,
-                                            onCompleteConsult = viewModel::completeConsultation,
-                                            onUpdateChamberStatus = { ch ->
-                                                viewModel.updateDoctorChamberStatus(ch, 15, UserRole.RECEPTIONIST)
-                                            },
-                                            onOpenQrVerifier = {
-                                                viewModel.setActiveRole(UserRole.PATIENT)
-                                                navController.navigate(PatientRoutes.QR_SCANNER)
-                                            },
-                                            onViewReceipt = { appt ->
-                                                viewModel.selectAppointmentForReceipt(appt)
-                                                viewModel.setActiveRole(UserRole.PATIENT)
-                                                navController.navigate(PatientRoutes.CONFIRMATION)
-                                            },
-                                            onInitiateCloseRegister = { receptionistName ->
-                                                viewModel.initiateCloseTodayRegister(context, receptionistName)
-                                            },
-                                            onConfirmStartFreshTomorrow = viewModel::confirmStartFreshTomorrow,
-                                            onDismissClosingDialog = viewModel::dismissClosingDialog,
-                                            onDismissBanner = viewModel::clearBannerMessage
-                                        )
+                                        val liveStaff = state.staffMembers.firstOrNull { it.id == sameHospitalSession.staffId }
+                                        val isOwnerRole = sameHospitalSession.role == UserRole.DOCTOR || sameHospitalSession.role == UserRole.ADMIN
+                                        val canUpdateStatus = isOwnerRole || (liveStaff?.canUpdateDoctorStatus ?: sameHospitalSession.canUpdateDoctorStatus)
+                                        val canVerify = isOwnerRole || (liveStaff?.canVerifyUpi ?: sameHospitalSession.canVerifyUpi)
+                                        val canClose = isOwnerRole || (liveStaff?.canCloseRegister ?: sameHospitalSession.canCloseRegister)
+                                        val hasFullAuthority = isOwnerRole || (canUpdateStatus && canVerify && canClose)
+
+                                        if (showClinicSettings && hasFullAuthority) {
+                                            AdminScreen(
+                                                strings = strings,
+                                                currentLanguage = state.language,
+                                                hospital = state.activeHospital,
+                                                doctor = state.activeDoctor,
+                                                staffMembers = state.staffMembers,
+                                                savedRegisters = state.savedRegisters,
+                                                signedInStaffName = sameHospitalSession.fullName,
+                                                usageMetrics = state.usageMetrics,
+                                                pendingDriveUploads = state.pendingDriveUploads,
+                                                issuedResetCode = state.issuedResetCode,
+                                                driveConnectInfo = state.driveConnectInfo,
+                                                onBack = { showClinicSettings = false },
+                                                onLogout = {
+                                                    showClinicSettings = false
+                                                    viewModel.logoutStaff()
+                                                },
+                                                onUpdateHospital = viewModel::updateHospitalConfig,
+                                                onUpdateDoctor = viewModel::updateDoctorProfile,
+                                                onToggleStaffPermission = viewModel::toggleStaffPermission,
+                                                onGrantFullAuthority = viewModel::grantReceptionFullAuthority,
+                                                onCreateStaffAccount = viewModel::createStaffAccount,
+                                                onRequestPasswordReset = viewModel::requestPasswordReset,
+                                                onConnectGoogleDrive = viewModel::loadDriveConnectInfo,
+                                                onDisconnectDrive = viewModel::disconnectDrive,
+                                                onRetryDriveBackups = viewModel::retryPendingDriveUploads,
+                                                onRefreshUsage = viewModel::refreshUsageMetrics,
+                                                onOpenLanguagePicker = viewModel::openLanguagePicker
+                                            )
+                                        } else {
+                                            ReceptionDashboardScreen(
+                                                strings = strings,
+                                                hospital = state.activeHospital,
+                                                doctor = state.activeDoctor,
+                                                activeDateIso = state.activeDateIso,
+                                                appointments = state.activeAppointments,
+                                                dailySummary = state.dailySummary,
+                                                staffMembers = state.staffMembers,
+                                                auditLogs = state.auditLogs,
+                                                closingDialogState = state.closingDialogState,
+                                                bannerMessage = state.bannerMessage,
+                                                signedInStaffName = sameHospitalSession.fullName,
+                                                canUpdateDoctorStatus = canUpdateStatus,
+                                                canVerifyUpi = canVerify,
+                                                canCloseRegister = canClose,
+                                                hasFullClinicAuthority = hasFullAuthority,
+                                                onOpenClinicSettings = if (hasFullAuthority) {
+                                                    {
+                                                        viewModel.refreshUsageMetrics()
+                                                        showClinicSettings = true
+                                                    }
+                                                } else null,
+                                                onLogout = {
+                                                    showClinicSettings = false
+                                                    viewModel.logoutStaff()
+                                                },
+                                                onRegisterPatient = { type, name, mobile, village, owner, window, override ->
+                                                    val hosp = state.activeHospital
+                                                    val doc = state.activeDoctor
+                                                    if (hosp == null || doc == null) {
+                                                        Result.failure(IllegalStateException("Missing clinic"))
+                                                    } else {
+                                                        viewModel.createBooking(
+                                                            hospitalId = hosp.id,
+                                                            doctorId = doc.id,
+                                                            dateIso = state.activeDateIso,
+                                                            arrivalWindow = window,
+                                                            patientName = name,
+                                                            mobileNumber = mobile,
+                                                            phoneOwner = owner,
+                                                            villagePlace = village,
+                                                            bookingType = type,
+                                                            payTokenNowViaUpi = false,
+                                                            notes = if (type == BookingType.WALK_IN) "Walk-in at reception" else "Booked at reception",
+                                                            staffOverride = override
+                                                        )
+                                                    }
+                                                },
+                                                onCollectCash = viewModel::collectCashFull,
+                                                onSubmitUpiRef = viewModel::submitUpiTransactionRef,
+                                                onVerifyUpi = viewModel::verifyUpiPayment,
+                                                onMarkBalanceDue = viewModel::markBalanceDue,
+                                                onRefundPayment = viewModel::refundPayment,
+                                                onStartConsult = viewModel::startConsultation,
+                                                onCompleteConsult = viewModel::completeConsultation,
+                                                onUpdateChamberStatus = { ch ->
+                                                    viewModel.updateDoctorChamberStatus(ch, 15, UserRole.RECEPTIONIST)
+                                                },
+                                                onOpenQrVerifier = {
+                                                    viewModel.setActiveRole(UserRole.PATIENT)
+                                                    navController.navigate(PatientRoutes.QR_SCANNER)
+                                                },
+                                                onViewReceipt = { appt ->
+                                                    viewModel.selectAppointmentForReceipt(appt)
+                                                    viewModel.setActiveRole(UserRole.PATIENT)
+                                                    navController.navigate(PatientRoutes.CONFIRMATION)
+                                                },
+                                                onInitiateCloseRegister = { receptionistName ->
+                                                    viewModel.initiateCloseTodayRegister(context, receptionistName)
+                                                },
+                                                onConfirmStartFreshTomorrow = viewModel::confirmStartFreshTomorrow,
+                                                onDismissClosingDialog = viewModel::dismissClosingDialog,
+                                                onDismissBanner = viewModel::clearBannerMessage
+                                            )
+                                        }
                                     }
                                 }
 
-                                UserRole.ADMIN -> {
-                                    val allowed = sameHospitalSession != null && sameHospitalSession.role == UserRole.ADMIN
-                                    if (!allowed) {
-                                        StaffAuthGateScreen(
-                                            strings = strings,
-                                            hospital = state.activeHospital,
-                                            requestedRole = UserRole.ADMIN,
-                                            staffSession = sameHospitalSession,
-                                            adminClaimRequired = state.adminClaimRequired,
-                                            authBusy = state.authBusy,
-                                            authError = state.authError,
-                                            onBootstrapAdmin = viewModel::bootstrapAdmin,
-                                            onLogin = viewModel::loginStaff,
-                                            onConfirmReset = viewModel::confirmPasswordReset,
-                                            onLogout = viewModel::logoutStaff
-                                        )
-                                    } else {
-                                        AdminScreen(
-                                            strings = strings,
-                                            currentLanguage = state.language,
-                                            hospital = state.activeHospital,
-                                            doctor = state.activeDoctor,
-                                            staffMembers = state.staffMembers,
-                                            savedRegisters = state.savedRegisters,
-                                            signedInStaffName = sameHospitalSession.fullName,
-                                            usageMetrics = state.usageMetrics,
-                                            pendingDriveUploads = state.pendingDriveUploads,
-                                            issuedResetCode = state.issuedResetCode,
-                                            driveConnectInfo = state.driveConnectInfo,
-                                            onLogout = viewModel::logoutStaff,
-                                            onUpdateHospital = viewModel::updateHospitalConfig,
-                                            onUpdateDoctor = viewModel::updateDoctorProfile,
-                                            onToggleStaffPermission = viewModel::toggleStaffPermission,
-                                            onCreateStaffAccount = viewModel::createStaffAccount,
-                                            onRequestPasswordReset = viewModel::requestPasswordReset,
-                                            onConnectGoogleDrive = viewModel::loadDriveConnectInfo,
-                                            onDisconnectDrive = viewModel::disconnectDrive,
-                                            onRetryDriveBackups = viewModel::retryPendingDriveUploads,
-                                            onRefreshUsage = viewModel::refreshUsageMetrics,
-                                            onOpenLanguagePicker = viewModel::openLanguagePicker
-                                        )
-                                    }
-                                }
+                                UserRole.ADMIN -> Unit
                             }
                         }
 

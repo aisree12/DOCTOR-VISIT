@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -160,7 +161,11 @@ fun DoctorVisitTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                DoctorVisitWordmark(compact = true)
+                DoctorVisitWordmark(
+                    compact = true,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -479,7 +484,7 @@ fun LanguageSelectionDialog(
                     onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("language_continue_btn"),
                     colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                 ) {
@@ -552,10 +557,11 @@ fun NetworkAndSyncBanner(
                 }
             }
             if (isOnline && pendingDraftCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
                 OutlinedButton(
                     onClick = onRetrySync,
                     modifier = Modifier
-                        .height(38.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("retry_offline_drafts_btn")
                 ) {
                     Text(strings.retrySyncBtn, style = MaterialTheme.typography.labelMedium)

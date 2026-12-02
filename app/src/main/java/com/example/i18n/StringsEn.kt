@@ -264,6 +264,13 @@ val StringsEn = AppStrings(
         pendingDriveBackupsLabel = "Pending Drive PDF uploads",
         usageMonitorSection = "Database & Capacity Monitor",
         softCapacityNote = "Tracks active hospital usage against safe soft thresholds to plan smooth scaling before limits are reached.",
-        awaitingOAuthNotice = "Awaiting Cloudflare Worker URL & Google OAuth Client credentials in project settings to launch Google Drive consent."
+        awaitingOAuthNotice = "Awaiting Cloudflare Worker URL & Google OAuth Client credentials in project settings to launch Google Drive consent.",
+        viewReceiptQrBtn = "View Receipt & QR",
+        managePaymentBtn = "Payment / Receipt",
+        grantReceptionAuthorityLabel = "Grant receptionist full clinic authority",
+        clinicSettingsBtn = "Clinic Settings & Registers",
+        payAtClinicDynamic = "Pay ₹%d at Reception (Cash / UPI)",
+        payTokenUpiDynamic = "Pay ₹%d Token via UPI QR (₹%d due at clinic)",
+        fullMobileLabel = "Mobile"
     )
 )
