@@ -91,6 +91,17 @@
   </header>
 
   <main>
+    <section id="ownerInvitePanel" class="card" hidden style="max-width:560px;margin:32px auto;">
+      <h2 style="margin:0 0 8px;color:var(--teal);">Owner — Create clinic invitation</h2>
+      <p style="color:var(--muted);font-size:14px;">Private owner tool. Enter the Cloudflare Worker bootstrap secret to create a one-time clinic code. The secret is never saved in this browser.</p>
+      <label for="ownerBootstrapSecret">Owner setup secret</label>
+      <input id="ownerBootstrapSecret" type="password" autocomplete="off" placeholder="Enter your private setup secret" />
+      <button id="createInviteBtn" type="button">Generate invitation code</button>
+      <div id="ownerInviteResult" role="status" aria-live="polite" style="margin-top:12px;"></div>
+      <button id="ownerBackBtn" class="outline" type="button">Back to public page</button>
+    </section>
+
+
     <div id="netStatus" class="banner online">Checking connection...</div>
     <div class="card" id="clinicRegistrationCard">
       <h2 style="margin:0 0 8px;color:var(--teal);">Register a Clinic</h2>
@@ -176,6 +187,39 @@
 
   <script>
     const API_BASE = window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '';
+
+    const ownerMode = new URLSearchParams(location.search).get('owner') === '1';
+    if (ownerMode) {
+      document.getElementById('ownerInvitePanel').hidden = false;
+      document.querySelector('header > div:last-child').hidden = true;
+      document.querySelectorAll('main > :not(#ownerInvitePanel)').forEach((el) => { el.hidden = true; });
+      document.getElementById('createInviteBtn').addEventListener('click', async () => {
+        const secretInput = document.getElementById('ownerBootstrapSecret');
+        const result = document.getElementById('ownerInviteResult');
+        const button = document.getElementById('createInviteBtn');
+        const secret = secretInput.value;
+        if (!secret.trim()) { result.textContent = 'Enter the private setup secret first.'; return; }
+        if (!API_BASE || !navigator.onLine) { result.textContent = 'Connect to the internet and try again.'; return; }
+        button.disabled = true; button.textContent = 'Creating secure code...'; result.textContent = '';
+        try {
+          const response = await fetch(`${API_BASE}/api/owner/registration-codes`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bootstrap-Secret': secret }, body: JSON.stringify({})
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || data.message || 'Could not create invitation. Check the secret and try again.');
+          const code = data.code || data.invitationCode || data.registrationCode;
+          if (!code) throw new Error('The server did not return an invitation code. Contact support.');
+          const safeCode = String(code).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+          result.innerHTML = '<div class="banner online"><b>Invitation created. Copy this code now; it is shown only once.</b><p style="font-size:22px;font-weight:700;letter-spacing:1px;">' + safeCode + '</p><button id="copyInviteCode" type="button">Copy invitation code</button><p>Expires: ' + String(data.expiresAt || data.expires_at || 'As configured by server').replace(/[&<>"]/g, '') + '</p></div>';
+          document.getElementById('copyInviteCode').addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(String(code)); document.getElementById('copyInviteCode').textContent = 'Copied'; }
+            catch { document.getElementById('copyInviteCode').textContent = 'Select and copy the code above'; }
+          });
+        } catch (error) { result.textContent = String(error.message || 'Invitation generation failed.'); }
+        finally { secretInput.value = ''; button.disabled = false; button.textContent = 'Generate invitation code'; }
+      });
+      document.getElementById('ownerBackBtn').addEventListener('click', () => { location.href = '/'; });
+    }
     const DRAFT_KEY = 'doctor_appointments_offline_drafts';
     const LANG_KEY = 'doctor_appointments_lang';
     const VOICE_KEY = 'doctor_appointments_voice_alerts';
