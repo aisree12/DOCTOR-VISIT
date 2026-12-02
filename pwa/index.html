@@ -475,6 +475,14 @@
     let trackedRef = '';
     let pollTimer = null;
     let selectedOperatingDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    function refreshSelectedOperatingDate() {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      if (!selectedOperatingDate || selectedOperatingDate < today) {
+        selectedOperatingDate = today;
+        document.getElementById('operatingDate').value = today;
+        document.getElementById('dateAvailabilityMessage').textContent = 'Selected appointment date: ' + today;
+      }
+    }
     function availabilityForDate(date, doctorId, hospitalId) {
       return availabilityRanges.find(a => a.doctorId === doctorId && a.hospitalId === hospitalId && a.operatingDate <= date && a.endDate >= date) || null;
     }
@@ -621,6 +629,7 @@
         hospitalsCache = data.hospitals || [];
         doctorsCache = data.doctors || [];
         availabilityRanges = data.availabilityRanges || [];
+        refreshSelectedOperatingDate();
         const sel = document.getElementById('hospitalSelect');
         const params = new URLSearchParams(location.search);
         const preferredHospitalId = sel.value || params.get('hospital') || '';
