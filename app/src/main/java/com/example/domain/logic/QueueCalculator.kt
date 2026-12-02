@@ -32,7 +32,8 @@ object QueueCalculator {
         return appointments
             .filter { it.status == QueueStatus.WAITING }
             .sortedWith(
-                compareByDescending<Appointment> { it.isEmergencyPriority }
+                compareByDescending<Appointment> { it.isPriorityReturn }
+                    .thenByDescending { it.isEmergencyPriority }
                     .thenBy { it.queueNumber }
             )
             .take(limit.coerceAtLeast(0))
