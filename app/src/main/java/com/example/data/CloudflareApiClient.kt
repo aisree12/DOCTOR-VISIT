@@ -4,7 +4,6 @@ import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.BookingType
 import com.example.domain.model.ChamberStatus
 import com.example.domain.model.CloudUsageMetrics
-import com.example.domain.model.Doctor
 import com.example.domain.model.Hospital
 import com.example.domain.model.DoctorLocationStatus
 import com.example.domain.model.PhoneOwner
@@ -20,7 +19,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
-data class ClinicRegistrationResult(val session: StaffSession, val hospital: Hospital, val doctor: Doctor)
+data class ClinicRegistrationResult(val session: StaffSession, val hospital: Hospital)
 
 data class DriveConnectInfo(
     val configured: Boolean,
@@ -99,19 +98,7 @@ class CloudflareApiClient(
                 defaultTokenAdvance = 0,
                 activeSessionName = "Not configured"
             )
-            val doctor = Doctor(
-                id = "pending",
-                hospitalId = hospital.id,
-                name = fullName.trim(),
-                speciality = "Not configured",
-                qualification = "",
-                registrationNumber = "",
-                publishedContactNumber = "",
-                publishContactToPatients = false,
-                locationStatus = DoctorLocationStatus.NOT_CONFIRMED,
-                chamberStatus = ChamberStatus.NOT_CONFIRMED
-            )
-            ClinicRegistrationResult(session, hospital, doctor)
+            ClinicRegistrationResult(session, hospital)
         }
     }
 
