@@ -418,6 +418,12 @@ class MainViewModel(
         _latestConfirmedAppointment.value = appointment
     }
 
+    fun refreshLiveQueue() {
+        viewModelScope.launch {
+            runCatching { repository.refreshFromBackend() }
+        }
+    }
+
     fun findBookingsByQuery(query: String): List<Appointment> {
         val clean = query.trim().lowercase(Locale.US)
         if (clean.isBlank()) return emptyList()
