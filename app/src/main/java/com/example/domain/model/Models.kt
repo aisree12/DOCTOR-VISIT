@@ -202,6 +202,7 @@ data class Appointment(
     val bookingType: BookingType,
     val status: QueueStatus,
     val isEmergencyPriority: Boolean = false,
+    val isPriorityReturn: Boolean = false,
     val feeTotal: Int,
     val tokenPaid: Int,
     val balanceDue: Int,
