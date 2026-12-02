@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -350,7 +353,15 @@ fun QrCodeCard(
     qrSizeDp: Int = 180
 ) {
     val qrBitmap = remember(payload) {
-        QrCodeGenerator.generateQrImageBitmap(payload, 512)
+        if (payload.startsWith("data:image/")) {
+            runCatching {
+                val encoded = payload.substringAfter(",", "")
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        } else {
+            QrCodeGenerator.generateQrImageBitmap(payload, 512)
+        }
     }
     Column(
         modifier = modifier
