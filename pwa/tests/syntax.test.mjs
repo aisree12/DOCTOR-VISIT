@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-test('PWA inline JavaScript and runtime config parse successfully and reflect DOCTOR APPOINTMENTS update', () => {
+test('PWA inline JavaScript and runtime config parse successfully and reflect DOCTOR VISIT identity', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('DOCTOR APPOINTMENTS'), 'expected DOCTOR APPOINTMENTS branding in PWA HTML');
+  assert.ok(html.includes('DOCTOR VISIT'), 'expected DOCTOR VISIT branding in PWA HTML');
   assert.ok(!html.includes('id="windowSelect"'), 'patient arrival window selector must be removed');
   assert.ok(
     html.includes('ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.'),
@@ -21,7 +21,7 @@ test('PWA inline JavaScript and runtime config parse successfully and reflect DO
   const config = fs.readFileSync(new URL('../config.js', import.meta.url), 'utf8');
   assert.doesNotThrow(() => new vm.Script(config, { filename: 'pwa-config.js' }));
   const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
-  assert.equal(manifest.name, 'Doctor Appointments');
+  assert.equal(manifest.name, 'DOCTOR VISIT');
   assert.ok(manifest.icons.some(icon => icon.src === '/icons/doctor-visit.svg'));
   const icon = fs.readFileSync(new URL('../icons/doctor-visit.svg', import.meta.url), 'utf8');
   assert.match(icon, /<svg[\s>]/);
