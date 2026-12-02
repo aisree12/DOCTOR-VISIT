@@ -41,8 +41,15 @@ class DemoClinicRepository(
     private val pilotHospitalId = "hosp_vijayapura_01"
     private val pilotDoctorId = "doc_kulkarni_01"
     private val demoStartReferenceMs = System.currentTimeMillis()
+    private val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-    private val _activeDateIso = MutableStateFlow("2026-12-01")
+    private fun dateIsoOffset(days: Int): String {
+        val calendar = java.util.Calendar.getInstance()
+        calendar.add(java.util.Calendar.DAY_OF_YEAR, days)
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+    }
+
+    private val _activeDateIso = MutableStateFlow(todayIso)
     override val activeDateIso: StateFlow<String> = _activeDateIso.asStateFlow()
 
     private val _activeHospitalId = MutableStateFlow(pilotHospitalId)
@@ -121,7 +128,7 @@ class DemoClinicRepository(
                 sessionStartMinutes = 9 * 60,
                 sessionEndMinutes = 13 * 60,
                 futureLocationOverrides = listOf(
-                    FutureDateStatus("2026-12-03", DoctorLocationStatus.OUT_OF_STATION, "Medical Conference in Hubballi")
+                    FutureDateStatus(dateIsoOffset(2), DoctorLocationStatus.OUT_OF_STATION, "Medical Conference in Hubballi")
                 )
             ),
             Doctor(
@@ -204,7 +211,7 @@ class DemoClinicRepository(
                 bookingRef = "DA-011201-001",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
-                dateIso = "2026-12-01",
+                dateIso = todayIso,
                 queueNumber = 1,
                 patientName = "Basavaraj Patil",
                 mobileNumber = "9845123401",
@@ -234,7 +241,7 @@ class DemoClinicRepository(
                 bookingRef = "DA-011201-002",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
-                dateIso = "2026-12-01",
+                dateIso = todayIso,
                 queueNumber = 2,
                 patientName = "Lakshmi Bai Korawar",
                 mobileNumber = "9741088212",
@@ -264,7 +271,7 @@ class DemoClinicRepository(
                 bookingRef = "DA-011201-003",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
-                dateIso = "2026-12-01",
+                dateIso = todayIso,
                 queueNumber = 3,
                 patientName = "Siddappa Nadagouda",
                 mobileNumber = "9900231145",
@@ -292,7 +299,7 @@ class DemoClinicRepository(
                 bookingRef = "DA-011201-004",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
-                dateIso = "2026-12-01",
+                dateIso = todayIso,
                 queueNumber = 4,
                 patientName = "Sunita Deshpande",
                 mobileNumber = "9449110022",
@@ -322,7 +329,7 @@ class DemoClinicRepository(
                 bookingRef = "DA-011201-005",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
-                dateIso = "2026-12-01",
+                dateIso = todayIso,
                 queueNumber = 5,
                 patientName = "Rameshwarappa Goudar",
                 mobileNumber = "9741088212",
@@ -352,7 +359,7 @@ class DemoClinicRepository(
                 bookingRef = "DA-011201-006",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
-                dateIso = "2026-12-01",
+                dateIso = todayIso,
                 queueNumber = 6,
                 patientName = "Mahadevi Angadi",
                 mobileNumber = "9611442290",
@@ -382,7 +389,7 @@ class DemoClinicRepository(
                 bookingRef = "DA-011201-007",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
-                dateIso = "2026-12-01",
+                dateIso = todayIso,
                 queueNumber = 7,
                 patientName = "Mallikarjun Biradar",
                 mobileNumber = "9880221199",
