@@ -1,0 +1,65 @@
+name: DOCTOR VISIT - Apply D1 Database Migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Choose apply to run the five pending D1 migrations"
+        required: true
+        type: choice
+        options:
+          - cancel
+          - apply
+
+permissions:
+  contents: read
+
+jobs:
+  migrate-d1:
+    if: inputs.confirm == 'apply'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Prepare Cloudflare config safely
+        working-directory: backend
+        env:
+          D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const id = process.env.D1_DATABASE_ID;
+          if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
+            throw new Error('Set the GitHub Actions repository variable CLOUDFLARE_D1_DATABASE_ID to the D1 database UUID before running this workflow.');
+          }
+          const source = fs.readFileSync('wrangler.toml', 'utf8');
+          const placeholder = '<YOUR_CLOUDFLARE_D1_DATABASE_ID>';
+          if (!source.includes(placeholder)) {
+            throw new Error('Expected D1 database ID placeholder was not found; refusing to modify the config.');
+          }
+          fs.writeFileSync('wrangler.ci.toml', source.replace(placeholder, id));
+          for (const file of [
+            'migrations/0001_initial_schema.sql',
+            'migrations/0002_seed_pilot_clinic.sql',
+            'migrations/0003_explicit_unconfirmed_chamber_status.sql',
+            'migrations/0004_clinic_consultation_sessions.sql',
+            'migrations/0005_hospital_upi_qr.sql'
+          ]) {
+            if (!fs.existsSync(file)) throw new Error('Missing migration file: ' + file);
+          }
+          console.log('Cloudflare config prepared. All five migration files are present.');
+          NODE
+
+      - name: Apply D1 migrations only (no Worker or Pages deployment)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          command: d1 migrations apply doctor-visit-db --remote --config wrangler.ci.toml
