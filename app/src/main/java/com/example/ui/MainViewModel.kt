@@ -594,6 +594,7 @@ class MainViewModel(
         repository.completeConsultation(appointmentId)
 
     fun markAbsent(appointmentId: String) = repository.markAbsent(appointmentId)
+    fun markPatientReturnedPriority(appointmentId: String) = repository.markPatientReturnedPriority(appointmentId)
     fun cancelAppointment(appointmentId: String) = repository.cancelAppointment(appointmentId)
     fun toggleEmergencyPriority(appointmentId: String) = repository.toggleEmergencyPriority(appointmentId)
 
