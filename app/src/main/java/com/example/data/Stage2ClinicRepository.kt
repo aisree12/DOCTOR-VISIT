@@ -819,7 +819,8 @@ class Stage2ClinicRepository(
         hospitalId: String,
         username: String,
         fullName: String,
-        password: String
+        password: String,
+        setupSecret: String
     ): Result<StaffSession> {
         val cleanUser = username.trim().lowercase(Locale.US)
         val cleanName = fullName.trim()
@@ -828,7 +829,7 @@ class Stage2ClinicRepository(
         }
 
         if (apiClient.isConfigured && isOnline.value) {
-            val res = apiClient.bootstrapAdmin(hospitalId, cleanUser, cleanName, password)
+            val res = apiClient.bootstrapAdmin(hospitalId, cleanUser, cleanName, password, setupSecret)
             res.onSuccess { session ->
                 _staffSession.value = session
                 _adminClaimRequired.value = false
