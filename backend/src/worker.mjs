@@ -199,6 +199,41 @@ function indiaOperatingDate() {
   }).format(new Date());
 }
 
+function indiaClockMinutes() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date());
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value || 0);
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value || 0);
+  return hour * 60 + minute;
+}
+
+function operatingDayOfWeek(dateIso) {
+  const [year, month, day] = dateIso.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
+function legacyArrivalWindowForSession(startMinutes) {
+  if (startMinutes < 12 * 60) return 'MORNING_LATE';
+  if (startMinutes < 18 * 60) return 'EVENING_EARLY';
+  return 'EVENING_LATE';
+}
+
+async function selectDoctorSession(db, hospitalId, doctorId, operatingDate) {
+  const dayOfWeek = operatingDayOfWeek(operatingDate);
+  const result = await db.prepare(
+    'SELECT id, session_name, start_minutes, end_minutes FROM doctor_schedules ' +
+    'WHERE hospital_id = ? AND doctor_id = ? AND day_of_week = ? AND active = 1 ' +
+    'ORDER BY start_minutes ASC'
+  ).bind(hospitalId, doctorId, dayOfWeek).all();
+  const sessions = result.results || [];
+  if (!sessions.length) return null;
+
+  const today = indiaOperatingDate();
+  const nowMinutes = operatingDate === today ? indiaClockMinutes() : -1;
+  return sessions.find((session) => Number(session.end_minutes) > nowMinutes) || null;
+}
+
 function normalizeEnv(env = {}) {
   return {
     ...env,
@@ -616,7 +651,8 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const hospitalId = String(body.hospitalId || '').trim();
   const doctorId = String(body.doctorId || '').trim();
   const operatingDate = String(body.operatingDate || '').trim();
-  const arrivalWindow = String(body.arrivalWindow || 'MORNING_LATE').trim();
+  // Patient time-slot input is intentionally ignored. The clinic's configured session is authoritative.
+  const requestedArrivalWindow = String(body.arrivalWindow || 'MORNING_LATE').trim();
   const patientName = String(body.patientName || '').trim();
   const mobileNumber = String(body.mobileNumber || '').replace(/\D/g, '');
   const phoneOwner = body.phoneOwner === 'FAMILY_MEMBER' ? 'FAMILY_MEMBER' : 'PATIENT_OWN';
@@ -635,8 +671,8 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   if (!hospitalId || !doctorId || !/^\d{4}-\d{2}-\d{2}$/.test(operatingDate)) {
     return jsonResponse({ error: 'Valid hospitalId, doctorId, and operatingDate (YYYY-MM-DD) required' }, 400, request, env);
   }
-  if (!ARRIVAL_WINDOWS[arrivalWindow]) {
-    return jsonResponse({ error: 'Invalid arrivalWindow' }, 400, request, env);
+  if (requestedArrivalWindow && requestedArrivalWindow.length > 40) {
+    return jsonResponse({ error: 'Invalid legacy arrivalWindow value' }, 400, request, env);
   }
   if (patientName.length < 2 || mobileNumber.length !== 10 || villagePlace.length < 2) {
     return jsonResponse({ error: 'Invalid patient details: name, 10-digit mobile, and village are required' }, 400, request, env);
@@ -646,7 +682,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   if (idempotencyKey) {
     const existing = await db
       .prepare(
-        'SELECT a.id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.booking_type, ' +
+        'SELECT a.id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.session_name, a.session_start_minutes, a.session_end_minutes, a.booking_type, ' +
         'q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
         'FROM appointments a ' +
         'JOIN queue_entries q ON q.appointment_id = a.id ' +
@@ -665,6 +701,19 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   if (!hospital || !doctor) {
     return jsonResponse({ error: 'Hospital or doctor not found' }, 404, request, env);
   }
+
+  const selectedSession = await selectDoctorSession(db, hospitalId, doctorId, operatingDate);
+  if (!selectedSession) {
+    return jsonResponse({
+      error: 'NO_SESSIONS_AVAILABLE',
+      message: 'The clinic has no configured consultation session remaining for this date.'
+    }, 409, request, env);
+  }
+  const sessionId = String(selectedSession.id);
+  const sessionName = String(selectedSession.session_name);
+  const sessionStartMinutes = Number(selectedSession.start_minutes);
+  const sessionEndMinutes = Number(selectedSession.end_minutes);
+  const arrivalWindow = legacyArrivalWindowForSession(sessionStartMinutes);
 
   const settings = await db.prepare('SELECT * FROM hospital_settings WHERE hospital_id = ?').bind(hospitalId).first();
   const avail = await db
@@ -711,8 +760,8 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
 
       await db
         .prepare(
-          'INSERT INTO appointments (id, hospital_id, doctor_id, patient_id, booking_ref, qr_verification_token, idempotency_key, operating_date, arrival_window, booking_type, notes, created_by_staff_id, created_at) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO appointments (id, hospital_id, doctor_id, patient_id, booking_ref, qr_verification_token, idempotency_key, operating_date, arrival_window, session_id, session_name, session_start_minutes, session_end_minutes, booking_type, notes, created_by_staff_id, created_at) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .bind(
           appointmentId,
@@ -724,6 +773,10 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
           idempotencyKey,
           operatingDate,
           arrivalWindow,
+          sessionId,
+          sessionName,
+          sessionStartMinutes,
+          sessionEndMinutes,
           bookingType,
           notes,
           session?.staff_user_id || null,
@@ -731,7 +784,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
         )
         .run();
 
-      const initialEta = ARRIVAL_WINDOWS[arrivalWindow].startMinutes;
+      const initialEta = sessionStartMinutes;
       await db
         .prepare(
           'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, updated_at) ' +
@@ -765,7 +818,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
 
   const created = await db
     .prepare(
-      'SELECT a.id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.booking_type, ' +
+      'SELECT a.id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.session_name, a.session_start_minutes, a.session_end_minutes, a.booking_type, ' +
       'q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
       'FROM appointments a ' +
       'JOIN queue_entries q ON q.appointment_id = a.id ' +
@@ -1666,7 +1719,7 @@ async function recalculateAndPersistQueue(db, { hospitalId, doctorId, operatingD
     .first();
   const entriesRes = await db
     .prepare(
-      'SELECT q.id, q.queue_number, q.status, q.is_emergency_priority, a.arrival_window ' +
+      'SELECT q.id, q.queue_number, q.status, q.is_emergency_priority, a.arrival_window, a.session_id, a.session_start_minutes, a.session_end_minutes ' +
       'FROM queue_entries q JOIN appointments a ON a.id = q.appointment_id ' +
       'WHERE q.hospital_id = ? AND q.doctor_id = ? AND q.operating_date = ?'
     )
@@ -1679,7 +1732,8 @@ async function recalculateAndPersistQueue(db, { hospitalId, doctorId, operatingD
     delayMinutes: Number(avail?.delay_minutes || 0),
     breakActive: Number(avail?.break_active || 0) === 1,
     breakMinutes: Number(avail?.break_minutes || 0),
-    chamberStatus: avail?.chamber_status || 'NOT_CONFIRMED'
+    chamberStatus: avail?.chamber_status || 'NOT_CONFIRMED',
+    currentClockMinutes: indiaClockMinutes()
   });
 
   const now = new Date().toISOString();
@@ -1708,6 +1762,9 @@ function formatBookingResponse(row) {
     qrVerificationToken: row.qr_verification_token,
     operatingDate: row.operating_date,
     arrivalWindow: row.arrival_window,
+    sessionName: row.session_name || '',
+    sessionStartMinutes: Number(row.session_start_minutes || 0),
+    sessionEndMinutes: Number(row.session_end_minutes || 0),
     bookingType: row.booking_type,
     queueNumber: Number(row.queue_number),
     status: row.status,
