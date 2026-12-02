@@ -82,6 +82,7 @@ interface ClinicRepository {
     fun startConsultation(appointmentId: String): Result<Unit>
     fun completeConsultation(appointmentId: String): Result<Unit>
     fun markAbsent(appointmentId: String)
+    fun markPatientReturnedPriority(appointmentId: String)
     fun cancelAppointment(appointmentId: String)
     fun toggleEmergencyPriority(appointmentId: String)
     fun updateAppointmentQueueAndTiming(
