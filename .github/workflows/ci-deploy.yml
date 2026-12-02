@@ -35,19 +35,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy Worker and apply D1 migrations
+      - name: Apply D1 migrations
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: backend
-          command: d1 migrations apply doctor-visit-db --remote && wrangler deploy
-      - name: Ensure PWA Pages project exists
+          command: d1 migrations apply doctor-visit-db --remote
+      - name: Deploy Worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages project create doctor-visit-pwa --production-branch main || true
+          workingDirectory: backend
+          command: deploy
+      - name: Ensure PWA Pages project exists
+        uses: cloudflare/wrangler-action@v3
+        continue-on-error: true
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create doctor-visit-pwa --production-branch main
       - name: Deploy patient PWA
         uses: cloudflare/wrangler-action@v3
         with:
