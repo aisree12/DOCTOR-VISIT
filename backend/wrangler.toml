@@ -4,8 +4,8 @@ compatibility_date = "2025-10-01"
 
 [vars]
 # Non-secret runtime configuration. Set sensitive secrets via `wrangler secret put`.
-APP_BASE_URL = "<YOUR_CLOUDFLARE_PAGES_OR_WORKER_URL>"
-ALLOWED_ORIGINS = "<YOUR_CLOUDFLARE_PAGES_ORIGIN>"
+APP_BASE_URL = "https://doctor-visit-pwa.pages.dev"
+ALLOWED_ORIGINS = "https://doctor-visit-pwa.pages.dev"
 D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
 
 [[d1_databases]]
