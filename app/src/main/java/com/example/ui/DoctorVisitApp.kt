@@ -348,6 +348,7 @@ fun DoctorVisitApp(
                                                 appointments = state.activeAppointments,
                                                 initialHighlightedRef = state.latestConfirmedAppointment?.bookingRef,
                                                 onSearch = viewModel::findBookingsByQuery,
+                                                onRefreshQueue = viewModel::refreshLiveQueue,
                                                 onViewReceipt = { appt ->
                                                     viewModel.selectAppointmentForReceipt(appt)
                                                     navController.navigate(PatientRoutes.CONFIRMATION)
