@@ -11,5 +11,5 @@ D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
 [[d1_databases]]
 binding = "DB"
 database_name = "doctor-visit-db"
-database_id = "<YOUR_CLOUDFLARE_D1_DATABASE_ID>"
+database_id = "902196f6-2827-40bb-9c21-666b272d8eaf"
 migrations_dir = "migrations"
