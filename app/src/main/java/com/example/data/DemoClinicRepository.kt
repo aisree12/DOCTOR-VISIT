@@ -713,11 +713,22 @@ class DemoClinicRepository : ClinicRepository {
     }
 
     override fun updateHospitalConfig(hospital: Hospital) {
-        _hospitals.value = _hospitals.value.map { if (it.id == hospital.id) hospital else it }
+        val current = _hospitals.value
+        _hospitals.value = if (current.any { it.id == hospital.id }) {
+            current.map { if (it.id == hospital.id) hospital else it }
+        } else {
+            current + hospital
+        }
+        if (_activeHospitalId.value.isBlank()) _activeHospitalId.value = hospital.id
     }
 
     override fun updateDoctorProfile(doctor: Doctor) {
-        _doctors.value = _doctors.value.map { if (it.id == doctor.id) doctor else it }
+        val current = _doctors.value
+        _doctors.value = if (current.any { it.id == doctor.id }) {
+            current.map { if (it.id == doctor.id) doctor else it }
+        } else {
+            current + doctor
+        }
     }
 
     override fun toggleStaffPermission(
