@@ -870,6 +870,7 @@ async function handlePublicQueueLookup(request, url, db, env) {
       villagePlace: r.village_place,
       operatingDate: r.operating_date,
       arrivalWindow: r.arrival_window,
+      sessionName: r.session_name || '',
       queueNumber: Number(r.queue_number),
       status: r.status,
       estimatedConsultMinutes: Number(r.estimated_consult_minutes),
@@ -885,7 +886,7 @@ async function handlePublicQrVerify(request, url, db, env) {
   }
   const row = await db
     .prepare(
-      'SELECT a.booking_ref, a.hospital_id, a.operating_date, a.arrival_window, q.queue_number, q.status ' +
+      'SELECT a.*, q.queue_number, q.status ' +
       'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
       'WHERE a.qr_verification_token = ? OR UPPER(a.booking_ref) = UPPER(?)'
     )
@@ -902,6 +903,7 @@ async function handlePublicQrVerify(request, url, db, env) {
     hospitalId: row.hospital_id,
     operatingDate: row.operating_date,
     arrivalWindow: row.arrival_window,
+    sessionName: row.session_name || '',
     queueNumber: Number(row.queue_number),
     status: row.status
   }, 200, request, env);
