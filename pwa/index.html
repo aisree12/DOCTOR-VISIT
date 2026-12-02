@@ -168,6 +168,16 @@
           </div>
         </div>
       </div>
+      <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
+        <b>Pay directly to the clinic (optional)</b>
+        <p id="paymentQrHelp" style="font-size:13px;color:var(--muted);margin:6px 0;">Tap the QR code to open a UPI app available on your phone. You can also scan it from another device.</p>
+        <a id="paymentUpiLink" href="#" style="display:inline-block;max-width:100%;" aria-label="Open UPI payment app">
+          <img id="paymentQrImage" alt="Clinic UPI payment QR code" style="width:190px;height:190px;object-fit:contain;background:white;border:1px solid var(--border);border-radius:12px;padding:8px;" />
+        </a>
+        <canvas id="generatedPaymentQr" width="220" height="220" hidden></canvas>
+        <div id="paymentQrDetails" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
+        <p style="font-size:12px;color:var(--muted);">After paying, keep your UPI confirmation. The receptionist will check the payment in the clinic account when you arrive. Cash is also accepted.</p>
+      </div>
       <div class="row">
         <div>
           <label id="patientNameLabel" for="patientName">Patient Full Name</label>
@@ -571,6 +581,39 @@
     window.addEventListener('offline', updateOnlineBanner);
     applyTranslations();
 
+
+    function renderPaymentQr() {
+      const panel = document.getElementById('paymentQrPanel');
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const hosp = hospitalsCache.find(h => h.id === hospitalId);
+      const upiId = String(hosp?.upiId || '').trim();
+      if (!hosp || !upiId) { panel.hidden = true; return; }
+      const recipient = String(hosp.upiRecipientName || hosp.name || 'Clinic').trim();
+      const amount = Math.max(0, Number(hosp.consultationFeeRupees || 0));
+      const upiUri = 'upi://pay?pa=' + encodeURIComponent(upiId) +
+        '&pn=' + encodeURIComponent(recipient) +
+        (amount > 0 ? '&am=' + encodeURIComponent(amount.toFixed(2)) : '') +
+        '&cu=INR&tn=' + encodeURIComponent('Clinic consultation');
+      const link = document.getElementById('paymentUpiLink');
+      link.href = upiUri;
+      const image = document.getElementById('paymentQrImage');
+      const uploaded = String(hosp.upiQrPayload || '');
+      if (uploaded.startsWith('data:image/')) {
+        image.src = uploaded;
+        image.hidden = false;
+        document.getElementById('generatedPaymentQr').hidden = true;
+      } else if (window.QRCode && QRCode.toDataURL) {
+        QRCode.toDataURL(upiUri, { width: 220, margin: 1 }, (err, dataUrl) => {
+          if (!err && dataUrl) { image.src = dataUrl; image.hidden = false; }
+        });
+      } else {
+        image.hidden = true;
+      }
+      document.getElementById('paymentQrDetails').textContent =
+        recipient + ' · ' + upiId + (amount > 0 ? ' · ₹' + amount : '');
+      panel.hidden = false;
+    }
+
     async function loadHospitals() {
       try {
         const res = await fetch(`${API_BASE}/api/public/hospitals`);
@@ -586,6 +629,7 @@
         updateSessionNotice();
         renderBookingCalendar();
         renderClinicQr();
+        renderPaymentQr();
         const doc=doctorsCache.find(d=>d.hospitalId===sel.value);
         const status=document.getElementById('doctorLiveStatus');
         if(status && doc){
@@ -600,7 +644,7 @@
         // Offline fallback notice without inventing confirmed queue numbers
       }
     }
-    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderClinicQr(); });
+    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderClinicQr(); renderPaymentQr(); });
     loadHospitals();
     setInterval(loadHospitals, 15000);
 
