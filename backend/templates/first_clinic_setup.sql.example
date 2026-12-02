@@ -71,20 +71,15 @@ INSERT INTO doctor_locations (
   1
 );
 
+-- Example: two separate sessions on Monday (14:00–16:00 and 18:00–20:00).
+-- Repeat the rows for each weekday the doctor works. Patients never select a session;
+-- the booking service assigns the next available session automatically.
 INSERT INTO doctor_schedules (
   id, hospital_id, doctor_id, day_of_week, session_name,
   start_minutes, end_minutes, extended_minutes, active
-) VALUES (
-  'REPLACE_SCHEDULE_ID',
-  'REPLACE_HOSPITAL_ID',
-  'REPLACE_DOCTOR_ID',
-  1,
-  'REPLACE_SESSION_NAME',
-  540,
-  780,
-  0,
-  1
-);
+) VALUES
+  ('REPLACE_MONDAY_AFTERNOON_SESSION_ID', 'REPLACE_HOSPITAL_ID', 'REPLACE_DOCTOR_ID', 1, 'Afternoon', 840, 960, 0, 1),
+  ('REPLACE_MONDAY_EVENING_SESSION_ID', 'REPLACE_HOSPITAL_ID', 'REPLACE_DOCTOR_ID', 1, 'Evening', 1080, 1200, 0, 1);
 
 INSERT INTO hospital_settings (
   hospital_id, retention_policy_days, allow_reception_out_of_station_override,
