@@ -96,6 +96,7 @@ data class AppStrings(
     val chamberInChamber: String,
     val chamberPaused: String,
     val chamberDelayed: String,
+    val chamberNotConfirmed: String,
     val outOfStationBookingWarning: String,
     val pausedBookingWarning: String,
     val delayedNoticeBanner: String,
@@ -135,6 +136,7 @@ data class AppStrings(
     val errVillageRequired: String,
     val errBookingBlockedOutOfStation: String,
     val errBookingBlockedPaused: String,
+    val errBookingBlockedChamberNotConfirmed: String,
 
     // Confirmation & Receipt
     val bookingConfirmedTitle: String,
@@ -339,6 +341,7 @@ data class AppStrings(
         ChamberStatus.IN_CHAMBER_ACTIVE -> chamberInChamber
         ChamberStatus.PAUSED_NOT_IN_CHAMBER -> chamberPaused
         ChamberStatus.DELAYED -> chamberDelayed
+        ChamberStatus.NOT_CONFIRMED -> chamberNotConfirmed
     }
 
     fun bookingTypeText(type: BookingType): String = when (type) {

@@ -131,27 +131,40 @@ fun DoctorDashboardScreen(
         ) {
             item {
                 Column(
-                    modifier = Modifier.widthIn(max = 1040.dp),
+                    modifier = Modifier.widthIn(max = 1040.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Top Summary Header
+                    // Responsive header: identity always gets the full card width.
                     ClinicSurfaceCard {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(strings.doctorDashboardTitle, style = MaterialTheme.typography.labelMedium, color = MutedSage)
-                                Text(doctor.name, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
-                                Text("${hospital.name} • $activeDateIso", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(strings.doctorDashboardTitle, style = MaterialTheme.typography.labelLarge, color = MutedSage)
+                                Text(
+                                    doctor.name,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = DeepTeal
+                                )
+                                Text(
+                                    hospital.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = SecondaryInk
+                                )
+                                Text(activeDateIso, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
                                 if (signedInStaffName.isNotBlank()) {
                                     Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
                                 }
                             }
-                            Row(
+                            HorizontalDivider(color = SubtleDivider)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 StatPill(strings.waitingCountLabel, "${waitingQueue.size}", TealTint, DeepTeal)
                                 StatPill(strings.completedCountLabel, "$completedCount", SageTint, MutedSage)
@@ -160,11 +173,12 @@ fun DoctorDashboardScreen(
                                     modifier = Modifier.height(42.dp).testTag("doc_logout_btn")
                                 ) {
                                     Icon(Icons.Filled.Logout, contentDescription = strings.logoutBtn, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.logoutBtn)
                                 }
                             }
+                            DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
                     }
 
                     if (isWide) {
@@ -478,12 +492,14 @@ private fun DoctorQuickControlsCard(
                                 ChamberStatus.IN_CHAMBER_ACTIVE -> Icons.Filled.CheckCircle
                                 ChamberStatus.PAUSED_NOT_IN_CHAMBER -> Icons.Filled.PauseCircle
                                 ChamberStatus.DELAYED -> Icons.Filled.Schedule
+                                ChamberStatus.NOT_CONFIRMED -> Icons.Filled.HelpOutline
                             },
                             contentDescription = null,
                             tint = when (ch) {
                                 ChamberStatus.IN_CHAMBER_ACTIVE -> MutedSage
                                 ChamberStatus.PAUSED_NOT_IN_CHAMBER -> RestrainedCoral
                                 ChamberStatus.DELAYED -> DelayAmber
+                                ChamberStatus.NOT_CONFIRMED -> SecondaryInk
                             },
                             modifier = Modifier.size(16.dp)
                         )
@@ -494,6 +510,7 @@ private fun DoctorQuickControlsCard(
                             ChamberStatus.IN_CHAMBER_ACTIVE -> SageTint
                             ChamberStatus.PAUSED_NOT_IN_CHAMBER -> CoralTint
                             ChamberStatus.DELAYED -> AmberTint
+                            ChamberStatus.NOT_CONFIRMED -> TealTint
                         }
                     )
                 )

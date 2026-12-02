@@ -127,6 +127,7 @@ fun AdminScreen(
     var retentionText by remember(hospital.id) { mutableStateOf(hospital.retentionPolicyDays.toString()) }
     var upiId by remember(hospital.id) { mutableStateOf(hospital.upiId) }
     var upiRecipient by remember(hospital.id) { mutableStateOf(hospital.upiRecipientName) }
+    var qrPayload by remember(hospital.id) { mutableStateOf(hospital.upiQrPayload) }
 
     var docName by remember(doctor.id) { mutableStateOf(doctor.name) }
     var docSpec by remember(doctor.id) { mutableStateOf(doctor.speciality) }
@@ -213,28 +214,58 @@ fun AdminScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(value = docSpec, onValueChange = { docSpec = it; savedBanner = false }, label = { Text(strings.specialityField) }, modifier = Modifier.fillMaxWidth())
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = feeText,
-                            onValueChange = { if (it.all(Char::isDigit)) { feeText = it; savedBanner = false } },
-                            label = { Text(strings.feeField) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = tokenText,
-                            onValueChange = { if (it.all(Char::isDigit)) { tokenText = it; savedBanner = false } },
-                            label = { Text(strings.tokenAdvanceField) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    OutlinedTextField(
+                        value = feeText,
+                        onValueChange = { if (it.all(Char::isDigit)) { feeText = it; savedBanner = false } },
+                        label = { Text(strings.feeField) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_consultation_fee_input")
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = tokenText,
+                        onValueChange = { if (it.all(Char::isDigit)) { tokenText = it; savedBanner = false } },
+                        label = { Text(strings.tokenAdvanceField) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_token_advance_input")
+                    )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(strings.upiConfigSection, style = MaterialTheme.typography.titleSmall, color = DeepTeal)
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(value = upiId, onValueChange = { upiId = it; savedBanner = false }, label = { Text(strings.upiIdField) }, modifier = Modifier.fillMaxWidth())
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(value = upiRecipient, onValueChange = { upiRecipient = it; savedBanner = false }, label = { Text(strings.upiRecipientField) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = upiRecipient,
+                        onValueChange = { upiRecipient = it; savedBanner = false },
+                        label = { Text(strings.upiRecipientField) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("UPI QR code data (paste the UPI payment link or QR payload)", style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+                    OutlinedTextField(
+                        value = qrPayload,
+                        onValueChange = { qrPayload = it; savedBanner = false },
+                        placeholder = { Text("upi://pay?pa=yourid@bank&pn=Clinic") },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth().testTag("admin_upi_qr_payload_input")
+                    )
+                    Text(
+                        "You can replace or clear this value later. Staff must verify every payment in the clinic bank account.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryInk
+                    )
+                    if (qrPayload.isNotBlank()) {
+                        QrCodeCard(
+                            payload = qrPayload,
+                            caption = "Clinic UPI payment QR preview",
+                            modifier = Modifier.fillMaxWidth(),
+                            qrSizeDp = 160
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = {
@@ -246,8 +277,9 @@ fun AdminScreen(
                                     contactNumber = contactPhone.trim().ifBlank { hospital.contactNumber },
                                     consultationFee = feeText.toIntOrNull() ?: hospital.consultationFee,
                                     defaultTokenAdvance = tokenText.toIntOrNull() ?: hospital.defaultTokenAdvance,
-                                    upiId = upiId.trim().ifBlank { hospital.upiId },
-                                    upiRecipientName = upiRecipient.trim().ifBlank { hospital.upiRecipientName },
+                                    upiId = upiId.trim(),
+                                    upiRecipientName = upiRecipient.trim(),
+                                    upiQrPayload = qrPayload.trim(),
                                     retentionPolicyDays = (retentionText.toIntOrNull() ?: hospital.retentionPolicyDays).coerceAtLeast(30)
                                 )
                             )

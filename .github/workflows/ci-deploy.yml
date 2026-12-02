@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: '22'
       - name: Run Cloudflare Worker & D1 Tests
-        run: node --test backend/tests/worker.test.mjs
+        run: node --test backend/tests/worker.test.mjs pwa/tests/*.test.mjs
 
   test-android:
     runs-on: ubuntu-latest
@@ -26,8 +26,20 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Create temporary CI debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Run Android Unit Tests & Build Debug APK
         run: gradle :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload debug APK for pilot testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: doctor-visit-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 3
 
   deploy-cloudflare:
     needs: [test-backend, test-android]

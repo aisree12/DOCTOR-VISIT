@@ -307,6 +307,7 @@ fun DoctorStatusSummaryRow(
         ChamberStatus.IN_CHAMBER_ACTIVE -> Triple(SageTint, MutedSage, Icons.Filled.CheckCircle)
         ChamberStatus.PAUSED_NOT_IN_CHAMBER -> Triple(CoralTint, RestrainedCoral, Icons.Filled.PauseCircle)
         ChamberStatus.DELAYED -> Triple(AmberTint, DelayAmber, Icons.Filled.Schedule)
+        ChamberStatus.NOT_CONFIRMED -> Triple(TealTint, SecondaryInk, Icons.Filled.HelpOutline)
     }
 
     FlowRow(

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createWorkerHandler } from '../src/worker.mjs';
+import { checkAvailabilityForBooking } from '../src/queueEngine.mjs';
 
 function createD1Adapter(sqliteDb) {
   return {
@@ -30,17 +31,28 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
-function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
+function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
-  const seedSql = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
+  const rolesMigration = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
+  const testSeedSql = fs.readFileSync(path.resolve('backend/tests/fixtures/seed_test_clinics.sql'), 'utf8');
+  const chamberStatusMigration = fs.readFileSync(path.resolve('backend/migrations/0003_explicit_unconfirmed_chamber_status.sql'), 'utf8');
+  const consultationSessionsMigration = fs.readFileSync(path.resolve('backend/migrations/0004_clinic_consultation_sessions.sql'), 'utf8');
+  const hospitalUpiQrMigration = fs.readFileSync(path.resolve('backend/migrations/0005_hospital_upi_qr.sql'), 'utf8');
   sqlite.exec(schemaSql);
-  sqlite.exec(seedSql);
+  sqlite.exec(rolesMigration);
+  sqlite.exec(chamberStatusMigration);
+  sqlite.exec(consultationSessionsMigration);
+  sqlite.exec(hospitalUpiQrMigration);
+  sqlite.exec(testSeedSql);
+  // Booking-flow integration tests use an explicitly published active status for the pilot date.
+  sqlite.exec(`INSERT INTO doctor_availability (id, hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, break_active, break_minutes, delay_minutes, blocked_reason, updated_at) VALUES ('test_avail_vjp_20261201', 'hosp_vijayapura_01', 'doc_kulkarni_01', '2026-12-01', '2026-12-01', 'IN_TOWN', 'IN_CHAMBER_ACTIVE', 1, 0, 0, 0, 0, '', '2026-12-01T00:00:00Z')`);
 
   const env = {
     DB: createD1Adapter(sqlite),
     SESSION_SIGNING_SECRET: 'test-session-signing-secret-32-bytes-minimum',
     DRIVE_TOKEN_ENCRYPTION_KEY: 'test-drive-aes-encryption-key-32bytes',
+    ...(withBootstrapSecret ? { BOOTSTRAP_SETUP_SECRET: 'test-bootstrap-secret-with-32-characters' } : {}),
     ALLOWED_ORIGINS: 'https://doctorvisit.pages.dev',
     D1_SOFT_ROW_WARNING_THRESHOLD: '400000',
     ...(withGoogleOAuth
@@ -53,10 +65,11 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
   };
 
   const worker = createWorkerHandler({ fetchImpl });
-  const callApi = async (method, urlPath, { body = null, token = null } = {}) => {
+  const callApi = async (method, urlPath, { body = null, token = null, bootstrapHeader = true } = {}) => {
     const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
     if (body !== null) headers['Content-Type'] = 'application/json';
     if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (urlPath === '/api/auth/bootstrap-admin' && bootstrapHeader) headers['X-Bootstrap-Secret'] = env.BOOTSTRAP_SETUP_SECRET;
     const req = new Request(`https://api.doctorvisit.test${urlPath}`, {
       method,
       headers,
@@ -71,6 +84,101 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true } = {}) {
 
   return { sqlite, env, worker, callApi };
 }
+
+
+
+
+test('Public directory does not infer location or chamber status when no status has been published', async () => {
+  const { callApi } = setupTestEnv();
+  const result = await callApi('GET', '/api/public/hospitals');
+  assert.equal(result.status, 200);
+  const doctor = result.json.doctors.find(item => item.id === 'doc_kulkarni_01');
+  assert.ok(doctor);
+  assert.equal(doctor.locationStatus, 'NOT_CONFIRMED');
+  assert.equal(doctor.chamberStatus, 'NOT_CONFIRMED');
+});
+
+test('Hospital administrator can replace UPI details and payment QR without changing booking QR', async () => {
+  const { callApi } = setupTestEnv();
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'upi_admin',
+      fullName: 'Clinic Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(claim.status, 201);
+
+  const update = await callApi('PUT', '/api/admin/hospital', {
+    token: claim.json.token,
+    body: {
+      name: 'Sri Siddheshwara Clinic',
+      branchPlace: 'Station Road, Vijayapura',
+      address: 'Near Gandhi Chowk, Vijayapura',
+      contactNumber: '+91 8352 250142',
+      upiId: 'newclinic@sbi',
+      upiRecipientName: 'Clinic New Account',
+      upiQrPayload: 'upi://pay?pa=newclinic@sbi&pn=Clinic%20New%20Account',
+      consultationFeeRupees: 350,
+      defaultTokenAdvanceRupees: 100,
+      retentionPolicyDays: 365
+    }
+  });
+  assert.equal(update.status, 200);
+
+  const directory = await callApi('GET', '/api/public/hospitals');
+  assert.equal(directory.status, 200);
+  const hospital = directory.json.hospitals.find(item => item.id === 'hosp_vijayapura_01');
+  assert.equal(hospital.upiId, 'newclinic@sbi');
+  assert.equal(hospital.upiRecipientName, 'Clinic New Account');
+  assert.equal(hospital.upiQrPayload, 'upi://pay?pa=newclinic@sbi&pn=Clinic%20New%20Account');
+  assert.match(hospital.qrPayload, /^DOCTORVISIT:HOSPITAL:/);
+});
+
+test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
+  const result = checkAvailabilityForBooking({
+    schedule_visible: 1,
+    is_holiday_or_leave: 0,
+    location_status: 'NOT_CONFIRMED',
+    chamber_status: 'NOT_CONFIRMED'
+  }, {}, false);
+  assert.equal(result.allowed, false);
+  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+});
+
+test('Patient booking is blocked when no doctor availability row exists', () => {
+  const result = checkAvailabilityForBooking(null, {}, false);
+  assert.equal(result.allowed, false);
+  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+  assert.equal(checkAvailabilityForBooking(null, {}, true).allowed, true);
+});
+
+test('Public patient queue lookup is rate limited per client IP', async () => {
+  const { callApi } = setupTestEnv();
+  let last;
+  for (let i = 0; i < 21; i += 1) {
+    last = await callApi('GET', '/api/public/queue/lookup?hospitalId=hosp_vijayapura_01&query=UNKNOWN' + i + '&date=2026-12-02');
+  }
+  assert.equal(last.status, 429);
+  assert.match(last.json.error, /Too many queue lookup requests/);
+});
+
+test('Bootstrap setup secret is accepted only from the dedicated request header', async () => {
+  const { callApi } = setupTestEnv();
+  const result = await callApi('POST', '/api/auth/bootstrap-admin', {
+    bootstrapHeader: false,
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'header_only_admin',
+      fullName: 'Header Only Admin',
+      password: 'StrongPassword#2026',
+      setupSecret: 'test-bootstrap-secret-with-32-characters'
+    }
+  });
+  assert.equal(result.status, 403);
+  assert.match(result.json.error, /Invalid bootstrap setup secret/);
+});
 
 test('Staff bootstrap, login, logout, password reset, and Hospital A vs Hospital B isolation', async () => {
   const { callApi } = setupTestEnv();
@@ -451,4 +559,19 @@ test('Per-hospital Google Drive OAuth, hierarchical upload, network failure pend
   assert.equal(usageRes.status, 200);
   assert.equal(usageRes.json.activeQueueCount, 0);
   assert.equal(usageRes.json.savedRegistersCount, 1);
+});
+
+
+test('Administrator bootstrap is closed when its one-time setup secret is not configured', async () => {
+  const { callApi } = setupTestEnv({ withBootstrapSecret: false });
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'admin_vjp',
+      fullName: 'Clinic Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(claim.status, 503);
+  assert.match(claim.json.error, /BOOTSTRAP_SETUP_SECRET/);
 });

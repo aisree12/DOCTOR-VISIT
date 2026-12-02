@@ -430,7 +430,7 @@ object DailyRegisterPdfGenerator {
         y += 16f
         canvas.drawText("${strings.selectDateLabel}: ${appointment.dateIso}", 28f, y, textPaint)
         y += 16f
-        canvas.drawText("${strings.arrivalWindowLabel}: ${appointment.arrivalWindow.rangeLabel}", 28f, y, textPaint)
+        canvas.drawText("${strings.arrivalWindowLabel}: ${appointment.sessionName.ifBlank { appointment.arrivalWindow.rangeLabel }}", 28f, y, textPaint)
         y += 16f
         canvas.drawText(
             "${strings.estimatedConsultTimeLabel}: ~${QueueCalculator.formatMinutesToClock(appointment.estimatedConsultMinutes)}",

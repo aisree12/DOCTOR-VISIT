@@ -31,6 +31,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -237,6 +238,23 @@ fun DoctorVisitApp(
                             strings = strings,
                             onRetrySync = viewModel::retryPendingBookingDrafts
                         )
+                        if (!state.backendConfigured) {
+                            Surface(
+                                color = TealTint,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = when (state.language) {
+                                        com.example.domain.model.AppLanguage.KANNADA -> "ಡೆಮೊ ಮೋಡ್: ಬ್ಯಾಕ್‌ಎಂಡ್ URL ಹೊಂದಿಸಲಾಗಿಲ್ಲ. ನೈಜ ರೋಗಿಗಳ ಮಾಹಿತಿಯನ್ನು ನಮೂದಿಸಬೇಡಿ."
+                                        com.example.domain.model.AppLanguage.HINDI -> "डेमो मोड: बैकएंड URL सेट नहीं है। वास्तविक मरीजों का डेटा दर्ज न करें।"
+                                        else -> "DEMO MODE: Backend URL is not configured. Do not enter real patient records."
+                                    },
+                                    color = DeepTeal,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             val session = state.staffSession
                             val sameHospitalSession = session?.takeIf {
@@ -330,6 +348,7 @@ fun DoctorVisitApp(
                                                 appointments = state.activeAppointments,
                                                 initialHighlightedRef = state.latestConfirmedAppointment?.bookingRef,
                                                 onSearch = viewModel::findBookingsByQuery,
+                                                onRefreshQueue = viewModel::refreshLiveQueue,
                                                 onViewReceipt = { appt ->
                                                     viewModel.selectAppointmentForReceipt(appt)
                                                     navController.navigate(PatientRoutes.CONFIRMATION)
