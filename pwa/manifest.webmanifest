@@ -1,6 +1,6 @@
 {
-  "name": "DOCTOR VISIT",
-  "short_name": "DOCTOR VISIT",
+  "name": "DOCTOR APPOINTMENT",
+  "short_name": "DOCTOR APPOINTMENT",
   "description": "Simple clinic appointment booking and patient queue management by SVANAM SOFTS, Vijayapura.",
   "start_url": "/",
   "display": "standalone",
