@@ -282,7 +282,10 @@ class Stage2ClinicRepository(
                     paymentMode = PaymentMode.valueOf(bookingObj.optString("paymentMode", "UNPAID")),
                     paymentState = PaymentState.valueOf(bookingObj.optString("verificationState", "PENDING")),
                     notes = notes.trim(),
-                    createdAtDisplay = currentClockText()
+                    createdAtDisplay = currentClockText(),
+                    sessionName = bookingObj.optString("sessionName", ""),
+                    sessionStartMinutes = bookingObj.optInt("sessionStartMinutes", 0),
+                    sessionEndMinutes = bookingObj.optInt("sessionEndMinutes", 0)
                 )
                 refreshFromBackend()
                 return Result.success(appt)
