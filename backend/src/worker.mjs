@@ -15,9 +15,11 @@ import {
 } from './driveClient.mjs';
 import {
   ARRIVAL_WINDOWS,
+  KANNADA_QUEUE_ALERT_MESSAGE,
   checkAvailabilityForBooking,
   formatBookingReference,
-  recalculateQueueEstimates
+  recalculateQueueEstimates,
+  selectNextEligiblePatients
 } from './queueEngine.mjs';
 
 export function createWorkerHandler({ fetchImpl = fetch } = {}) {
@@ -41,7 +43,7 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
         if (url.pathname === '/api/health' && method === 'GET') {
           return jsonResponse({
             ok: true,
-            service: 'doctor-visit-api',
+            service: 'doctor-appointments-api',
             driveOAuthConfigured: isDriveOAuthConfigured(runtimeEnv),
             securityConfigurationReady: Boolean(runtimeEnv.SESSION_SIGNING_SECRET && runtimeEnv.DRIVE_TOKEN_ENCRYPTION_KEY),
             bootstrapSetupReady: Boolean(runtimeEnv.BOOTSTRAP_SETUP_SECRET && String(runtimeEnv.BOOTSTRAP_SETUP_SECRET).length >= 24),
@@ -100,6 +102,9 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
         if (url.pathname === '/api/public/qr/verify' && method === 'GET') {
           return handlePublicQrVerify(request, url, db, runtimeEnv);
         }
+        if (url.pathname === '/api/public/alerts/ack' && method === 'POST') {
+          return handlePublicAckAlert(request, db, runtimeEnv);
+        }
 
         // All routes below require authenticated Staff Session
         const session = await requireStaffSession(request, db);
@@ -121,6 +126,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
         const queueMatch = url.pathname.match(/^\/api\/staff\/queue\/([^/]+)\/status$/);
         if (queueMatch && method === 'POST') {
           return handleQueueStatusAction(request, db, runtimeEnv, session, decodeURIComponent(queueMatch[1]));
+        }
+
+        // Staff Issue / Modify Queue Number & Appointment Timing
+        const timingMatch = url.pathname.match(/^\/api\/staff\/queue\/([^/]+)\/timing$/);
+        if (timingMatch && method === 'POST') {
+          return handleUpdateQueueTiming(request, db, runtimeEnv, session, decodeURIComponent(timingMatch[1]));
         }
 
         // Doctor Location, Chamber, Break, Extend Hours
@@ -682,8 +693,10 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const hospitalId = String(body.hospitalId || '').trim();
   const doctorId = String(body.doctorId || '').trim();
   const operatingDate = String(body.operatingDate || '').trim();
-  // Patient time-slot input is intentionally ignored. The clinic's configured session is authoritative.
-  const requestedArrivalWindow = String(body.arrivalWindow || 'MORNING_LATE').trim();
+  // Patient time-slot selection is permanently disabled; hospital assigns session & queue timing.
+  const staffIssuedTiming = isStaffCall && body.issuedTimingLabel
+    ? String(body.issuedTimingLabel).trim().slice(0, 80)
+    : '';
   const patientName = String(body.patientName || '').trim();
   const mobileNumber = String(body.mobileNumber || '').replace(/\D/g, '');
   const phoneOwner = body.phoneOwner === 'FAMILY_MEMBER' ? 'FAMILY_MEMBER' : 'PATIENT_OWN';
@@ -702,25 +715,13 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   if (!hospitalId || !doctorId || !/^\d{4}-\d{2}-\d{2}$/.test(operatingDate)) {
     return jsonResponse({ error: 'Valid hospitalId, doctorId, and operatingDate (YYYY-MM-DD) required' }, 400, request, env);
   }
-  if (requestedArrivalWindow && requestedArrivalWindow.length > 40) {
-    return jsonResponse({ error: 'Invalid legacy arrivalWindow value' }, 400, request, env);
-  }
   if (patientName.length < 2 || mobileNumber.length !== 10 || villagePlace.length < 2) {
     return jsonResponse({ error: 'Invalid patient details: name, 10-digit mobile, and village are required' }, 400, request, env);
   }
 
   // Idempotent replay protection
   if (idempotencyKey) {
-    const existing = await db
-      .prepare(
-        'SELECT a.*, q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
-        'FROM appointments a ' +
-        'JOIN queue_entries q ON q.appointment_id = a.id ' +
-        'JOIN payment_records p ON p.appointment_id = a.id ' +
-        'WHERE a.hospital_id = ? AND a.idempotency_key = ?'
-      )
-      .bind(hospitalId, idempotencyKey)
-      .first();
+    const existing = await fetchJoinedBookingByWhere(db, 'a.hospital_id = ? AND a.idempotency_key = ?', [hospitalId, idempotencyKey]);
     if (existing) {
       return jsonResponse({ duplicate: true, booking: formatBookingResponse(existing) }, 200, request, env);
     }
@@ -748,6 +749,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const sessionStartMinutes = Number(selectedSession.start_minutes);
   const sessionEndMinutes = Number(selectedSession.end_minutes);
   const arrivalWindow = legacyArrivalWindowForSession(sessionStartMinutes);
+  const issuedTimingLabel = staffIssuedTiming || sessionName;
 
   const settings = await db.prepare('SELECT * FROM hospital_settings WHERE hospital_id = ?').bind(hospitalId).first();
   const avail = await db
@@ -781,7 +783,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
       .first();
     assignedQueueNum = Number(maxRow?.max_q || 0) + 1;
     bookingRef = formatBookingReference(hospitalId, assignedQueueNum, operatingDate);
-    qrToken = `DVQ-${randomHex(6).toUpperCase()}`;
+    qrToken = `DAQ-${randomHex(6).toUpperCase()}`;
 
     try {
       await db
@@ -802,7 +804,6 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
           bookingType, notes, session?.staff_user_id || null, now
         ).run();
       } catch (insertError) {
-        // Compatibility for test databases and installations that have not yet applied migration 0004.
         if (!String(insertError?.message || '').includes('session_id')) throw insertError;
         await db.prepare(
           'INSERT INTO appointments (id, hospital_id, doctor_id, patient_id, booking_ref, qr_verification_token, idempotency_key, operating_date, arrival_window, booking_type, notes, created_by_staff_id, created_at) ' +
@@ -814,13 +815,24 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
       }
 
       const initialEta = sessionStartMinutes;
-      await db
-        .prepare(
-          'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, updated_at) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
-        )
-        .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'WAITING', initialEta, now)
-        .run();
+      try {
+        await db
+          .prepare(
+            'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, issued_timing_label, alert_status, updated_at) ' +
+            'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
+          )
+          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'WAITING', initialEta, issuedTimingLabel, 'NONE', now)
+          .run();
+      } catch (qInsertErr) {
+        if (!String(qInsertErr?.message || '').includes('issued_timing_label')) throw qInsertErr;
+        await db
+          .prepare(
+            'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, updated_at) ' +
+            'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
+          )
+          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'WAITING', initialEta, now)
+          .run();
+      }
 
       break;
     } catch (err) {
@@ -832,7 +844,6 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const advancePaise = payTokenNowViaUpi ? Number(hospital.default_token_advance_paise) : 0;
   const balanceDuePaise = Math.max(0, feePaise - advancePaise);
   const paymentMode = payTokenNowViaUpi ? 'UPI' : 'UNPAID';
-  // UPI stays PENDING until authorised reception staff verifies in receiving account
   const verificationState = 'PENDING';
 
   await db
@@ -845,16 +856,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
 
   await recalculateAndPersistQueue(db, { hospitalId, doctorId, operatingDate });
 
-  const created = await db
-    .prepare(
-      'SELECT a.*, q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
-      'FROM appointments a ' +
-      'JOIN queue_entries q ON q.appointment_id = a.id ' +
-      'JOIN payment_records p ON p.appointment_id = a.id ' +
-      'WHERE a.id = ?'
-    )
-    .bind(appointmentId)
-    .first();
+  const created = await fetchJoinedBookingByWhere(db, 'a.id = ?', [appointmentId]);
 
   return jsonResponse({ booking: formatBookingResponse(created) }, 201, request, env);
 }
@@ -871,43 +873,137 @@ async function handlePublicQueueLookup(request, url, db, env) {
     return jsonResponse({ error: 'hospitalId and query (>=3 chars) required' }, 400, request, env);
   }
 
-  const nowServing = await db
-    .prepare(
-      'SELECT queue_number FROM queue_entries WHERE hospital_id = ? AND operating_date = ? AND status = ? LIMIT 1'
-    )
-    .bind(hospitalId, operatingDate, 'IN_CONSULTATION')
-    .first();
+  let nowServing = null;
+  try {
+    nowServing = await db
+      .prepare(
+        'SELECT queue_number, consult_started_at FROM queue_entries WHERE hospital_id = ? AND operating_date = ? AND status = ? LIMIT 1'
+      )
+      .bind(hospitalId, operatingDate, 'IN_CONSULTATION')
+      .first();
+  } catch (err) {
+    if (!String(err?.message || '').includes('consult_started_at')) throw err;
+    nowServing = await db
+      .prepare(
+        'SELECT queue_number FROM queue_entries WHERE hospital_id = ? AND operating_date = ? AND status = ? LIMIT 1'
+      )
+      .bind(hospitalId, operatingDate, 'IN_CONSULTATION')
+      .first();
+  }
 
   const digits = query.replace(/\D/g, '');
-  const rows = await db
-    .prepare(
-      'SELECT a.*, ' +
-      'pat.full_name, pat.village_place, ' +
-      'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority ' +
-      'FROM appointments a ' +
-      'JOIN patients pat ON pat.id = a.patient_id ' +
-      'JOIN queue_entries q ON q.appointment_id = a.id ' +
-      'WHERE a.hospital_id = ? AND a.operating_date = ? AND (UPPER(a.booking_ref) = UPPER(?) OR pat.mobile_number = ?) ' +
-      'ORDER BY q.queue_number ASC'
-    )
-    .bind(hospitalId, operatingDate, query, digits)
-    .all();
+  let rows;
+  try {
+    rows = await db
+      .prepare(
+        'SELECT a.*, ' +
+        'pat.full_name, pat.village_place, ' +
+        'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority, ' +
+        'q.issued_timing_label, q.consult_started_at, q.consult_ended_at, q.actual_duration_seconds, ' +
+        'q.alert_status, q.alert_turn_key, q.last_alerted_at, q.alert_acknowledged_at ' +
+        'FROM appointments a ' +
+        'JOIN patients pat ON pat.id = a.patient_id ' +
+        'JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'WHERE a.hospital_id = ? AND a.operating_date = ? AND (UPPER(a.booking_ref) = UPPER(?) OR pat.mobile_number = ?) ' +
+        'ORDER BY q.queue_number ASC'
+      )
+      .bind(hospitalId, operatingDate, query, digits)
+      .all();
+  } catch (err) {
+    if (!String(err?.message || '').includes('issued_timing_label')) throw err;
+    rows = await db
+      .prepare(
+        'SELECT a.*, ' +
+        'pat.full_name, pat.village_place, ' +
+        'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority ' +
+        'FROM appointments a ' +
+        'JOIN patients pat ON pat.id = a.patient_id ' +
+        'JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'WHERE a.hospital_id = ? AND a.operating_date = ? AND (UPPER(a.booking_ref) = UPPER(?) OR pat.mobile_number = ?) ' +
+        'ORDER BY q.queue_number ASC'
+      )
+      .bind(hospitalId, operatingDate, query, digits)
+      .all();
+  }
 
   return jsonResponse({
     nowServingQueue: nowServing ? Number(nowServing.queue_number) : null,
-    results: (rows.results || []).map((r) => ({
-      bookingRef: r.booking_ref,
-      patientName: r.full_name,
-      villagePlace: r.village_place,
-      operatingDate: r.operating_date,
-      arrivalWindow: r.arrival_window,
-      sessionName: r.session_name || '',
-      queueNumber: Number(r.queue_number),
-      status: r.status,
-      estimatedConsultMinutes: Number(r.estimated_consult_minutes),
-      isEmergencyPriority: Number(r.is_emergency_priority) === 1
-    }))
+    nowServingStartedAt: nowServing?.consult_started_at || null,
+    kannadaVoiceMessage: KANNADA_QUEUE_ALERT_MESSAGE,
+    results: (rows.results || []).map((r) => {
+      const alertStatus = r.alert_status || 'NONE';
+      const activeAlert = r.status === 'WAITING' && (alertStatus === 'SENT' || alertStatus === 'QUEUED_RETRY');
+      return {
+        appointmentId: r.id,
+        bookingRef: r.booking_ref,
+        patientName: r.full_name,
+        villagePlace: r.village_place,
+        operatingDate: r.operating_date,
+        arrivalWindow: r.arrival_window,
+        sessionName: r.session_name || '',
+        issuedTimingLabel: r.issued_timing_label || r.session_name || '',
+        queueNumber: Number(r.queue_number),
+        status: r.status,
+        estimatedConsultMinutes: Number(r.estimated_consult_minutes),
+        isEmergencyPriority: Number(r.is_emergency_priority) === 1,
+        consultStartedAt: r.consult_started_at || null,
+        consultEndedAt: r.consult_ended_at || null,
+        actualDurationSeconds: Number(r.actual_duration_seconds || 0),
+        alertStatus,
+        alertTurnKey: r.alert_turn_key || '',
+        lastAlertedAt: r.last_alerted_at || null,
+        alertAcknowledgedAt: r.alert_acknowledged_at || null,
+        activeAlert,
+        kannadaVoiceMessage: KANNADA_QUEUE_ALERT_MESSAGE
+      };
+    })
   }, 200, request, env);
+}
+
+async function handlePublicAckAlert(request, db, env) {
+  const body = await parseJson(request);
+  const hospitalId = String(body.hospitalId || '').trim();
+  const bookingRef = String(body.bookingRef || '').trim();
+  const appointmentId = String(body.appointmentId || '').trim();
+  const turnKey = String(body.turnKey || '').trim();
+  if (!hospitalId || (!bookingRef && !appointmentId)) {
+    return jsonResponse({ error: 'hospitalId and bookingRef or appointmentId required' }, 400, request, env);
+  }
+
+  const appt = appointmentId
+    ? await db.prepare('SELECT id FROM appointments WHERE id = ? AND hospital_id = ?').bind(appointmentId, hospitalId).first()
+    : await db.prepare('SELECT id FROM appointments WHERE UPPER(booking_ref) = UPPER(?) AND hospital_id = ?').bind(bookingRef, hospitalId).first();
+
+  if (!appt) {
+    return jsonResponse({ error: 'Appointment not found' }, 404, request, env);
+  }
+
+  const now = new Date().toISOString();
+  try {
+    await db
+      .prepare(
+        'UPDATE queue_entries SET alert_status = ?, alert_acknowledged_at = ?, updated_at = ? ' +
+        'WHERE appointment_id = ? AND hospital_id = ?' +
+        (turnKey ? ' AND (alert_turn_key = ? OR alert_turn_key = \'\')' : '')
+      )
+      .bind(...(turnKey ? ['DELIVERED', now, now, appt.id, hospitalId, turnKey] : ['DELIVERED', now, now, appt.id, hospitalId]))
+      .run();
+
+    await db
+      .prepare(
+        'UPDATE queue_alerts SET status = ?, updated_at = ? ' +
+        'WHERE appointment_id = ? AND hospital_id = ?' +
+        (turnKey ? ' AND turn_key = ?' : '')
+      )
+      .bind(...(turnKey ? ['DELIVERED', now, appt.id, hospitalId, turnKey] : ['DELIVERED', now, appt.id, hospitalId]))
+      .run();
+  } catch (err) {
+    if (!String(err?.message || '').includes('queue_alerts') && !String(err?.message || '').includes('alert_acknowledged_at')) {
+      throw err;
+    }
+  }
+
+  return jsonResponse({ ok: true, appointmentId: appt.id, alertStatus: 'DELIVERED', acknowledgedAt: now }, 200, request, env);
 }
 
 async function handlePublicQrVerify(request, url, db, env) {
@@ -950,21 +1046,43 @@ async function handleStaffDashboard(request, url, db, env, session) {
 
   const hospital = await db.prepare('SELECT * FROM hospitals WHERE id = ?').bind(hospitalId).first();
   const doctors = await db.prepare('SELECT * FROM doctors WHERE hospital_id = ?').bind(hospitalId).all();
-  const appointments = await db
-    .prepare(
-      'SELECT a.id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.booking_type, a.notes, a.created_at, ' +
-      'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, ' +
-      'q.queue_number, q.status, q.is_emergency_priority, q.estimated_consult_minutes, ' +
-      'p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
-      'FROM appointments a ' +
-      'JOIN patients pat ON pat.id = a.patient_id ' +
-      'JOIN queue_entries q ON q.appointment_id = a.id ' +
-      'JOIN payment_records p ON p.appointment_id = a.id ' +
-      'WHERE a.hospital_id = ? AND a.operating_date = ? ' +
-      'ORDER BY q.queue_number ASC'
-    )
-    .bind(hospitalId, operatingDate)
-    .all();
+  let appointments;
+  try {
+    appointments = await db
+      .prepare(
+        'SELECT a.id, a.hospital_id, a.doctor_id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.session_name, a.session_start_minutes, a.session_end_minutes, a.booking_type, a.notes, a.created_at, ' +
+        'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, ' +
+        'q.queue_number, q.status, q.is_emergency_priority, q.estimated_consult_minutes, ' +
+        'q.issued_timing_label, q.consult_started_at, q.consult_ended_at, q.actual_duration_seconds, ' +
+        'q.alert_status, q.alert_turn_key, q.last_alerted_at, q.alert_acknowledged_at, ' +
+        'p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
+        'FROM appointments a ' +
+        'JOIN patients pat ON pat.id = a.patient_id ' +
+        'JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'JOIN payment_records p ON p.appointment_id = a.id ' +
+        'WHERE a.hospital_id = ? AND a.operating_date = ? ' +
+        'ORDER BY q.queue_number ASC'
+      )
+      .bind(hospitalId, operatingDate)
+      .all();
+  } catch (err) {
+    if (!String(err?.message || '').includes('issued_timing_label') && !String(err?.message || '').includes('session_name')) throw err;
+    appointments = await db
+      .prepare(
+        'SELECT a.id, a.hospital_id, a.doctor_id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.booking_type, a.notes, a.created_at, ' +
+        'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, ' +
+        'q.queue_number, q.status, q.is_emergency_priority, q.estimated_consult_minutes, ' +
+        'p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
+        'FROM appointments a ' +
+        'JOIN patients pat ON pat.id = a.patient_id ' +
+        'JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'JOIN payment_records p ON p.appointment_id = a.id ' +
+        'WHERE a.hospital_id = ? AND a.operating_date = ? ' +
+        'ORDER BY q.queue_number ASC'
+      )
+      .bind(hospitalId, operatingDate)
+      .all();
+  }
 
   const availability = await db
     .prepare('SELECT * FROM doctor_availability WHERE hospital_id = ? ORDER BY operating_date ASC')
@@ -996,6 +1114,17 @@ async function handleStaffDashboard(request, url, db, env, session) {
     .bind(hospitalId)
     .all();
 
+  let recentAlerts = [];
+  try {
+    const alertRes = await db
+      .prepare('SELECT * FROM queue_alerts WHERE hospital_id = ? AND operating_date = ? ORDER BY updated_at DESC LIMIT 30')
+      .bind(hospitalId, operatingDate)
+      .all();
+    recentAlerts = alertRes.results || [];
+  } catch (err) {
+    if (!String(err?.message || '').includes('queue_alerts')) throw err;
+  }
+
   return jsonResponse({
     hospital,
     doctors: doctors.results || [],
@@ -1004,51 +1133,193 @@ async function handleStaffDashboard(request, url, db, env, session) {
     staff: staff.results || [],
     auditLogs: auditLogs.results || [],
     driveConnection: driveConn || null,
-    savedRegisters: registers.results || []
+    savedRegisters: registers.results || [],
+    recentAlerts,
+    kannadaVoiceMessage: KANNADA_QUEUE_ALERT_MESSAGE
   }, 200, request, env);
 }
 
 async function handleQueueStatusAction(request, db, env, session, appointmentId) {
   const body = await parseJson(request);
   const action = String(body.action || '').trim();
-  const appt = await db
-    .prepare(
-      'SELECT a.id, a.hospital_id, a.doctor_id, a.operating_date, q.status, q.is_emergency_priority ' +
-      'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
-      'WHERE a.id = ? AND a.hospital_id = ?'
-    )
-    .bind(appointmentId, session.hospital_id)
-    .first();
+
+  let appt;
+  try {
+    appt = await db
+      .prepare(
+        'SELECT a.id, a.hospital_id, a.doctor_id, a.operating_date, q.queue_number, q.status, q.is_emergency_priority, q.consult_started_at ' +
+        'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'WHERE a.id = ? AND a.hospital_id = ?'
+      )
+      .bind(appointmentId, session.hospital_id)
+      .first();
+  } catch (err) {
+    if (!String(err?.message || '').includes('consult_started_at')) throw err;
+    appt = await db
+      .prepare(
+        'SELECT a.id, a.hospital_id, a.doctor_id, a.operating_date, q.queue_number, q.status, q.is_emergency_priority ' +
+        'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'WHERE a.id = ? AND a.hospital_id = ?'
+      )
+      .bind(appointmentId, session.hospital_id)
+      .first();
+  }
 
   if (!appt) {
     return jsonResponse({ error: 'Appointment not found in your hospital' }, 404, request, env);
   }
 
   const now = new Date().toISOString();
+  let alertedPatients = [];
+  let consultStartedAt = appt.consult_started_at || null;
+  let consultEndedAt = null;
+  let actualDurationSeconds = 0;
+
   if (action === 'START_CONSULTATION') {
-    await db
-      .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND status = ?')
-      .bind('COMPLETED', now, session.hospital_id, appt.doctor_id, appt.operating_date, 'IN_CONSULTATION')
-      .run();
-    await db
-      .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
-      .bind('IN_CONSULTATION', now, appointmentId, session.hospital_id)
-      .run();
+    if (session.role_code !== 'DOCTOR' && session.role_code !== 'ADMIN' && Number(session.can_update_doctor_status) !== 1) {
+      return jsonResponse({ error: 'Only doctor, admin, or authorised staff can start consultation' }, 403, request, env);
+    }
+
+    const activeConsult = await db
+      .prepare(
+        'SELECT appointment_id, queue_number FROM queue_entries ' +
+        'WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND status = ? AND appointment_id != ? LIMIT 1'
+      )
+      .bind(session.hospital_id, appt.doctor_id, appt.operating_date, 'IN_CONSULTATION', appointmentId)
+      .first();
+    if (activeConsult) {
+      return jsonResponse({
+        error: 'ACTIVE_CONSULTATION_EXISTS',
+        message: 'Complete active consultation before starting another.',
+        activeAppointmentId: activeConsult.appointment_id,
+        activeQueueNumber: Number(activeConsult.queue_number)
+      }, 409, request, env);
+    }
+
+    if (appt.status !== 'WAITING' && appt.status !== 'IN_CONSULTATION') {
+      return jsonResponse({
+        error: 'INVALID_QUEUE_TRANSITION',
+        message: 'Only a waiting patient can start consultation.'
+      }, 409, request, env);
+    }
+
+    consultStartedAt = appt.status === 'IN_CONSULTATION' && appt.consult_started_at ? appt.consult_started_at : now;
+
+    if (appt.status !== 'IN_CONSULTATION') {
+      try {
+        await db
+          .prepare(
+            'UPDATE queue_entries SET status = ?, consult_started_at = ?, consult_ended_at = NULL, actual_duration_seconds = 0, ' +
+            "alert_status = CASE WHEN alert_status = 'SENT' THEN 'DELIVERED' ELSE alert_status END, updated_at = ? " +
+            'WHERE appointment_id = ? AND hospital_id = ?'
+          )
+          .bind('IN_CONSULTATION', consultStartedAt, now, appointmentId, session.hospital_id)
+          .run();
+      } catch (err) {
+        if (!String(err?.message || '').includes('consult_started_at')) throw err;
+        await db
+          .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
+          .bind('IN_CONSULTATION', now, appointmentId, session.hospital_id)
+          .run();
+      }
+
+      await writeAuditLog(db, {
+        hospitalId: session.hospital_id,
+        actorStaffId: session.staff_user_id,
+        actorName: session.full_name,
+        actorRole: session.role_code,
+        actionType: 'CONSULTATION_STARTED',
+        entityType: 'queue_entries',
+        entityId: appointmentId,
+        summary: `Started consultation for Q-${appt.queue_number} at ${consultStartedAt}`
+      });
+    }
+
+    await recalculateAndPersistQueue(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date
+    });
+
+    alertedPatients = await dispatchNextThreeAlerts(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date,
+      turnKey: `turn:${appointmentId}:${consultStartedAt}`,
+      now
+    });
   } else if (action === 'COMPLETE_CONSULTATION') {
-    await db
-      .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
-      .bind('COMPLETED', now, appointmentId, session.hospital_id)
-      .run();
-  } else if (action === 'MARK_ABSENT') {
-    await db
-      .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
-      .bind('ABSENT', now, appointmentId, session.hospital_id)
-      .run();
-  } else if (action === 'CANCEL') {
-    await db
-      .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
-      .bind('CANCELLED', now, appointmentId, session.hospital_id)
-      .run();
+    if (session.role_code !== 'DOCTOR' && session.role_code !== 'ADMIN' && Number(session.can_update_doctor_status) !== 1) {
+      return jsonResponse({ error: 'Only doctor, admin, or authorised staff can complete consultation' }, 403, request, env);
+    }
+
+    consultStartedAt = appt.consult_started_at || now;
+    consultEndedAt = now;
+    const startMs = Date.parse(consultStartedAt);
+    const endMs = Date.parse(consultEndedAt);
+    actualDurationSeconds = Number.isFinite(startMs) && Number.isFinite(endMs)
+      ? Math.max(0, Math.round((endMs - startMs) / 1000))
+      : 0;
+
+    try {
+      await db
+        .prepare(
+          'UPDATE queue_entries SET status = ?, consult_started_at = ?, consult_ended_at = ?, actual_duration_seconds = ?, updated_at = ? ' +
+          'WHERE appointment_id = ? AND hospital_id = ?'
+        )
+        .bind('COMPLETED', consultStartedAt, consultEndedAt, actualDurationSeconds, now, appointmentId, session.hospital_id)
+        .run();
+    } catch (err) {
+      if (!String(err?.message || '').includes('consult_ended_at')) throw err;
+      await db
+        .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
+        .bind('COMPLETED', now, appointmentId, session.hospital_id)
+        .run();
+    }
+
+    await writeAuditLog(db, {
+      hospitalId: session.hospital_id,
+      actorStaffId: session.staff_user_id,
+      actorName: session.full_name,
+      actorRole: session.role_code,
+      actionType: 'CONSULTATION_COMPLETED',
+      entityType: 'queue_entries',
+      entityId: appointmentId,
+      summary: `Completed consultation for Q-${appt.queue_number} (duration ${actualDurationSeconds}s)`
+    });
+
+    await recalculateAndPersistQueue(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date
+    });
+  } else if (action === 'MARK_ABSENT' || action === 'CANCEL') {
+    const nextStatus = action === 'MARK_ABSENT' ? 'ABSENT' : 'CANCELLED';
+    try {
+      await db
+        .prepare("UPDATE queue_entries SET status = ?, alert_status = 'NONE', updated_at = ? WHERE appointment_id = ? AND hospital_id = ?")
+        .bind(nextStatus, now, appointmentId, session.hospital_id)
+        .run();
+    } catch (err) {
+      if (!String(err?.message || '').includes('alert_status')) throw err;
+      await db
+        .prepare('UPDATE queue_entries SET status = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
+        .bind(nextStatus, now, appointmentId, session.hospital_id)
+        .run();
+    }
+
+    await recalculateAndPersistQueue(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date
+    });
+
+    alertedPatients = await reevaluateActiveTurnAlerts(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date,
+      now
+    });
   } else if (action === 'TOGGLE_EMERGENCY') {
     if (session.role_code !== 'DOCTOR' && session.role_code !== 'ADMIN') {
       return jsonResponse({ error: 'Only doctor or admin can apply clinical emergency priority' }, 403, request, env);
@@ -1068,8 +1339,118 @@ async function handleQueueStatusAction(request, db, env, session, appointmentId)
       entityId: appointmentId,
       summary: `Emergency priority set to ${nextPriority === 1 ? 'ON' : 'OFF'}`
     });
+
+    await recalculateAndPersistQueue(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date
+    });
+
+    alertedPatients = await reevaluateActiveTurnAlerts(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date,
+      now
+    });
   } else {
     return jsonResponse({ error: 'Unsupported queue action' }, 400, request, env);
+  }
+
+  return jsonResponse({
+    ok: true,
+    appointmentId,
+    action,
+    consultStartedAt,
+    consultEndedAt,
+    actualDurationSeconds,
+    alertedPatients,
+    kannadaVoiceMessage: KANNADA_QUEUE_ALERT_MESSAGE
+  }, 200, request, env);
+}
+
+async function handleUpdateQueueTiming(request, db, env, session, appointmentId) {
+  const body = await parseJson(request);
+  const issuedTimingLabel = body.issuedTimingLabel !== undefined
+    ? String(body.issuedTimingLabel || '').trim().slice(0, 80)
+    : undefined;
+  const sessionName = body.sessionName !== undefined
+    ? String(body.sessionName || '').trim().slice(0, 80)
+    : undefined;
+  const requestedQueueNum = body.queueNumber !== undefined && body.queueNumber !== null
+    ? Number(body.queueNumber)
+    : null;
+
+  if (requestedQueueNum !== null && (!Number.isInteger(requestedQueueNum) || requestedQueueNum < 1)) {
+    return jsonResponse({ error: 'Queue number must be a positive integer' }, 400, request, env);
+  }
+
+  const appt = await db
+    .prepare(
+      'SELECT a.id, a.hospital_id, a.doctor_id, a.operating_date, a.session_name, q.id AS queue_id, q.queue_number ' +
+      'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
+      'WHERE a.id = ? AND a.hospital_id = ?'
+    )
+    .bind(appointmentId, session.hospital_id)
+    .first();
+  if (!appt) {
+    return jsonResponse({ error: 'Appointment not found in your hospital' }, 404, request, env);
+  }
+
+  const now = new Date().toISOString();
+  let finalQueueNumber = Number(appt.queue_number);
+
+  if (requestedQueueNum !== null && requestedQueueNum !== finalQueueNumber) {
+    const conflicting = await db
+      .prepare(
+        'SELECT id, appointment_id FROM queue_entries ' +
+        'WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND queue_number = ?'
+      )
+      .bind(session.hospital_id, appt.doctor_id, appt.operating_date, requestedQueueNum)
+      .first();
+
+    if (conflicting) {
+      const tempNum = -Math.floor(Date.now() % 100000000) - 1;
+      await db
+        .prepare('UPDATE queue_entries SET queue_number = ?, updated_at = ? WHERE id = ? AND hospital_id = ?')
+        .bind(tempNum, now, conflicting.id, session.hospital_id)
+        .run();
+      await db
+        .prepare('UPDATE queue_entries SET queue_number = ?, updated_at = ? WHERE id = ? AND hospital_id = ?')
+        .bind(requestedQueueNum, now, appt.queue_id, session.hospital_id)
+        .run();
+      await db
+        .prepare('UPDATE queue_entries SET queue_number = ?, updated_at = ? WHERE id = ? AND hospital_id = ?')
+        .bind(finalQueueNumber, now, conflicting.id, session.hospital_id)
+        .run();
+    } else {
+      await db
+        .prepare('UPDATE queue_entries SET queue_number = ?, updated_at = ? WHERE id = ? AND hospital_id = ?')
+        .bind(requestedQueueNum, now, appt.queue_id, session.hospital_id)
+        .run();
+    }
+    finalQueueNumber = requestedQueueNum;
+  }
+
+  if (sessionName) {
+    try {
+      await db
+        .prepare('UPDATE appointments SET session_name = ? WHERE id = ? AND hospital_id = ?')
+        .bind(sessionName, appointmentId, session.hospital_id)
+        .run();
+    } catch (err) {
+      if (!String(err?.message || '').includes('session_name')) throw err;
+    }
+  }
+
+  if (issuedTimingLabel !== undefined) {
+    try {
+      await db
+        .prepare('UPDATE queue_entries SET issued_timing_label = ?, updated_at = ? WHERE appointment_id = ? AND hospital_id = ?')
+        .bind(issuedTimingLabel, now, appointmentId, session.hospital_id)
+        .run();
+    } catch (err) {
+      if (!String(err?.message || '').includes('issued_timing_label')) throw err;
+    }
   }
 
   await recalculateAndPersistQueue(db, {
@@ -1078,7 +1459,26 @@ async function handleQueueStatusAction(request, db, env, session, appointmentId)
     operatingDate: appt.operating_date
   });
 
-  return jsonResponse({ ok: true, appointmentId, action }, 200, request, env);
+  await reevaluateActiveTurnAlerts(db, {
+    hospitalId: session.hospital_id,
+    doctorId: appt.doctor_id,
+    operatingDate: appt.operating_date,
+    now
+  });
+
+  await writeAuditLog(db, {
+    hospitalId: session.hospital_id,
+    actorStaffId: session.staff_user_id,
+    actorName: session.full_name,
+    actorRole: session.role_code,
+    actionType: 'QUEUE_TIMING_UPDATED',
+    entityType: 'queue_entries',
+    entityId: appointmentId,
+    summary: `Issued Q-${finalQueueNumber}${issuedTimingLabel ? ` (${issuedTimingLabel})` : ''}`
+  });
+
+  const updated = await fetchJoinedBookingByWhere(db, 'a.id = ?', [appointmentId]);
+  return jsonResponse({ ok: true, booking: formatBookingResponse(updated) }, 200, request, env);
 }
 
 async function handleUpdateDoctorStatus(request, db, env, session) {
@@ -1664,8 +2064,8 @@ async function handleDriveOAuthCallback(url, db, env, fetchImpl) {
 
   return new Response(
     `<!doctype html><html><body style="font-family:sans-serif;background:#F6F4EE;color:#183B43;padding:24px;">` +
-    `<h2>Google Drive Connected</h2><p>Hospital folder created under <b>DOCTOR VISIT / ${escapeHtml(hospital.name)}</b> for ${escapeHtml(connected.googleEmail)}.</p>` +
-    `<p>You may now close this window and return to DOCTOR VISIT.</p>` +
+    `<h2>Google Drive Connected</h2><p>Hospital folder created under <b>DOCTOR APPOINTMENTS / ${escapeHtml(hospital.name)}</b> for ${escapeHtml(connected.googleEmail)}.</p>` +
+    `<p>You may now close this window and return to DOCTOR APPOINTMENTS.</p>` +
     `<p style="font-size:12px;color:#5A6569;margin-top:32px;">Developed by www.svanamsofts.com - Vijayapura</p></body></html>`,
     { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
   );
@@ -1793,6 +2193,131 @@ async function writeAuditLog(db, { hospitalId, actorStaffId, actorName, actorRol
     .run();
 }
 
+async function fetchJoinedBookingByWhere(db, whereSql, params) {
+  try {
+    return await db
+      .prepare(
+        'SELECT a.*, q.queue_number, q.status, q.estimated_consult_minutes, ' +
+        'q.issued_timing_label, q.consult_started_at, q.consult_ended_at, q.actual_duration_seconds, ' +
+        'q.alert_status, q.alert_turn_key, q.last_alerted_at, q.alert_acknowledged_at, ' +
+        'p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
+        'FROM appointments a ' +
+        'JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'JOIN payment_records p ON p.appointment_id = a.id ' +
+        `WHERE ${whereSql}`
+      )
+      .bind(...params)
+      .first();
+  } catch (err) {
+    if (!String(err?.message || '').includes('issued_timing_label')) throw err;
+    return await db
+      .prepare(
+        'SELECT a.*, q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
+        'FROM appointments a ' +
+        'JOIN queue_entries q ON q.appointment_id = a.id ' +
+        'JOIN payment_records p ON p.appointment_id = a.id ' +
+        `WHERE ${whereSql}`
+      )
+      .bind(...params)
+      .first();
+  }
+}
+
+async function reevaluateActiveTurnAlerts(db, { hospitalId, doctorId, operatingDate, now }) {
+  try {
+    const active = await db
+      .prepare(
+        'SELECT appointment_id, consult_started_at FROM queue_entries ' +
+        'WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND status = ? LIMIT 1'
+      )
+      .bind(hospitalId, doctorId, operatingDate, 'IN_CONSULTATION')
+      .first();
+    if (!active) return [];
+    const turnKey = `turn:${active.appointment_id}:${active.consult_started_at || ''}`;
+    return await dispatchNextThreeAlerts(db, { hospitalId, doctorId, operatingDate, turnKey, now });
+  } catch (err) {
+    if (String(err?.message || '').includes('consult_started_at')) return [];
+    throw err;
+  }
+}
+
+async function dispatchNextThreeAlerts(db, { hospitalId, doctorId, operatingDate, turnKey, now }) {
+  let rowsRes;
+  try {
+    rowsRes = await db
+      .prepare(
+        'SELECT q.id, q.appointment_id, q.queue_number, q.status, q.is_emergency_priority, q.alert_status, q.alert_turn_key, ' +
+        'a.booking_ref, pat.full_name ' +
+        'FROM queue_entries q ' +
+        'JOIN appointments a ON a.id = q.appointment_id ' +
+        'JOIN patients pat ON pat.id = a.patient_id ' +
+        'WHERE q.hospital_id = ? AND q.doctor_id = ? AND q.operating_date = ?'
+      )
+      .bind(hospitalId, doctorId, operatingDate)
+      .all();
+  } catch (err) {
+    if (String(err?.message || '').includes('alert_turn_key')) return [];
+    throw err;
+  }
+
+  const nextThree = selectNextEligiblePatients(rowsRes.results || [], 3);
+  const dispatched = [];
+
+  for (const target of nextThree) {
+    if (target.alert_turn_key === turnKey && (target.alert_status === 'SENT' || target.alert_status === 'DELIVERED')) {
+      continue;
+    }
+
+    await db
+      .prepare(
+        'UPDATE queue_entries SET alert_status = ?, alert_turn_key = ?, last_alerted_at = ?, alert_acknowledged_at = NULL, updated_at = ? ' +
+        'WHERE id = ? AND hospital_id = ?'
+      )
+      .bind('SENT', turnKey, now, now, target.id, hospitalId)
+      .run();
+
+    try {
+      await db
+        .prepare(
+          'INSERT INTO queue_alerts (id, hospital_id, doctor_id, operating_date, appointment_id, booking_ref, queue_number, patient_name, turn_key, channel, message_text, status, created_at, updated_at) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+          'ON CONFLICT(appointment_id, turn_key) DO NOTHING'
+        )
+        .bind(
+          `alr_${randomHex(8)}`,
+          hospitalId,
+          doctorId,
+          operatingDate,
+          target.appointment_id,
+          target.booking_ref,
+          Number(target.queue_number),
+          target.full_name,
+          turnKey,
+          'IN_APP_KANNADA_VOICE',
+          KANNADA_QUEUE_ALERT_MESSAGE,
+          'SENT',
+          now,
+          now
+        )
+        .run();
+    } catch (err) {
+      if (!String(err?.message || '').includes('queue_alerts')) throw err;
+    }
+
+    dispatched.push({
+      appointmentId: target.appointment_id,
+      bookingRef: target.booking_ref,
+      queueNumber: Number(target.queue_number),
+      patientName: target.full_name,
+      alertStatus: 'SENT',
+      turnKey,
+      messageText: KANNADA_QUEUE_ALERT_MESSAGE
+    });
+  }
+
+  return dispatched;
+}
+
 function formatBookingResponse(row) {
   return {
     id: row.id,
@@ -1803,10 +2328,19 @@ function formatBookingResponse(row) {
     sessionName: row.session_name || '',
     sessionStartMinutes: Number(row.session_start_minutes || 0),
     sessionEndMinutes: Number(row.session_end_minutes || 0),
+    issuedTimingLabel: row.issued_timing_label || row.session_name || '',
     bookingType: row.booking_type,
     queueNumber: Number(row.queue_number),
     status: row.status,
     estimatedConsultMinutes: Number(row.estimated_consult_minutes),
+    consultStartedAt: row.consult_started_at || null,
+    consultEndedAt: row.consult_ended_at || null,
+    actualDurationSeconds: Number(row.actual_duration_seconds || 0),
+    alertStatus: row.alert_status || 'NONE',
+    alertTurnKey: row.alert_turn_key || '',
+    lastAlertedAt: row.last_alerted_at || null,
+    alertAcknowledgedAt: row.alert_acknowledged_at || null,
+    kannadaVoiceMessage: KANNADA_QUEUE_ALERT_MESSAGE,
     feeRupees: Math.round(Number(row.fee_paise) / 100),
     tokenPaidRupees: Math.round(Number(row.advance_paise) / 100),
     balanceDueRupees: Math.round(Number(row.balance_due_paise) / 100),

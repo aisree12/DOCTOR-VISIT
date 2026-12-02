@@ -5,6 +5,7 @@ import android.util.Base64
 import com.example.BuildConfig
 import com.example.domain.logic.BookingValidator
 import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.AlertDeliveryStatus
 import com.example.domain.model.Appointment
 import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.BookingType
@@ -20,6 +21,7 @@ import com.example.domain.model.PaymentState
 import com.example.domain.model.PendingBookingDraft
 import com.example.domain.model.PendingDriveUpload
 import com.example.domain.model.PhoneOwner
+import com.example.domain.model.QueueAlertLog
 import com.example.domain.model.QueueStatus
 import com.example.domain.model.SavedRegisterRecord
 import com.example.domain.model.ScheduleVisibilityRange
@@ -48,7 +50,7 @@ class Stage2ClinicRepository(
     private val apiClient: CloudflareApiClient = CloudflareApiClient(BuildConfig.DOCTOR_VISIT_API_BASE_URL),
     private val networkMonitor: NetworkMonitor = NetworkMonitor(context.applicationContext),
     private val draftStore: OfflineDraftStore = OfflineDraftStore(context.applicationContext),
-    private val localRepo: DemoClinicRepository = DemoClinicRepository()
+    private val localRepo: DemoClinicRepository = DemoClinicRepository(draftStore)
 ) : ClinicRepository {
 
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -79,6 +81,8 @@ class Stage2ClinicRepository(
 
     private val _usageMetrics = MutableStateFlow(CloudUsageMetrics())
     override val usageMetrics: StateFlow<CloudUsageMetrics> = _usageMetrics.asStateFlow()
+
+    override val queueAlertLogs: StateFlow<List<QueueAlertLog>> = localRepo.queueAlertLogs
 
     init {
         // Never show hard-coded demonstration clinics while a real backend is configured.
@@ -285,7 +289,14 @@ class Stage2ClinicRepository(
                     createdAtDisplay = currentClockText(),
                     sessionName = bookingObj.optString("sessionName", ""),
                     sessionStartMinutes = bookingObj.optInt("sessionStartMinutes", 0),
-                    sessionEndMinutes = bookingObj.optInt("sessionEndMinutes", 0)
+                    sessionEndMinutes = bookingObj.optInt("sessionEndMinutes", 0),
+                    issuedTimingDisplay = bookingObj.optString("issuedTimingLabel", bookingObj.optString("sessionName", "")),
+                    consultStartedAtMs = parseIsoMillis(bookingObj.optString("consultStartedAt", "")),
+                    consultEndedAtMs = parseIsoMillis(bookingObj.optString("consultEndedAt", "")),
+                    actualConsultDurationSeconds = bookingObj.optInt("actualDurationSeconds", 0),
+                    alertStatus = enumOrDefault(bookingObj.optString("alertStatus"), AlertDeliveryStatus.NONE),
+                    alertedTurnKey = bookingObj.optString("alertTurnKey", ""),
+                    lastAlertedAtDisplay = bookingObj.optString("lastAlertedAt", "")
                 )
                 refreshFromBackend()
                 return Result.success(appt)
@@ -419,14 +430,20 @@ class Stage2ClinicRepository(
         return syncedCount
     }
 
-    override fun startConsultation(appointmentId: String) {
-        localRepo.startConsultation(appointmentId)
-        syncQueueAction(appointmentId, "START_CONSULTATION")
+    override fun startConsultation(appointmentId: String): Result<Unit> {
+        val localResult = localRepo.startConsultation(appointmentId)
+        if (localResult.isSuccess) {
+            syncQueueAction(appointmentId, "START_CONSULTATION")
+        }
+        return localResult
     }
 
-    override fun completeConsultation(appointmentId: String) {
-        localRepo.completeConsultation(appointmentId)
-        syncQueueAction(appointmentId, "COMPLETE_CONSULTATION")
+    override fun completeConsultation(appointmentId: String): Result<Unit> {
+        val localResult = localRepo.completeConsultation(appointmentId)
+        if (localResult.isSuccess) {
+            syncQueueAction(appointmentId, "COMPLETE_CONSULTATION")
+        }
+        return localResult
     }
 
     override fun markAbsent(appointmentId: String) {
@@ -444,11 +461,72 @@ class Stage2ClinicRepository(
         syncQueueAction(appointmentId, "TOGGLE_EMERGENCY")
     }
 
+    override fun updateAppointmentQueueAndTiming(
+        appointmentId: String,
+        newQueueNumber: Int?,
+        newIssuedTiming: String,
+        staffName: String,
+        staffRole: UserRole
+    ): Result<Unit> {
+        val res = localRepo.updateAppointmentQueueAndTiming(
+            appointmentId = appointmentId,
+            newQueueNumber = newQueueNumber,
+            newIssuedTiming = newIssuedTiming,
+            staffName = staffName,
+            staffRole = staffRole
+        )
+        if (res.isSuccess) {
+            val sess = activeSessionOrNull()
+            if (sess != null && apiClient.isConfigured && isOnline.value) {
+                repoScope.launch {
+                    apiClient.updateQueueTiming(sess.token, appointmentId, newQueueNumber, newIssuedTiming)
+                        .onSuccess { refreshFromBackend() }
+                }
+            }
+        }
+        return res
+    }
+
+    override fun acknowledgePatientAlert(appointmentId: String, turnKey: String) {
+        localRepo.acknowledgePatientAlert(appointmentId, turnKey)
+        val target = appointments.value.firstOrNull { it.id == appointmentId } ?: return
+        if (apiClient.isConfigured && isOnline.value) {
+            repoScope.launch {
+                apiClient.ackPublicAlert(target.hospitalId, target.bookingRef, turnKey)
+            }
+        }
+    }
+
+    override suspend fun ackPublicAlert(hospitalId: String, bookingRef: String, turnKey: String) {
+        localRepo.ackPublicAlert(hospitalId, bookingRef, turnKey)
+        if (apiClient.isConfigured && isOnline.value) {
+            apiClient.ackPublicAlert(hospitalId, bookingRef, turnKey)
+        }
+    }
+
+    override suspend fun retryPendingAlerts(): Int {
+        networkMonitor.refresh()
+        if (!isOnline.value) return 0
+        val pendingLogs = queueAlertLogs.value.filter { it.status == AlertDeliveryStatus.QUEUED_RETRY }
+        if (pendingLogs.isEmpty()) return 0
+
+        val sess = activeSessionOrNull()
+        if (apiClient.isConfigured && sess != null) {
+            val active = appointments.value.firstOrNull { it.status == QueueStatus.IN_CONSULTATION }
+            if (active != null) {
+                apiClient.performQueueAction(sess.token, active.id, "START_CONSULTATION")
+                    .onSuccess { refreshFromBackend() }
+            }
+        }
+        return pendingLogs.size
+    }
+
     private fun syncQueueAction(appointmentId: String, action: String) {
         val sess = activeSessionOrNull() ?: return
         if (!apiClient.isConfigured || !isOnline.value) return
         repoScope.launch {
             apiClient.performQueueAction(sess.token, appointmentId, action)
+                .onSuccess { refreshFromBackend() }
         }
     }
 
@@ -1332,9 +1410,10 @@ class Stage2ClinicRepository(
             for (index in 0 until appointmentRows.length()) {
                 val row = appointmentRows.optJSONObject(index) ?: continue
                 val id = row.optString("id").trim()
-                val hospitalId = row.optString("hospital_id").trim()
-                val doctorId = row.optString("doctor_id").trim()
+                val hospitalId = row.optString("hospital_id", activeHospitalId.value).trim()
+                val doctorId = row.optString("doctor_id", doctors.firstOrNull()?.id.orEmpty()).trim()
                 if (id.isBlank() || hospitalId.isBlank() || doctorId.isBlank()) continue
+                val sessionName = row.optString("session_name", "")
                 appointments += Appointment(
                     id = id,
                     bookingRef = row.optString("booking_ref", id),
@@ -1359,7 +1438,17 @@ class Stage2ClinicRepository(
                     paymentState = enumOrDefault(row.optString("verification_state"), PaymentState.PENDING),
                     transactionRef = row.optString("transaction_ref", ""),
                     notes = row.optString("notes", ""),
-                    createdAtDisplay = row.optString("created_at", "")
+                    createdAtDisplay = row.optString("created_at", ""),
+                    sessionName = sessionName,
+                    sessionStartMinutes = row.optInt("session_start_minutes", 0),
+                    sessionEndMinutes = row.optInt("session_end_minutes", 0),
+                    issuedTimingDisplay = row.optString("issued_timing_label", sessionName),
+                    consultStartedAtMs = parseIsoMillis(row.optString("consult_started_at", "")),
+                    consultEndedAtMs = parseIsoMillis(row.optString("consult_ended_at", "")),
+                    actualConsultDurationSeconds = row.optInt("actual_duration_seconds", 0),
+                    alertStatus = enumOrDefault(row.optString("alert_status"), AlertDeliveryStatus.NONE),
+                    alertedTurnKey = row.optString("alert_turn_key", ""),
+                    lastAlertedAtDisplay = row.optString("last_alerted_at", "")
                 )
             }
         }
@@ -1389,6 +1478,26 @@ class Stage2ClinicRepository(
             }
         }
         localRepo.replaceStaffDashboardData(doctors, appointments, staff)
+    }
+
+    private fun parseIsoMillis(iso: String): Long {
+        if (iso.isBlank()) return 0L
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        )
+        for (pattern in patterns) {
+            try {
+                val fmt = SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }
+                val parsed = fmt.parse(iso)
+                if (parsed != null) return parsed.time
+            } catch (_: Exception) {
+                // Try next format
+            }
+        }
+        return 0L
     }
 
     private fun currentClockText(): String {

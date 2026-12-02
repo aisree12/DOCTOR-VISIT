@@ -381,47 +381,41 @@ fun BookingWizardScreen(
 
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
-                                        text = strings.preferredArrivalWindowLabel,
+                                        text = strings.hospitalIssuedTimingLabel,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = DeepTeal
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
-
-                                    ArrivalWindow.entries.forEach { window ->
-                                        val isSelected = selectedWindow == window
-                                        Surface(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp)
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("window_${window.name}")
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .clickable { selectedWindow = window },
-                                            color = if (isSelected) SageTint else PureWhite,
-                                            border = BorderStroke(1.dp, if (isSelected) MutedSage else SubtleDivider),
-                                            shape = RoundedCornerShape(12.dp)
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = SageTint,
+                                        border = BorderStroke(1.dp, MutedSage.copy(alpha = 0.5f)),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Schedule,
-                                                    contentDescription = null,
-                                                    tint = if (isSelected) MutedSage else SecondaryInk,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(10.dp))
+                                            Icon(
+                                                imageVector = Icons.Filled.Schedule,
+                                                contentDescription = null,
+                                                tint = DeepTeal,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = window.rangeLabel,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = DarkCharcoal,
-                                                    modifier = Modifier.weight(1f)
+                                                    text = selectedHospital.activeSessionName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = DeepTeal
                                                 )
-                                                if (isSelected) {
-                                                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MutedSage)
-                                                }
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = strings.hospitalAssignedSessionNotice,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = DarkCharcoal
+                                                )
                                             }
                                         }
                                     }
@@ -550,7 +544,7 @@ fun BookingWizardScreen(
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     ReviewRow(strings.selectDateLabel, formatCompactDateLabel(selectedDateIso))
-                                    ReviewRow(strings.arrivalWindowLabel, selectedWindow.rangeLabel)
+                                    ReviewRow(strings.hospitalIssuedTimingLabel, selectedHospital.activeSessionName)
                                     ReviewRow(strings.patientFullNameLabel, patientName)
                                     ReviewRow(strings.fullMobileLabel, "$mobileNumber (${strings.phoneOwnerText(phoneOwner)})")
                                     ReviewRow(strings.villagePlaceLabel, villagePlace)

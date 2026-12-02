@@ -38,10 +38,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.domain.model.Appointment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,7 +86,7 @@ import com.example.ui.theme.TealTint
 import com.example.ui.theme.WarmIvory
 
 /**
- * Text-based DOCTOR VISIT identity with a restrained medical doorway emblem,
+ * Text-based DOCTOR APPOINTMENTS identity with a restrained medical doorway emblem,
  * designed to be cleanly replaceable with official supplied brand assets later.
  */
 @Composable
@@ -100,7 +107,7 @@ fun DoctorVisitWordmark(
         ) {
             Icon(
                 imageVector = Icons.Filled.LocalHospital,
-                contentDescription = "DOCTOR VISIT emblem",
+                contentDescription = "DOCTOR APPOINTMENTS emblem",
                 tint = WarmIvory,
                 modifier = Modifier.size(if (compact) 20.dp else 24.dp)
             )
@@ -116,7 +123,7 @@ fun DoctorVisitWordmark(
         Spacer(modifier = Modifier.width(10.dp))
         Column {
             Text(
-                text = "DOCTOR VISIT",
+                text = "DOCTOR APPOINTMENTS",
                 style = if (compact) {
                     MaterialTheme.typography.titleMedium
                 } else {
@@ -570,4 +577,99 @@ fun NetworkAndSyncBanner(
         }
     }
 }
+
+@Composable
+fun QueueTimingEditDialog(
+    strings: AppStrings,
+    appointment: Appointment,
+    defaultSessionTiming: String,
+    onDismiss: () -> Unit,
+    onSave: (newQueueNumber: Int?, newIssuedTiming: String) -> Unit
+) {
+    var queueInput by remember(appointment.id) { mutableStateOf(appointment.queueNumber.toString()) }
+    var timingInput by remember(appointment.id) {
+        mutableStateOf(
+            appointment.issuedTimingDisplay.ifBlank {
+                appointment.sessionName.ifBlank { defaultSessionTiming }
+            }
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = PureWhite,
+            border = BorderStroke(1.dp, SubtleDivider)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = strings.editQueueTimingBtn,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DeepTeal
+                )
+                Text(
+                    text = "${appointment.patientName} (${appointment.bookingRef})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkCharcoal,
+                    fontWeight = FontWeight.SemiBold
+                )
+                HorizontalDivider(color = SubtleDivider)
+                OutlinedTextField(
+                    value = queueInput,
+                    onValueChange = { raw -> queueInput = raw.filter { it.isDigit() }.take(4) },
+                    label = { Text(strings.editQueueNumberField) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_queue_number_input")
+                )
+                OutlinedTextField(
+                    value = timingInput,
+                    onValueChange = { timingInput = it },
+                    label = { Text(strings.editIssuedTimingField) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_issued_timing_input")
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(strings.cancelLabel)
+                    }
+                    Button(
+                        onClick = {
+                            val parsedQueue = queueInput.trim().toIntOrNull()?.takeIf { it > 0 }
+                            onSave(parsedQueue, timingInput.trim())
+                            onDismiss()
+                        },
+                        enabled = timingInput.isNotBlank() || queueInput.toIntOrNull()?.let { it > 0 } == true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("save_queue_timing_btn"),
+                        colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                    ) {
+                        Text(strings.saveQueueTimingBtn)
+                    }
+                }
+            }
+        }
+    }
+}
+
 

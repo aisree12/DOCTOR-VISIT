@@ -56,7 +56,32 @@ data class Stage2Strings(
     val clinicSettingsBtn: String,
     val payAtClinicDynamic: String,
     val payTokenUpiDynamic: String,
-    val fullMobileLabel: String
+    val fullMobileLabel: String,
+    val hospitalAssignedSessionNotice: String,
+    val hospitalIssuedTimingLabel: String,
+    val elapsedConsultTimerLabel: String,
+    val timerNotStartedNotice: String,
+    val errActiveConsultExists: String,
+    val consultationHistoryTitle: String,
+    val consultDurationLabel: String,
+    val startedAtLabel: String,
+    val endedAtLabel: String,
+    val nextThreeAlertsTitle: String,
+    val kannadaAlertMessageDisplay: String,
+    val alertStatusQueued: String,
+    val alertStatusSent: String,
+    val alertStatusDelivered: String,
+    val alertStatusNone: String,
+    val voiceAlertsToggleLabel: String,
+    val enableNotificationsBtn: String,
+    val notificationDeniedBanner: String,
+    val acknowledgeAlertBtn: String,
+    val replayVoiceAlertBtn: String,
+    val retryPendingAlertsBtn: String,
+    val editQueueTimingBtn: String,
+    val editQueueNumberField: String,
+    val editIssuedTimingField: String,
+    val saveQueueTimingBtn: String
 )
 
 data class AppStrings(
@@ -345,6 +370,38 @@ data class AppStrings(
     val payAtClinicDynamic: String get() = stage2.payAtClinicDynamic
     val payTokenUpiDynamic: String get() = stage2.payTokenUpiDynamic
     val fullMobileLabel: String get() = stage2.fullMobileLabel
+    val hospitalAssignedSessionNotice: String get() = stage2.hospitalAssignedSessionNotice
+    val hospitalIssuedTimingLabel: String get() = stage2.hospitalIssuedTimingLabel
+    val elapsedConsultTimerLabel: String get() = stage2.elapsedConsultTimerLabel
+    val timerNotStartedNotice: String get() = stage2.timerNotStartedNotice
+    val errActiveConsultExists: String get() = stage2.errActiveConsultExists
+    val consultationHistoryTitle: String get() = stage2.consultationHistoryTitle
+    val consultDurationLabel: String get() = stage2.consultDurationLabel
+    val startedAtLabel: String get() = stage2.startedAtLabel
+    val endedAtLabel: String get() = stage2.endedAtLabel
+    val nextThreeAlertsTitle: String get() = stage2.nextThreeAlertsTitle
+    val kannadaAlertMessageDisplay: String get() = stage2.kannadaAlertMessageDisplay
+    val alertStatusQueued: String get() = stage2.alertStatusQueued
+    val alertStatusSent: String get() = stage2.alertStatusSent
+    val alertStatusDelivered: String get() = stage2.alertStatusDelivered
+    val alertStatusNone: String get() = stage2.alertStatusNone
+    val voiceAlertsToggleLabel: String get() = stage2.voiceAlertsToggleLabel
+    val enableNotificationsBtn: String get() = stage2.enableNotificationsBtn
+    val notificationDeniedBanner: String get() = stage2.notificationDeniedBanner
+    val acknowledgeAlertBtn: String get() = stage2.acknowledgeAlertBtn
+    val replayVoiceAlertBtn: String get() = stage2.replayVoiceAlertBtn
+    val retryPendingAlertsBtn: String get() = stage2.retryPendingAlertsBtn
+    val editQueueTimingBtn: String get() = stage2.editQueueTimingBtn
+    val editQueueNumberField: String get() = stage2.editQueueNumberField
+    val editIssuedTimingField: String get() = stage2.editIssuedTimingField
+    val saveQueueTimingBtn: String get() = stage2.saveQueueTimingBtn
+
+    fun alertStatusText(status: com.example.domain.model.AlertDeliveryStatus): String = when (status) {
+        com.example.domain.model.AlertDeliveryStatus.QUEUED_RETRY -> alertStatusQueued
+        com.example.domain.model.AlertDeliveryStatus.SENT -> alertStatusSent
+        com.example.domain.model.AlertDeliveryStatus.DELIVERED -> alertStatusDelivered
+        com.example.domain.model.AlertDeliveryStatus.NONE -> alertStatusNone
+    }
     fun locationText(status: DoctorLocationStatus): String = when (status) {
         DoctorLocationStatus.IN_TOWN -> locationInTown
         DoctorLocationStatus.OUT_OF_STATION -> locationOutOfStation

@@ -76,7 +76,7 @@ object DailyRegisterPdfGenerator {
     ): File {
         val outputDir = File(context.filesDir, "registers").apply { mkdirs() }
         val safeDate = dateIso.replace("-", "")
-        val outFile = File(outputDir, "DoctorVisit_Register_${hospital.id}_$safeDate.pdf")
+        val outFile = File(outputDir, "DoctorAppointments_Register_${hospital.id}_$safeDate.pdf")
 
         val sortedRows = appointments.sortedBy { it.queueNumber }
         val tableWidth = A4_LANDSCAPE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT // 782f
@@ -456,7 +456,7 @@ object DailyRegisterPdfGenerator {
             y += layout.height + gapAfter
         }
 
-        drawWrappedLine("DOCTOR VISIT", titlePaint, 4f)
+        drawWrappedLine("DOCTOR APPOINTMENTS", titlePaint, 4f)
         drawWrappedLine(hospital.name, boldPaint, 2f)
         drawWrappedLine("${hospital.branchPlace}  |  ${hospital.contactNumber}", textPaint, 10f)
         drawWrappedLine("${strings.bookingRefLabel}: ${appointment.bookingRef}", boldPaint, 4f)
@@ -466,12 +466,22 @@ object DailyRegisterPdfGenerator {
         drawWrappedLine("${strings.villagePlaceLabel}: ${appointment.villagePlace}", textPaint, 6f)
         drawWrappedLine("${doctor.name} (${doctor.speciality})", boldPaint, 4f)
         drawWrappedLine("${strings.selectDateLabel}: ${appointment.dateIso}", textPaint, 4f)
-        drawWrappedLine("${strings.arrivalWindowLabel}: ${appointment.arrivalWindow.rangeLabel}", textPaint, 4f)
+        val issuedTiming = appointment.issuedTimingDisplay.ifBlank {
+            appointment.sessionName.ifBlank { hospital.activeSessionName }
+        }
+        drawWrappedLine("${strings.hospitalIssuedTimingLabel}: $issuedTiming", textPaint, 4f)
         drawWrappedLine(
             "${strings.estimatedConsultTimeLabel}: ~${QueueCalculator.formatMinutesToClock(appointment.estimatedConsultMinutes)}",
             textPaint,
-            8f
+            4f
         )
+        if (appointment.actualConsultDurationSeconds > 0) {
+            drawWrappedLine(
+                "${strings.consultDurationLabel}: ${QueueCalculator.formatDuration(appointment.actualConsultDurationSeconds)}",
+                textPaint,
+                4f
+            )
+        }
         drawWrappedLine(
             "${strings.consultationFeeLabel}: ₹${appointment.feeTotal} | ${strings.pdfColTokenPaid}: ₹${appointment.tokenPaid} | ${strings.pdfColBalanceDue}: ₹${appointment.balanceDue}",
             boldPaint,
@@ -482,7 +492,7 @@ object DailyRegisterPdfGenerator {
         val maxQrY = (height - 36 - qrSize).toFloat()
         val qrY = minOf(y + 8f, maxQrY)
         val qrBitmap = QrCodeGenerator.generateQrBitmap(
-            "DOCTORVISIT:BOOKING:${appointment.bookingRef}:${hospital.id}",
+            "DOCTORAPPOINTMENTS:BOOKING:${appointment.bookingRef}:${hospital.id}",
             qrSize
         )
         if (qrBitmap != null) {

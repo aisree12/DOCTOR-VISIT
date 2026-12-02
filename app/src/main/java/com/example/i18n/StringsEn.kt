@@ -1,7 +1,7 @@
 package com.example.i18n
 
 val StringsEn = AppStrings(
-    appTitle = "DOCTOR VISIT",
+    appTitle = "DOCTOR APPOINTMENTS",
     developerCredit = "Developed by www.svanamsofts.com - Vijayapura",
     chooseLanguageTitle = "Choose your language",
     chooseLanguageSubtitle = "You can change the language anytime from the top bar or settings.",
@@ -23,7 +23,7 @@ val StringsEn = AppStrings(
     findHospitalDoctor = "Find a Hospital or Doctor",
     findHospitalSubtitle = "Search registered clinics and check live availability",
     bookAppointment = "Book an Appointment",
-    bookAppointmentSubtitle = "Choose arrival window and get your queue number",
+    bookAppointmentSubtitle = "Register details and receive your hospital-issued queue number",
     myBookingLiveQueue = "My Booking / Live Queue",
     myBookingSubtitle = "Check queue number and current waiting status",
     scanHospitalQr = "Scan Hospital QR",
@@ -94,7 +94,7 @@ val StringsEn = AppStrings(
     backToHomeBtn = "Back to Home",
 
     searchHospitalHint = "Search clinic, doctor, or place...",
-    enterRefOrMobileHint = "Enter Booking Ref (e.g. DV-01...) or 10-digit mobile",
+    enterRefOrMobileHint = "Enter Booking Ref (e.g. DA-01...) or 10-digit mobile",
     searchBookingBtn = "Find Booking",
     noBookingsFound = "No matching bookings found for today.",
     nowServingLabel = "Now Serving",
@@ -106,7 +106,7 @@ val StringsEn = AppStrings(
     manualQrCodeHint = "Paste hospital link or booking ref",
     resolveQrBtn = "Open Code",
     simulateClinicQrBtn = "Scan Demo Clinic QR",
-    invalidQrMessage = "Code not recognised. Check the reference or scan a valid DOCTOR VISIT QR.",
+    invalidQrMessage = "Code not recognised. Check the reference or scan a valid DOCTOR APPOINTMENTS QR.",
 
     doctorDashboardTitle = "Doctor Console",
     currentPatientLabel = "Current Consultation",
@@ -271,6 +271,31 @@ val StringsEn = AppStrings(
         clinicSettingsBtn = "Clinic Settings & Registers",
         payAtClinicDynamic = "Pay ₹%d at Reception (Cash / UPI)",
         payTokenUpiDynamic = "Pay ₹%d Token via UPI QR (₹%d due at clinic)",
-        fullMobileLabel = "Mobile"
+        fullMobileLabel = "Mobile",
+        hospitalAssignedSessionNotice = "The hospital/doctor assigns your queue number and consultation timing. Patients do not select time slots.",
+        hospitalIssuedTimingLabel = "Hospital-Issued Timing",
+        elapsedConsultTimerLabel = "Consultation Timer",
+        timerNotStartedNotice = "Timer begins only when the doctor presses START CONSULTATION.",
+        errActiveConsultExists = "Complete the current active consultation before starting another patient.",
+        consultationHistoryTitle = "Completed Consultation Durations",
+        consultDurationLabel = "Duration",
+        startedAtLabel = "Started",
+        endedAtLabel = "Ended",
+        nextThreeAlertsTitle = "Next 3 Patients Alert Status",
+        kannadaAlertMessageDisplay = "ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.",
+        alertStatusQueued = "Alert Queued (Retry)",
+        alertStatusSent = "Alert Sent",
+        alertStatusDelivered = "Alert Delivered",
+        alertStatusNone = "Waiting in Queue",
+        voiceAlertsToggleLabel = "Kannada Voice & Sound Queue Alerts",
+        enableNotificationsBtn = "Enable Queue Notifications",
+        notificationDeniedBanner = "Device notifications are turned off. In-app banner and sound alerts remain active while open.",
+        acknowledgeAlertBtn = "I Am Ready (Acknowledge)",
+        replayVoiceAlertBtn = "Play Kannada Voice Alert",
+        retryPendingAlertsBtn = "Retry Queued Alerts",
+        editQueueTimingBtn = "Edit Queue / Timing",
+        editQueueNumberField = "Queue Number",
+        editIssuedTimingField = "Hospital-Issued Appointment Timing",
+        saveQueueTimingBtn = "Save Queue & Timing"
     )
 )

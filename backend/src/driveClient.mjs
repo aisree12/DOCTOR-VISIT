@@ -96,10 +96,10 @@ export async function exchangeCodeAndConnectDrive(
   const userJson = userRes.ok ? await userRes.json() : {};
   const googleEmail = userJson.email || 'connected-hospital-drive@gmail.com';
 
-  // Ensure root hospital folder exists: DOCTOR VISIT / <Hospital Name>
+  // Ensure root hospital folder exists: DOCTOR APPOINTMENTS / <Hospital Name>
   const rootAppFolderId = await findOrCreateFolder(
     tokenJson.access_token,
-    'DOCTOR VISIT',
+    'DOCTOR APPOINTMENTS',
     null,
     fetchImpl
   );
@@ -158,7 +158,7 @@ export async function uploadDailyRegisterPdfToHospitalDrive(
   const accessJson = await accessRes.json();
   const accessToken = accessJson.access_token;
 
-  // Folder hierarchy: DOCTOR VISIT / Hospital Name / Year / Month / Daily Register PDFs
+  // Folder hierarchy: DOCTOR APPOINTMENTS / Hospital Name / Year / Month / Daily Register PDFs
   const [year, month] = operatingDate.split('-');
   const yearFolderId = await findOrCreateFolder(accessToken, year, hospitalFolderId, fetchImpl);
   const monthFolderId = await findOrCreateFolder(accessToken, month, yearFolderId, fetchImpl);
@@ -166,9 +166,9 @@ export async function uploadDailyRegisterPdfToHospitalDrive(
 
   const safeHospName = sanitizeFilenameSegment(hospitalName);
   const filename = `${operatingDate}_Daily_Register_${safeHospName}.pdf`;
-  const folderPath = `DOCTOR VISIT / ${sanitizeFolderSegment(hospitalName)} / ${year} / ${month} / Daily Register PDFs`;
+  const folderPath = `DOCTOR APPOINTMENTS / ${sanitizeFolderSegment(hospitalName)} / ${year} / ${month} / Daily Register PDFs`;
 
-  const boundary = `doctorvisit_${Date.now()}`;
+  const boundary = `doctorappointments_${Date.now()}`;
   const metadataPart = JSON.stringify({
     name: filename,
     parents: [pdfsFolderId],

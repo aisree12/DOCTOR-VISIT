@@ -2,6 +2,7 @@ package com.example.ui.patient
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,8 +33,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -42,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,17 +66,22 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.AlertDeliveryStatus
 import com.example.domain.model.Appointment
 import com.example.domain.model.Doctor
 import com.example.domain.model.Hospital
 import com.example.domain.model.QueueStatus
 import com.example.i18n.AppStrings
+import com.example.notifications.AlertPlaybackResult
+import com.example.notifications.QueueAlertNotifier
 import com.example.ui.MainViewModel
 import com.example.ui.components.ClinicSurfaceCard
 import com.example.ui.components.DoctorStatusSummaryRow
 import com.example.ui.components.WarningBanner
+import com.example.ui.theme.AmberTint
 import com.example.ui.theme.DarkCharcoal
 import com.example.ui.theme.DeepTeal
+import com.example.ui.theme.DelayAmber
 import com.example.ui.theme.MutedSage
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SageTint
@@ -179,6 +188,10 @@ fun LiveQueueScreen(
     doctor: Doctor?,
     appointments: List<Appointment>,
     initialHighlightedRef: String?,
+    voiceAlertsEnabled: Boolean = true,
+    onToggleVoiceAlerts: (Boolean) -> Unit = {},
+    onTriggerAppointmentAlert: (Appointment, Boolean) -> AlertPlaybackResult? = { _, _ -> null },
+    onAcknowledgeAlert: (String, String) -> Unit = { _, _ -> },
     onSearch: (String) -> List<Appointment>,
     onRefreshQueue: () -> Unit,
     onViewReceipt: (Appointment) -> Unit,
@@ -186,6 +199,7 @@ fun LiveQueueScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
     var query by remember(initialHighlightedRef) { mutableStateOf(initialHighlightedRef.orEmpty()) }
     var matchedBookings by remember(appointments, query) {
         mutableStateOf(
@@ -193,10 +207,31 @@ fun LiveQueueScreen(
         )
     }
 
+    var notificationGranted by remember {
+        mutableStateOf(QueueAlertNotifier.hasNotificationPermission(context))
+    }
+    var notificationDeniedExplicitly by remember { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationGranted = granted
+        notificationDeniedExplicitly = !granted
+    }
+
     LaunchedEffect(query) {
         while (true) {
-            delay(30_000)
+            delay(15_000)
             if (query.trim().length >= 3) onRefreshQueue()
+        }
+    }
+
+    LaunchedEffect(matchedBookings) {
+        matchedBookings.forEach { appt ->
+            if (appt.alertStatus == AlertDeliveryStatus.SENT ||
+                appt.alertStatus == AlertDeliveryStatus.QUEUED_RETRY
+            ) {
+                onTriggerAppointmentAlert(appt, false)
+            }
         }
     }
 
@@ -282,6 +317,55 @@ fun LiveQueueScreen(
                     }
                 }
 
+                // Kannada Voice & Notification Preferences
+                ClinicSurfaceCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Filled.VolumeUp, contentDescription = null, tint = DeepTeal, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = strings.voiceAlertsToggleLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DeepTeal
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = voiceAlertsEnabled,
+                            onCheckedChange = onToggleVoiceAlerts,
+                            modifier = Modifier.testTag("switch_voice_alerts")
+                        )
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationGranted) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("btn_enable_queue_notifications")
+                        ) {
+                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.enableNotificationsBtn)
+                        }
+                    }
+                    if (notificationDeniedExplicitly && !notificationGranted) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        WarningBanner(message = strings.notificationDeniedBanner, isError = false)
+                    }
+                }
+
                 if (query.isBlank()) {
                     ClinicSurfaceCard {
                         Text(strings.enterRefOrMobileHint, style = MaterialTheme.typography.bodyMedium, color = SecondaryInk)
@@ -322,8 +406,10 @@ fun LiveQueueScreen(
                                     )
                                 }
                             }
+                            val issuedTiming = appt.issuedTimingDisplay
+                                .ifBlank { appt.sessionName.ifBlank { hospital?.activeSessionName.orEmpty() } }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("${strings.queueStatusText(appt.status)} • Consultation session: ${appt.sessionName.ifBlank { appt.arrivalWindow.rangeLabel }}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${strings.queueStatusText(appt.status)} • ${strings.hospitalIssuedTimingLabel}: $issuedTiming", style = MaterialTheme.typography.bodyMedium)
                             if (appt.status == QueueStatus.WAITING) {
                                 Text(
                                     text = "${strings.patientsAheadLabel}: $ahead • ${strings.estimatedConsultTimeLabel}: ~${QueueCalculator.formatMinutesToClock(appt.estimatedConsultMinutes)}",
@@ -331,6 +417,54 @@ fun LiveQueueScreen(
                                     color = DeepTeal,
                                     fontWeight = FontWeight.Medium
                                 )
+                            }
+                            if (appt.alertStatus != AlertDeliveryStatus.NONE) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Surface(
+                                    color = AmberTint,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, DelayAmber.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth().testTag("patient_alert_card_${appt.id}")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = DelayAmber, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = strings.alertStatusText(appt.alertStatus),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = DelayAmber
+                                            )
+                                        }
+                                        Text(
+                                            text = strings.kannadaAlertMessageDisplay,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = DarkCharcoal
+                                        )
+                                        OutlinedButton(
+                                            onClick = { onTriggerAppointmentAlert(appt, true) },
+                                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(strings.replayVoiceAlertBtn)
+                                        }
+                                        if (appt.alertStatus != AlertDeliveryStatus.DELIVERED) {
+                                            Button(
+                                                onClick = { onAcknowledgeAlert(appt.id, appt.alertedTurnKey) },
+                                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
+                                            ) {
+                                                Text(strings.acknowledgeAlertBtn)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             OutlinedButton(

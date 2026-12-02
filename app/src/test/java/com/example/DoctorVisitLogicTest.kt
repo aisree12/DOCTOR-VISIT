@@ -4,6 +4,7 @@ import com.example.data.DemoClinicRepository
 import com.example.data.OfflineDraftStore
 import com.example.domain.logic.BookingValidator
 import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.AlertDeliveryStatus
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.BookingType
@@ -201,8 +202,8 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `booking qr payload contains safe reference only and no sensitive medical text`() {
-        val payload = BookingValidator.buildBookingQrPayload("DV-011201-009", "hosp_vijayapura_01")
-        assertTrue(payload.startsWith("DOCTORVISIT:BOOKING:"))
+        val payload = BookingValidator.buildBookingQrPayload("DA-011201-009", "hosp_vijayapura_01")
+        assertTrue(payload.startsWith("DOCTORAPPOINTMENTS:BOOKING:"))
         assertFalse(payload.contains("diagnosis", ignoreCase = true))
         assertFalse(payload.contains("9845", ignoreCase = true))
     }
@@ -346,10 +347,136 @@ class DoctorVisitLogicTest {
 
         val repo = DemoClinicRepository()
         val hospital = repo.hospitals.value.first()
-        val uri = BookingValidator.buildUpiPaymentUri(hospital, hospital.defaultTokenAdvance, "DV-011201-010")
+        val uri = BookingValidator.buildUpiPaymentUri(hospital, hospital.defaultTokenAdvance, "DA-011201-010")
         assertTrue(uri.startsWith("upi://pay?"))
         assertTrue(uri.contains("pa=${hospital.upiId}"))
         assertTrue(uri.contains("am=${hospital.defaultTokenAdvance}"))
         assertTrue(uri.contains("cu=INR"))
     }
+
+    @Test
+    fun `consultation timer starts only on startConsultation and blocks simultaneous active consultations`() {
+        val repo = DemoClinicRepository()
+        // New booking starts with timer unstarted (0L)
+        val created = repo.createBooking(
+            hospitalId = "hosp_vijayapura_01",
+            doctorId = "doc_kulkarni_01",
+            dateIso = "2026-12-01",
+            arrivalWindow = ArrivalWindow.MORNING_LATE,
+            patientName = "Timer Verify Patient",
+            mobileNumber = "9845990011",
+            phoneOwner = PhoneOwner.PATIENT_OWN,
+            villagePlace = "Sindagi",
+            bookingType = BookingType.ONLINE_PATIENT,
+            payTokenNowViaUpi = false
+        ).getOrThrow()
+        assertEquals(0L, created.consultStartedAtMs)
+        assertEquals(0L, created.consultEndedAtMs)
+        assertEquals(0, created.actualConsultDurationSeconds)
+
+        // Seeded apt_3 is currently IN_CONSULTATION; starting another must fail
+        val secondAttempt = repo.startConsultation(created.id)
+        assertTrue(secondAttempt.isFailure)
+        assertEquals("ACTIVE_CONSULTATION_EXISTS", secondAttempt.exceptionOrNull()?.message)
+
+        // Complete active consultation apt_3 first, then start apt_4
+        val activeBefore = repo.appointments.value.first { it.status == QueueStatus.IN_CONSULTATION }
+        assertTrue(repo.completeConsultation(activeBefore.id).isSuccess)
+        val completed = repo.appointments.value.first { it.id == activeBefore.id }
+        assertEquals(QueueStatus.COMPLETED, completed.status)
+        assertTrue(completed.consultEndedAtMs >= completed.consultStartedAtMs)
+        assertTrue(completed.actualConsultDurationSeconds >= 0)
+
+        val nextWaiting = repo.appointments.value.first { it.status == QueueStatus.WAITING }
+        assertTrue(repo.startConsultation(nextWaiting.id).isSuccess)
+        val started = repo.appointments.value.first { it.id == nextWaiting.id }
+        assertEquals(QueueStatus.IN_CONSULTATION, started.status)
+        assertTrue(started.consultStartedAtMs > 0L)
+    }
+
+    @Test
+    fun `next three waiting patients receive exact kannada alert once per turn and re-evaluate on absent`() {
+        val repo = DemoClinicRepository()
+        val activeConsult = repo.appointments.value.first { it.status == QueueStatus.IN_CONSULTATION }
+        assertTrue(repo.completeConsultation(activeConsult.id).isSuccess)
+        assertTrue(
+            repo.createBooking(
+                hospitalId = "hosp_vijayapura_01",
+                doctorId = "doc_kulkarni_01",
+                dateIso = "2026-12-01",
+                arrivalWindow = ArrivalWindow.MORNING_LATE,
+                patientName = "Reserve Waiting Patient",
+                mobileNumber = "9845009988",
+                phoneOwner = PhoneOwner.PATIENT_OWN,
+                villagePlace = "Indi",
+                bookingType = BookingType.ONLINE_PATIENT,
+                payTokenNowViaUpi = false
+            ).isSuccess
+        )
+
+        val waitingOrdered = QueueCalculator.selectNextEligibleForAlert(repo.appointments.value, 10)
+        assertTrue(waitingOrdered.size >= 5)
+        val firstToStart = waitingOrdered[0]
+        val expectedNext3 = waitingOrdered.drop(1).take(3)
+        val fourthReserve = waitingOrdered[4]
+
+        assertTrue(repo.startConsultation(firstToStart.id).isSuccess)
+        val afterStart = repo.appointments.value
+        expectedNext3.forEach { target ->
+            val updated = afterStart.first { it.id == target.id }
+            assertEquals(AlertDeliveryStatus.SENT, updated.alertStatus)
+        }
+        val reserveBefore = afterStart.first { it.id == fourthReserve.id }
+        assertNotEquals(AlertDeliveryStatus.SENT, reserveBefore.alertStatus)
+
+        // Exact Kannada text must appear in alert logs
+        val logsCountBefore = repo.queueAlertLogs.value.size
+        assertTrue(repo.queueAlertLogs.value.any {
+            it.messageText == QueueCalculator.KANNADA_QUEUE_ALERT_MESSAGE &&
+                it.appointmentId == expectedNext3.first().id
+        })
+
+        // Marking an alerted patient ABSENT shifts the 3rd alerted slot to reserve patient
+        repo.markAbsent(expectedNext3.last().id)
+        val reserveAfter = repo.appointments.value.first { it.id == fourthReserve.id }
+        assertEquals(AlertDeliveryStatus.SENT, reserveAfter.alertStatus)
+        assertTrue(repo.queueAlertLogs.value.size == logsCountBefore + 1)
+    }
+
+    @Test
+    fun `staff can update patient queue number and hospital-issued appointment timing cleanly`() {
+        val repo = DemoClinicRepository()
+        val waiting = QueueCalculator.selectNextEligibleForAlert(repo.appointments.value, 5)
+        assertTrue(waiting.size >= 2)
+        val first = waiting[0]
+        val second = waiting[1]
+        val origFirstQ = first.queueNumber
+        val origSecondQ = second.queueNumber
+
+        val res = repo.updateAppointmentQueueAndTiming(
+            appointmentId = second.id,
+            newQueueNumber = origFirstQ,
+            newIssuedTiming = "11:15 AM - Hospital Priority Slot",
+            staffName = "Kavita Desai",
+            staffRole = UserRole.RECEPTIONIST
+        )
+        assertTrue(res.isSuccess)
+        val updatedSecond = repo.appointments.value.first { it.id == second.id }
+        val updatedFirst = repo.appointments.value.first { it.id == first.id }
+        assertEquals(origFirstQ, updatedSecond.queueNumber)
+        assertEquals(origSecondQ, updatedFirst.queueNumber)
+        assertEquals("11:15 AM - Hospital Priority Slot", updatedSecond.issuedTimingDisplay)
+    }
+
+    @Test
+    fun `all three languages use DOCTOR APPOINTMENTS branding and exact kannada alert message`() {
+        AppLanguage.entries.forEach { lang ->
+            val s = StringsRepository.get(lang)
+            assertEquals("DOCTOR APPOINTMENTS", s.appTitle)
+            assertTrue(s.kannadaAlertMessageDisplay.contains("ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ."))
+            assertTrue(s.hospitalIssuedTimingLabel.isNotBlank())
+            assertTrue(s.errActiveConsultExists.isNotBlank())
+        }
+    }
 }
+

@@ -1,4 +1,4 @@
-# DOCTOR VISIT — Stage 1 Foundation (Android / Jetpack Compose)
+# DOCTOR APPOINTMENTS — Clinic Queue & Appointment Platform (Android / Jetpack Compose / Cloudflare)
 
 **Developed by SVANAM SOFTS** — [https://www.svanamsofts.com](https://www.svanamsofts.com)  
 Location: Vijayapura, Karnataka, India
@@ -7,7 +7,7 @@ Location: Vijayapura, Karnataka, India
 
 ## 1. Product Overview
 
-**DOCTOR VISIT** is an appointment booking, daily patient registration, and live queue management platform designed for Indian hospitals, clinics, and independent doctors—especially patients from towns and villages who may have limited digital experience.
+**DOCTOR APPOINTMENTS** is an appointment booking, daily patient registration, consultation timer, automatic Kannada voice alert, and live queue management platform designed for Indian hospitals, clinics, and independent doctors—especially patients from towns and villages who may have limited digital experience.
 
 Stage 1 delivers the complete frontend, multilingual UI/UX (Kannada, English, Hindi), hybrid queue calculation engine, A4 landscape PDF register generation, and interactive role-based workflows using demonstration pilot data (`Sri Siddheshwara Clinic, Vijayapura — Dr. Raghavendra Kulkarni`).
 

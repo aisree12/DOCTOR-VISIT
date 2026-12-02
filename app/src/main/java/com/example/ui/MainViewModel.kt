@@ -9,6 +9,7 @@ import com.example.data.DriveConnectInfo
 import com.example.data.LanguagePreferences
 import com.example.data.Stage2ClinicRepository
 import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.AlertDeliveryStatus
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.Appointment
 import com.example.domain.model.ArrivalWindow
@@ -24,6 +25,7 @@ import com.example.domain.model.PaymentState
 import com.example.domain.model.PendingBookingDraft
 import com.example.domain.model.PendingDriveUpload
 import com.example.domain.model.PhoneOwner
+import com.example.domain.model.QueueAlertLog
 import com.example.domain.model.SavedRegisterRecord
 import com.example.domain.model.StaffMember
 import com.example.domain.model.StaffSession
@@ -31,6 +33,8 @@ import com.example.domain.model.StatusAuditEntry
 import com.example.domain.model.UserRole
 import com.example.i18n.AppStrings
 import com.example.i18n.StringsRepository
+import com.example.notifications.AlertPlaybackResult
+import com.example.notifications.VoiceAnnouncementManager
 import com.example.pdf.DailyRegisterPdfGenerator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -81,7 +85,9 @@ data class DoctorVisitUiState(
     val authBusy: Boolean = false,
     val authError: String? = null,
     val issuedResetCode: String? = null,
-    val driveConnectInfo: DriveConnectInfo? = null
+    val driveConnectInfo: DriveConnectInfo? = null,
+    val voiceAlertsEnabled: Boolean = true,
+    val queueAlertLogs: List<QueueAlertLog> = emptyList()
 )
 
 class MainViewModel(
@@ -95,6 +101,9 @@ class MainViewModel(
         repository = Stage2ClinicRepository(application),
         languagePrefs = LanguagePreferences(application)
     )
+
+    private val voiceManager = VoiceAnnouncementManager(application)
+    private val locallyAnnouncedAlertKeys = mutableSetOf<String>()
 
     private val _activeRole = MutableStateFlow(UserRole.PATIENT)
     private val _showLanguagePicker = MutableStateFlow(false)
@@ -156,13 +165,32 @@ class MainViewModel(
         AuthUiData(usage, busy, err, resetCode, driveInfo)
     }
 
-    val uiState: StateFlow<DoctorVisitUiState> = combine(
+    private val _alertUiData = combine(
+        languagePrefs.voiceAlertsEnabled,
+        repository.queueAlertLogs
+    ) { voiceEnabled, alertLogs ->
+        AlertUiData(voiceEnabled, alertLogs)
+    }
+
+    private val _combinedCore = combine(
         _baseUi,
         _clinicData,
         _auxData,
         _cloudSyncData,
         _authUiData
     ) { base, clinic, aux, sync, authUi ->
+        CombinedCore(base, clinic, aux, sync, authUi)
+    }
+
+    val uiState: StateFlow<DoctorVisitUiState> = combine(
+        _combinedCore,
+        _alertUiData
+    ) { core, alertUi ->
+        val base = core.base
+        val clinic = core.clinic
+        val aux = core.aux
+        val sync = core.sync
+        val authUi = core.authUi
         val activeHospital = clinic.hospitals.firstOrNull { it.id == clinic.activeHospitalId }
             ?: clinic.hospitals.firstOrNull()
         val activeDoctor = clinic.doctors.firstOrNull { it.hospitalId == activeHospital?.id }
@@ -203,13 +231,73 @@ class MainViewModel(
             authBusy = authUi.busy,
             authError = authUi.err,
             issuedResetCode = authUi.resetCode,
-            driveConnectInfo = authUi.driveInfo
+            driveConnectInfo = authUi.driveInfo,
+            voiceAlertsEnabled = alertUi.voiceEnabled,
+            queueAlertLogs = alertUi.alertLogs
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DoctorVisitUiState()
     )
+
+    override fun onCleared() {
+        voiceManager.shutdown()
+        super.onCleared()
+    }
+
+    fun setVoiceAlertsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            languagePrefs.setVoiceAlertsEnabled(enabled)
+        }
+    }
+
+    fun triggerAlertForAppointment(
+        appointment: Appointment,
+        forceReplay: Boolean = false
+    ): AlertPlaybackResult? {
+        val turnKey = appointment.alertedTurnKey.ifBlank { "manual:${appointment.id}" }
+        val dedupKey = "${appointment.id}::$turnKey"
+        val isEligibleAlert = appointment.alertStatus == AlertDeliveryStatus.SENT ||
+            appointment.alertStatus == AlertDeliveryStatus.QUEUED_RETRY ||
+            appointment.alertStatus == AlertDeliveryStatus.DELIVERED
+        if (!forceReplay) {
+            if (appointment.alertStatus != AlertDeliveryStatus.SENT &&
+                appointment.alertStatus != AlertDeliveryStatus.QUEUED_RETRY
+            ) {
+                return null
+            }
+            if (dedupKey in locallyAnnouncedAlertKeys) {
+                return null
+            }
+        } else if (!isEligibleAlert) {
+            // Allow explicit test playback by patient even before their turn arrives
+        }
+        locallyAnnouncedAlertKeys += dedupKey
+        val result = voiceManager.announceQueueAlert(
+            queueNumber = appointment.queueNumber,
+            patientName = appointment.patientName,
+            bookingRef = appointment.bookingRef,
+            voiceEnabled = uiState.value.voiceAlertsEnabled
+        )
+        if (!forceReplay && appointment.alertedTurnKey.isNotBlank()) {
+            acknowledgeAlert(appointment.id, appointment.alertedTurnKey)
+        }
+        return result
+    }
+
+    fun acknowledgeAlert(appointmentId: String, turnKey: String) {
+        repository.acknowledgePatientAlert(appointmentId, turnKey)
+    }
+
+    fun retryPendingAlerts() {
+        viewModelScope.launch {
+            val count = repository.retryPendingAlerts()
+            if (count > 0) {
+                _bannerMessage.value = "${uiState.value.strings.retryPendingAlertsBtn}: $count ✓"
+            }
+        }
+    }
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
@@ -438,7 +526,7 @@ class MainViewModel(
     fun resolveQrPayload(payload: String): QrResolutionResult {
         val trimmed = payload.trim()
         if (trimmed.isBlank()) return QrResolutionResult.Invalid
-        if (trimmed.startsWith("DOCTORVISIT:BOOKING:")) {
+        if (trimmed.startsWith("DOCTORAPPOINTMENTS:BOOKING:") || trimmed.startsWith("DOCTORVISIT:BOOKING:")) {
             val parts = trimmed.split(":")
             val ref = parts.getOrNull(2).orEmpty()
             val match = uiState.value.activeAppointments.firstOrNull {
@@ -446,7 +534,7 @@ class MainViewModel(
             }
             return if (match != null) QrResolutionResult.BookingFound(match) else QrResolutionResult.Invalid
         }
-        if (trimmed.startsWith("DOCTORVISIT:HOSPITAL:")) {
+        if (trimmed.startsWith("DOCTORAPPOINTMENTS:HOSPITAL:") || trimmed.startsWith("DOCTORVISIT:HOSPITAL:")) {
             val parts = trimmed.split(":")
             val hospId = parts.getOrNull(2).orEmpty()
             val hosp = uiState.value.hospitals.firstOrNull { it.id == hospId }
@@ -472,11 +560,45 @@ class MainViewModel(
     }
 
     // Doctor & Receptionist Queue Actions
-    fun startConsultation(appointmentId: String) = repository.startConsultation(appointmentId)
-    fun completeConsultation(appointmentId: String) = repository.completeConsultation(appointmentId)
+    fun startConsultation(appointmentId: String): Result<Unit> {
+        val res = repository.startConsultation(appointmentId)
+        res.onFailure { err ->
+            _bannerMessage.value = if (err.message == "ACTIVE_CONSULTATION_EXISTS") {
+                uiState.value.strings.errActiveConsultExists
+            } else {
+                err.message ?: uiState.value.strings.errActiveConsultExists
+            }
+        }
+        return res
+    }
+
+    fun completeConsultation(appointmentId: String): Result<Unit> =
+        repository.completeConsultation(appointmentId)
+
     fun markAbsent(appointmentId: String) = repository.markAbsent(appointmentId)
     fun cancelAppointment(appointmentId: String) = repository.cancelAppointment(appointmentId)
     fun toggleEmergencyPriority(appointmentId: String) = repository.toggleEmergencyPriority(appointmentId)
+
+    fun updateAppointmentQueueAndTiming(
+        appointmentId: String,
+        newQueueNumber: Int?,
+        newIssuedTiming: String,
+        byRole: UserRole
+    ): Result<Unit> {
+        val res = repository.updateAppointmentQueueAndTiming(
+            appointmentId = appointmentId,
+            newQueueNumber = newQueueNumber,
+            newIssuedTiming = newIssuedTiming,
+            staffName = currentActorName(byRole),
+            staffRole = byRole
+        )
+        res.onSuccess {
+            _bannerMessage.value = "${uiState.value.strings.saveQueueTimingBtn} ✓"
+        }.onFailure { err ->
+            _bannerMessage.value = err.message
+        }
+        return res
+    }
 
     private fun currentActorName(byRole: UserRole): String {
         val sess = uiState.value.staffSession
@@ -780,6 +902,19 @@ class MainViewModel(
         val err: String?,
         val resetCode: String?,
         val driveInfo: DriveConnectInfo?
+    )
+
+    private data class AlertUiData(
+        val voiceEnabled: Boolean,
+        val alertLogs: List<QueueAlertLog>
+    )
+
+    private data class CombinedCore(
+        val base: BasePrefs,
+        val clinic: ClinicData,
+        val aux: AuxData,
+        val sync: CloudSyncData,
+        val authUi: AuthUiData
     )
 
     sealed class QrResolutionResult {

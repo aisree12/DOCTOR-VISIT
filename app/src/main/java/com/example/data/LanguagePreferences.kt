@@ -19,6 +19,7 @@ class LanguagePreferences(private val context: Context) {
 
     private val keyLanguage = stringPreferencesKey("selected_language")
     private val keyOnboardingDone = booleanPreferencesKey("language_selected_once")
+    private val keyVoiceAlertsEnabled = booleanPreferencesKey("voice_alerts_enabled")
 
     val selectedLanguage: Flow<AppLanguage> = context.languageDataStore.data.map { prefs ->
         when (prefs[keyLanguage]) {
@@ -32,12 +33,22 @@ class LanguagePreferences(private val context: Context) {
         prefs[keyOnboardingDone] ?: false
     }
 
+    val voiceAlertsEnabled: Flow<Boolean> = context.languageDataStore.data.map { prefs ->
+        prefs[keyVoiceAlertsEnabled] ?: true
+    }
+
     suspend fun setLanguage(language: AppLanguage, markSelected: Boolean = true) {
         context.languageDataStore.edit { prefs ->
             prefs[keyLanguage] = language.code
             if (markSelected) {
                 prefs[keyOnboardingDone] = true
             }
+        }
+    }
+
+    suspend fun setVoiceAlertsEnabled(enabled: Boolean) {
+        context.languageDataStore.edit { prefs ->
+            prefs[keyVoiceAlertsEnabled] = enabled
         }
     }
 }

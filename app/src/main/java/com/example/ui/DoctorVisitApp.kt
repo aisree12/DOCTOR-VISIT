@@ -392,6 +392,10 @@ fun DoctorVisitApp(
                                                 doctor = state.activeDoctor,
                                                 appointments = state.activeAppointments,
                                                 initialHighlightedRef = state.latestConfirmedAppointment?.bookingRef,
+                                                voiceAlertsEnabled = state.voiceAlertsEnabled,
+                                                onToggleVoiceAlerts = viewModel::setVoiceAlertsEnabled,
+                                                onTriggerAppointmentAlert = viewModel::triggerAlertForAppointment,
+                                                onAcknowledgeAlert = viewModel::acknowledgeAlert,
                                                 onSearch = viewModel::findBookingsByQuery,
                                                 onRefreshQueue = viewModel::refreshLiveQueue,
                                                 onViewReceipt = { appt ->
@@ -481,6 +485,9 @@ fun DoctorVisitApp(
                                             activeDateIso = state.activeDateIso,
                                             appointments = state.activeAppointments,
                                             signedInStaffName = sameHospitalSession.fullName,
+                                            bannerMessage = state.bannerMessage,
+                                            queueAlertLogs = state.queueAlertLogs,
+                                            onDismissBanner = viewModel::clearBannerMessage,
                                             onLogout = {
                                                 showClinicSettings = false
                                                 viewModel.logoutStaff()
@@ -511,10 +518,14 @@ fun DoctorVisitApp(
                                                     )
                                                 }
                                             },
-                                            onStartConsultation = viewModel::startConsultation,
-                                            onCompleteConsultation = viewModel::completeConsultation,
+                                            onStartConsultation = { id -> viewModel.startConsultation(id) },
+                                            onCompleteConsultation = { id -> viewModel.completeConsultation(id) },
                                             onMarkAbsent = viewModel::markAbsent,
                                             onToggleEmergency = viewModel::toggleEmergencyPriority,
+                                            onUpdateQueueAndTiming = { id, q, timing ->
+                                                viewModel.updateAppointmentQueueAndTiming(id, q, timing, UserRole.DOCTOR)
+                                            },
+                                            onRetryPendingAlerts = viewModel::retryPendingAlerts,
                                             onUpdateLocationStatus = { loc ->
                                                 viewModel.updateDoctorLocationStatus(loc, UserRole.DOCTOR)
                                             },
@@ -648,8 +659,11 @@ fun DoctorVisitApp(
                                                 onVerifyUpi = viewModel::verifyUpiPayment,
                                                 onMarkBalanceDue = viewModel::markBalanceDue,
                                                 onRefundPayment = viewModel::refundPayment,
-                                                onStartConsult = viewModel::startConsultation,
-                                                onCompleteConsult = viewModel::completeConsultation,
+                                                onStartConsult = { id -> viewModel.startConsultation(id) },
+                                                onCompleteConsult = { id -> viewModel.completeConsultation(id) },
+                                                onUpdateQueueAndTiming = { id, q, timing ->
+                                                    viewModel.updateAppointmentQueueAndTiming(id, q, timing, UserRole.RECEPTIONIST)
+                                                },
                                                 onUpdateChamberStatus = { ch ->
                                                     viewModel.updateDoctorChamberStatus(ch, 15, UserRole.RECEPTIONIST)
                                                 },

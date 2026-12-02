@@ -74,6 +74,26 @@ enum class DriveBackupStatus {
     FAILED
 }
 
+enum class AlertDeliveryStatus {
+    NONE,
+    QUEUED_RETRY,
+    SENT,
+    DELIVERED
+}
+
+data class QueueAlertLog(
+    val id: String,
+    val appointmentId: String,
+    val bookingRef: String,
+    val queueNumber: Int,
+    val patientName: String,
+    val turnKey: String,
+    val messageText: String,
+    val status: AlertDeliveryStatus,
+    val createdAtDisplay: String,
+    val syncedToCloud: Boolean = false
+)
+
 data class FutureDateStatus(
     val dateIso: String,
     val locationStatus: DoctorLocationStatus,
@@ -177,7 +197,7 @@ data class Appointment(
     val mobileNumber: String,
     val phoneOwner: PhoneOwner,
     val villagePlace: String,
-    val arrivalWindow: ArrivalWindow,
+    val arrivalWindow: ArrivalWindow = ArrivalWindow.MORNING_EARLY,
     val estimatedConsultMinutes: Int,
     val bookingType: BookingType,
     val status: QueueStatus,
@@ -194,7 +214,14 @@ data class Appointment(
     val createdAtDisplay: String = "",
     val sessionName: String = "",
     val sessionStartMinutes: Int = 0,
-    val sessionEndMinutes: Int = 0
+    val sessionEndMinutes: Int = 0,
+    val issuedTimingDisplay: String = "",
+    val consultStartedAtMs: Long = 0L,
+    val consultEndedAtMs: Long = 0L,
+    val actualConsultDurationSeconds: Int = 0,
+    val alertStatus: AlertDeliveryStatus = AlertDeliveryStatus.NONE,
+    val alertedTurnKey: String = "",
+    val lastAlertedAtDisplay: String = ""
 )
 
 data class PendingBookingDraft(

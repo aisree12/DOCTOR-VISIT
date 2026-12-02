@@ -1,10 +1,12 @@
 package com.example.data
 
 import android.content.Context
+import com.example.domain.model.AlertDeliveryStatus
 import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.PendingBookingDraft
 import com.example.domain.model.PendingDriveUpload
 import com.example.domain.model.PhoneOwner
+import com.example.domain.model.QueueAlertLog
 import com.example.domain.model.UserRole
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +35,8 @@ class OfflineDraftStore(private val context: Context) {
     private val draftsFile: File get() = File(context.filesDir, "pending_booking_drafts.json")
     private val driveQueueFile: File get() = File(context.filesDir, "pending_drive_uploads.json")
     private val localStaffFile: File get() = File(context.filesDir, "local_staff_credentials.json")
+    private val alertLogsFile: File get() = File(context.filesDir, "queue_alert_logs.json")
+    private val dispatchedAlertKeysFile: File get() = File(context.filesDir, "dispatched_alert_keys.json")
 
     fun loadPendingDrafts(): List<PendingBookingDraft> {
         if (!draftsFile.exists()) return emptyList()
@@ -167,6 +171,68 @@ class OfflineDraftStore(private val context: Context) {
             )
         }
         localStaffFile.writeText(arr.toString())
+    }
+
+    fun loadDispatchedAlertKeys(): Set<String> {
+        if (!dispatchedAlertKeysFile.exists()) return emptySet()
+        return try {
+            val arr = JSONArray(dispatchedAlertKeysFile.readText())
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun saveDispatchedAlertKeys(keys: Set<String>) {
+        val arr = JSONArray()
+        keys.toList().takeLast(500).forEach { arr.put(it) }
+        dispatchedAlertKeysFile.writeText(arr.toString())
+    }
+
+    fun loadQueueAlertLogs(): List<QueueAlertLog> {
+        if (!alertLogsFile.exists()) return emptyList()
+        return try {
+            val arr = JSONArray(alertLogsFile.readText())
+            (0 until arr.length()).map { idx ->
+                val o = arr.getJSONObject(idx)
+                QueueAlertLog(
+                    id = o.getString("id"),
+                    appointmentId = o.getString("appointmentId"),
+                    bookingRef = o.getString("bookingRef"),
+                    queueNumber = o.optInt("queueNumber", 0),
+                    patientName = o.optString("patientName", ""),
+                    turnKey = o.optString("turnKey", ""),
+                    messageText = o.optString("messageText", ""),
+                    status = runCatching { AlertDeliveryStatus.valueOf(o.optString("status", "SENT")) }
+                        .getOrDefault(AlertDeliveryStatus.SENT),
+                    createdAtDisplay = o.optString("createdAtDisplay", ""),
+                    syncedToCloud = o.optBoolean("syncedToCloud", false)
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveQueueAlertLogs(items: List<QueueAlertLog>) {
+        val arr = JSONArray()
+        items.take(200).forEach { log ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", log.id)
+                    put("appointmentId", log.appointmentId)
+                    put("bookingRef", log.bookingRef)
+                    put("queueNumber", log.queueNumber)
+                    put("patientName", log.patientName)
+                    put("turnKey", log.turnKey)
+                    put("messageText", log.messageText)
+                    put("status", log.status.name)
+                    put("createdAtDisplay", log.createdAtDisplay)
+                    put("syncedToCloud", log.syncedToCloud)
+                }
+            )
+        }
+        alertLogsFile.writeText(arr.toString())
     }
 
     companion object {

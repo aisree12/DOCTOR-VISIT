@@ -14,14 +14,50 @@ import java.util.Locale
 
 object QueueCalculator {
 
+    const val KANNADA_QUEUE_ALERT_MESSAGE =
+        "ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ."
+
     fun nextQueueNumber(appointmentsForDate: List<Appointment>): Int {
         return (appointmentsForDate.maxOfOrNull { it.queueNumber } ?: 0) + 1
     }
 
     /**
+     * Selects up to [limit] eligible WAITING patients in queue order (emergency priority first,
+     * then queue number ascending). Excludes IN_CONSULTATION, COMPLETED, ABSENT, and CANCELLED.
+     */
+    fun selectNextEligibleForAlert(
+        appointments: List<Appointment>,
+        limit: Int = 3
+    ): List<Appointment> {
+        return appointments
+            .filter { it.status == QueueStatus.WAITING }
+            .sortedWith(
+                compareByDescending<Appointment> { it.isEmergencyPriority }
+                    .thenBy { it.queueNumber }
+            )
+            .take(limit.coerceAtLeast(0))
+    }
+
+    fun computeAlertTurnKey(activeConsult: Appointment?): String {
+        if (activeConsult == null) return ""
+        return "turn:${activeConsult.id}:${activeConsult.consultStartedAtMs}"
+    }
+
+    fun formatDuration(seconds: Int): String {
+        val safe = seconds.coerceAtLeast(0)
+        val hours = safe / 3600
+        val mins = (safe % 3600) / 60
+        val secs = safe % 60
+        return if (hours > 0) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
+        }
+    }
+
+    /**
      * Recalculates estimated consultation times (minutes from midnight) for active queue entries.
-     * Hybrid appointment model: arrival window stays intact, while estimated consultation time
-     * adapts to delays, breaks, emergency priority, walk-ins, and consultation pace.
+     * Hospital/doctor session schedule and live queue position govern estimated timing.
      */
     fun recalculateEstimates(
         appointments: List<Appointment>,
@@ -29,12 +65,7 @@ object QueueCalculator {
         currentClockMinutes: Int = 9 * 60 + 45
     ): List<Appointment> {
         val activeInConsult = appointments.firstOrNull { it.status == QueueStatus.IN_CONSULTATION }
-        val waitingList = appointments
-            .filter { it.status == QueueStatus.WAITING }
-            .sortedWith(
-                compareByDescending<Appointment> { it.isEmergencyPriority }
-                    .thenBy { it.queueNumber }
-            )
+        val waitingList = selectNextEligibleForAlert(appointments, appointments.size)
 
         val baseStart = maxOf(
             doctor.sessionStartMinutes + doctor.delayMinutes,
@@ -51,8 +82,8 @@ object QueueCalculator {
         }
 
         waitingList.forEach { appt ->
-            val windowFloor = maxOf(cursorMinutes, appt.arrivalWindow.startMinutesFromMidnight + doctor.delayMinutes)
-            val eta = if (appt.isEmergencyPriority) cursorMinutes else windowFloor
+            val sessionBase = if (appt.sessionStartMinutes > 0) appt.sessionStartMinutes else doctor.sessionStartMinutes
+            val eta = maxOf(cursorMinutes, sessionBase + doctor.delayMinutes)
             estimateById[appt.id] = eta
             cursorMinutes = eta + doctor.avgConsultMinutes
         }
@@ -206,16 +237,16 @@ object BookingValidator {
     fun createBookingReference(hospitalId: String, queueNumber: Int, dateIso: String): String {
         val dayToken = dateIso.replace("-", "").takeLast(4)
         val hospCode = hospitalId.takeLast(2).uppercase(Locale.US)
-        return "DV-$hospCode$dayToken-${String.format(Locale.US, "%03d", queueNumber)}"
+        return "DA-$hospCode$dayToken-${String.format(Locale.US, "%03d", queueNumber)}"
     }
 
     fun buildBookingQrPayload(bookingRef: String, hospitalId: String): String {
         // Contains safe reference only — no medical or sensitive personal information
-        return "DOCTORVISIT:BOOKING:$bookingRef:$hospitalId"
+        return "DOCTORAPPOINTMENTS:BOOKING:$bookingRef:$hospitalId"
     }
 
     fun buildUpiPaymentUri(hospital: Hospital, amountRupees: Int, bookingRef: String): String {
         val encodedName = hospital.upiRecipientName.replace(" ", "%20")
-        return "upi://pay?pa=${hospital.upiId}&pn=$encodedName&am=$amountRupees&cu=INR&tn=DoctorVisit-$bookingRef"
+        return "upi://pay?pa=${hospital.upiId}&pn=$encodedName&am=$amountRupees&cu=INR&tn=DoctorAppointments-$bookingRef"
     }
 }

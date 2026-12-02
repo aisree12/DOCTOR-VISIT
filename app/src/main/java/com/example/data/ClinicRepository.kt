@@ -14,6 +14,7 @@ import com.example.domain.model.PaymentState
 import com.example.domain.model.PendingBookingDraft
 import com.example.domain.model.PendingDriveUpload
 import com.example.domain.model.PhoneOwner
+import com.example.domain.model.QueueAlertLog
 import com.example.domain.model.SavedRegisterRecord
 import com.example.domain.model.StaffMember
 import com.example.domain.model.StaffSession
@@ -42,6 +43,7 @@ interface ClinicRepository {
     val pendingBookingDrafts: StateFlow<List<PendingBookingDraft>>
     val pendingDriveUploads: StateFlow<List<PendingDriveUpload>>
     val usageMetrics: StateFlow<CloudUsageMetrics>
+    val queueAlertLogs: StateFlow<List<QueueAlertLog>>
 
     fun selectHospital(hospitalId: String)
 
@@ -77,11 +79,21 @@ interface ClinicRepository {
 
     suspend fun retryPendingBookingDrafts(): Int
 
-    fun startConsultation(appointmentId: String)
-    fun completeConsultation(appointmentId: String)
+    fun startConsultation(appointmentId: String): Result<Unit>
+    fun completeConsultation(appointmentId: String): Result<Unit>
     fun markAbsent(appointmentId: String)
     fun cancelAppointment(appointmentId: String)
     fun toggleEmergencyPriority(appointmentId: String)
+    fun updateAppointmentQueueAndTiming(
+        appointmentId: String,
+        newQueueNumber: Int?,
+        newIssuedTiming: String,
+        staffName: String,
+        staffRole: UserRole
+    ): Result<Unit>
+    fun acknowledgePatientAlert(appointmentId: String, turnKey: String)
+    suspend fun ackPublicAlert(hospitalId: String, bookingRef: String, turnKey: String)
+    suspend fun retryPendingAlerts(): Int
 
     fun updateDoctorLocationStatus(
         doctorId: String,

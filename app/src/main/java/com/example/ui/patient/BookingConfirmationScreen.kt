@@ -176,8 +176,10 @@ fun BookingConfirmationScreen(
                     ReceiptRow(strings.patientFullNameLabel, appointment.patientName)
                     ReceiptRow(strings.mobileNumberLabel, appointment.mobileNumber)
                     ReceiptRow(strings.villagePlaceLabel, appointment.villagePlace)
+                    val issuedTiming = appointment.issuedTimingDisplay
+                        .ifBlank { appointment.sessionName.ifBlank { hospital.activeSessionName } }
                     ReceiptRow(strings.selectDateLabel, appointment.dateIso)
-                    ReceiptRow("Consultation session", appointment.sessionName.ifBlank { appointment.arrivalWindow.rangeLabel })
+                    ReceiptRow(strings.hospitalIssuedTimingLabel, issuedTiming)
                     ReceiptRow(strings.consultationFeeLabel, "₹${appointment.feeTotal}")
                     ReceiptRow(
                         strings.paymentInfoLabel,
@@ -235,7 +237,7 @@ fun BookingConfirmationScreen(
                                 DailyRegisterPdfGenerator.printPdfFile(
                                     context,
                                     file,
-                                    "DoctorVisit_Receipt_${appointment.bookingRef}",
+                                    "DoctorAppointments_Receipt_${appointment.bookingRef}",
                                     landscape = false
                                 )
                             },
@@ -302,7 +304,7 @@ fun BookingConfirmationScreen(
                                 DailyRegisterPdfGenerator.printPdfFile(
                                     context,
                                     file,
-                                    "DoctorVisit_Receipt_${appointment.bookingRef}",
+                                    "DoctorAppointments_Receipt_${appointment.bookingRef}",
                                     landscape = false
                                 )
                             },

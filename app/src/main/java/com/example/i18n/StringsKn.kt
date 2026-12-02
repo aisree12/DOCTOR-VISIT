@@ -1,7 +1,7 @@
 package com.example.i18n
 
 val StringsKn = AppStrings(
-    appTitle = "DOCTOR VISIT",
+    appTitle = "DOCTOR APPOINTMENTS",
     developerCredit = "Developed by www.svanamsofts.com - Vijayapura",
     chooseLanguageTitle = "ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
     chooseLanguageSubtitle = "ನೀವು ಮೇಲ್ಭಾಗದ ಬಾರ್ ಅಥವಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳಿಂದ ಯಾವಾಗ ಬೇಕಾದರೂ ಭಾಷೆಯನ್ನು ಬದಲಾಯಿಸಬಹುದು.",
@@ -23,7 +23,7 @@ val StringsKn = AppStrings(
     findHospitalDoctor = "ಆಸ್ಪತ್ರೆ ಅಥವಾ ವೈದ್ಯರನ್ನು ಹುಡುಕಿ",
     findHospitalSubtitle = "ನೋಂದಾಯಿತ ಚಿಕಿತ್ಸಾಲಯಗಳು ಮತ್ತು ಲಭ್ಯತೆಯನ್ನು ಪರಿಶೀಲಿಸಿ",
     bookAppointment = "ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ಬುಕ್ ಮಾಡಿ",
-    bookAppointmentSubtitle = "ಆಗಮನದ ಸಮಯವನ್ನು ಆಯ್ಕೆಮಾಡಿ ಮತ್ತು ಸರದಿ ಸಂಖ್ಯೆ ಪಡೆಯಿರಿ",
+    bookAppointmentSubtitle = "ವಿವರಗಳನ್ನು ನಮೂದಿಸಿ ಮತ್ತು ಆಸ್ಪತ್ರೆ ನೀಡುವ ಸರದಿ ಸಂಖ್ಯೆ ಪಡೆಯಿರಿ",
     myBookingLiveQueue = "ನನ್ನ ಬುಕಿಂಗ್ / ನೇರ ಸರದಿ",
     myBookingSubtitle = "ಸರದಿ ಸಂಖ್ಯೆ ಮತ್ತು ಪ್ರಸ್ತುತ ಕಾಯುವ ಸ್ಥಿತಿ ನೋಡಿ",
     scanHospitalQr = "ಆಸ್ಪತ್ರೆ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
@@ -106,7 +106,7 @@ val StringsKn = AppStrings(
     manualQrCodeHint = "ಆಸ್ಪತ್ರೆ ಲಿಂಕ್ ಅಥವಾ ಬುಕಿಂಗ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ",
     resolveQrBtn = "ಕೋಡ್ ತೆರೆಯಿರಿ",
     simulateClinicQrBtn = "ಡೆಮೊ ಆಸ್ಪತ್ರೆ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
-    invalidQrMessage = "ಕೋಡ್ ಗುರುತಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಸರಿಯಾದ DOCTOR VISIT QR ಬಳಸಿ.",
+    invalidQrMessage = "ಕೋಡ್ ಗುರುತಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಸರಿಯಾದ DOCTOR APPOINTMENTS QR ಬಳಸಿ.",
 
     doctorDashboardTitle = "ವೈದ್ಯರ ಕನ್ಸೋಲ್",
     currentPatientLabel = "ಪ್ರಸ್ತುತ ತಪಾಸಣೆ",
@@ -271,6 +271,31 @@ val StringsKn = AppStrings(
         clinicSettingsBtn = "ಕ್ಲಿನಿಕ್ ಸೆಟ್ಟಿಂಗ್ಸ್ ಮತ್ತು ರಿಜಿಸ್ಟರ್",
         payAtClinicDynamic = "ಸ್ವಾಗತ ಕೌಂಟರ್‌ನಲ್ಲಿ ₹%d ಪಾವತಿಸಿ (ನಗದು / UPI)",
         payTokenUpiDynamic = "UPI QR ಮೂಲಕ ₹%d ಟೋಕನ್ ಪಾವತಿಸಿ (₹%d ಕ್ಲಿನಿಕ್‌ನಲ್ಲಿ ಬಾಕಿ)",
-        fullMobileLabel = "ಮೊಬೈಲ್"
+        fullMobileLabel = "ಮೊಬೈಲ್",
+        hospitalAssignedSessionNotice = "ಆಸ್ಪತ್ರೆ ಅಥವಾ ವೈದ್ಯರು ನಿಮ್ಮ ಸರದಿ ಸಂಖ್ಯೆ ಮತ್ತು ತಪಾಸಣಾ ಸಮಯವನ್ನು ನಿಗದಿಪಡಿಸುತ್ತಾರೆ. ರೋಗಿಗಳು ಸಮಯವನ್ನು ಆಯ್ಕೆ ಮಾಡಬೇಕಾಗಿಲ್ಲ.",
+        hospitalIssuedTimingLabel = "ಆಸ್ಪತ್ರೆ ನೀಡಿದ ಸಮಯ",
+        elapsedConsultTimerLabel = "ತಪಾಸಣಾ ಸಮಯದ ಗಡಿಯಾರ",
+        timerNotStartedNotice = "ವೈದ್ಯರು 'ತಪಾಸಣೆ ಪ್ರಾರಂಭಿಸಿ' ಒತ್ತಿದಾಗ ಮಾತ್ರ ಸಮಯ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ.",
+        errActiveConsultExists = "ಮತ್ತೊಬ್ಬ ರೋಗಿಯನ್ನು ಪ್ರಾರಂಭಿಸುವ ಮೊದಲು ಪ್ರಸ್ತುತ ತಪಾಸಣೆಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ.",
+        consultationHistoryTitle = "ಪೂರ್ಣಗೊಂಡ ತಪಾಸಣೆಗಳ ಅವಧಿ",
+        consultDurationLabel = "ಒಟ್ಟು ಅವಧಿ",
+        startedAtLabel = "ಪ್ರಾರಂಭ",
+        endedAtLabel = "ಅಂತ್ಯ",
+        nextThreeAlertsTitle = "ಮುಂದಿನ 3 ರೋಗಿಗಳ ಎಚ್ಚರಿಕೆ ಸ್ಥಿತಿ",
+        kannadaAlertMessageDisplay = "ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.",
+        alertStatusQueued = "ಎಚ್ಚರಿಕೆ ಸರದಿಯಲ್ಲಿದೆ",
+        alertStatusSent = "ಎಚ್ಚರಿಕೆ ಕಳುಹಿಸಲಾಗಿದೆ",
+        alertStatusDelivered = "ಎಚ್ಚರಿಕೆ ತಲುಪಿದೆ",
+        alertStatusNone = "ಸರದಿಯಲ್ಲಿ ಕಾಯುತ್ತಿದ್ದಾರೆ",
+        voiceAlertsToggleLabel = "ಕನ್ನಡ ಧ್ವನಿ ಮತ್ತು ಶಬ್ದ ಎಚ್ಚರಿಕೆಗಳು",
+        enableNotificationsBtn = "ಸೂಚನೆಗಳಿಗೆ ಅನುಮತಿ ನೀಡಿ",
+        notificationDeniedBanner = "ಸಾಧನದ ಸೂಚನೆಗಳು ಆಫ್ ಆಗಿವೆ. ಆ್ಯಪ್ ತೆರೆದಿರುವಾಗ ಧ್ವನಿ ಮತ್ತು ಪರದೆಯ ಎಚ್ಚರಿಕೆ ಮುಂದುವರಿಯುತ್ತದೆ.",
+        acknowledgeAlertBtn = "ನಾನು ಸಿದ್ಧನಾಗಿದ್ದೇನೆ (ದೃಢೀಕರಿಸಿ)",
+        replayVoiceAlertBtn = "ಕನ್ನಡ ಧ್ವನಿ ಎಚ್ಚರಿಕೆ ಕೇಳಿ",
+        retryPendingAlertsBtn = "ಬಾಕಿ ಎಚ್ಚರಿಕೆ ಮರುಕಳುಹಿಸಿ",
+        editQueueTimingBtn = "ಸರದಿ / ಸಮಯ ಬದಲಿಸಿ",
+        editQueueNumberField = "ಸರದಿ ಸಂಖ್ಯೆ",
+        editIssuedTimingField = "ಆಸ್ಪತ್ರೆ ನಿಗದಿತ ತಪಾಸಣಾ ಸಮಯ",
+        saveQueueTimingBtn = "ಸರದಿ ಮತ್ತು ಸಮಯ ಉಳಿಸಿ"
     )
 )

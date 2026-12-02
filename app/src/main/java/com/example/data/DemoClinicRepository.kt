@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.domain.logic.BookingValidator
 import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.AlertDeliveryStatus
 import com.example.domain.model.Appointment
 import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.BookingType
@@ -17,6 +18,7 @@ import com.example.domain.model.PaymentState
 import com.example.domain.model.PendingBookingDraft
 import com.example.domain.model.PendingDriveUpload
 import com.example.domain.model.PhoneOwner
+import com.example.domain.model.QueueAlertLog
 import com.example.domain.model.QueueStatus
 import com.example.domain.model.SavedRegisterRecord
 import com.example.domain.model.ScheduleVisibilityRange
@@ -32,10 +34,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class DemoClinicRepository : ClinicRepository {
+class DemoClinicRepository(
+    private val draftStore: OfflineDraftStore? = null
+) : ClinicRepository {
 
     private val pilotHospitalId = "hosp_vijayapura_01"
     private val pilotDoctorId = "doc_kulkarni_01"
+    private val demoStartReferenceMs = System.currentTimeMillis()
 
     private val _activeDateIso = MutableStateFlow("2026-12-01")
     override val activeDateIso: StateFlow<String> = _activeDateIso.asStateFlow()
@@ -56,6 +61,10 @@ class DemoClinicRepository : ClinicRepository {
     private val _usageMetrics = MutableStateFlow(CloudUsageMetrics())
     override val usageMetrics: StateFlow<CloudUsageMetrics> = _usageMetrics.asStateFlow()
 
+    private val dispatchedAlertKeys = (draftStore?.loadDispatchedAlertKeys() ?: emptySet()).toMutableSet()
+    private val _queueAlertLogs = MutableStateFlow(draftStore?.loadQueueAlertLogs() ?: emptyList())
+    override val queueAlertLogs: StateFlow<List<QueueAlertLog>> = _queueAlertLogs.asStateFlow()
+
     private val _hospitals = MutableStateFlow(
         listOf(
             Hospital(
@@ -64,8 +73,8 @@ class DemoClinicRepository : ClinicRepository {
                 branchPlace = "Station Road, Vijayapura",
                 address = "Near Gandhi Chowk, Station Road, Vijayapura, Karnataka 586101",
                 contactNumber = "+91 8352 250142",
-                bookingLink = "https://doctorvisit.svanamsofts.com/c/sri-siddheshwara-vijayapura",
-                qrPayload = "DOCTORVISIT:HOSPITAL:$pilotHospitalId:https://doctorvisit.svanamsofts.com/c/sri-siddheshwara-vijayapura",
+                bookingLink = "https://doctorappointments.svanamsofts.com/c/sri-siddheshwara-vijayapura",
+                qrPayload = "DOCTORAPPOINTMENTS:HOSPITAL:$pilotHospitalId:https://doctorappointments.svanamsofts.com/c/sri-siddheshwara-vijayapura",
                 upiId = "siddheshwaraclinic@sbi",
                 upiRecipientName = "Sri Siddheshwara Clinic Vijayapura",
                 consultationFee = 300,
@@ -82,8 +91,8 @@ class DemoClinicRepository : ClinicRepository {
                 branchPlace = "Indi Road, Vijayapura District",
                 address = "Main Market Road, Indi, Vijayapura, Karnataka 586209",
                 contactNumber = "+91 8359 224810",
-                bookingLink = "https://doctorvisit.svanamsofts.com/c/basaveshwara-indi",
-                qrPayload = "DOCTORVISIT:HOSPITAL:hosp_indi_02:https://doctorvisit.svanamsofts.com/c/basaveshwara-indi",
+                bookingLink = "https://doctorappointments.svanamsofts.com/c/basaveshwara-indi",
+                qrPayload = "DOCTORAPPOINTMENTS:HOSPITAL:hosp_indi_02:https://doctorappointments.svanamsofts.com/c/basaveshwara-indi",
                 upiId = "basaveshwaraclinic@ybl",
                 upiRecipientName = "Basaveshwara Rural Health Care",
                 consultationFee = 250,
@@ -172,7 +181,7 @@ class DemoClinicRepository : ClinicRepository {
                 timestampDisplay = "09:20 AM",
                 staffName = "Kavita Desai",
                 staffRole = UserRole.RECEPTIONIST,
-                actionSummary = "Verified UPI token ₹100 for DV-011201-002 in clinic account"
+                actionSummary = "Verified UPI token ₹100 for DA-011201-002 in clinic account"
             )
         )
     )
@@ -186,10 +195,13 @@ class DemoClinicRepository : ClinicRepository {
 
     private fun buildInitialDemoAppointments(): List<Appointment> {
         val doctor = _doctors.value.first()
+        val sessionLabel = _hospitals.value.first().activeSessionName
+        val apt3StartMs = demoStartReferenceMs - 4 * 60_000L
+        val activeTurnKey = "turn:apt_3:$apt3StartMs"
         val initial = listOf(
             Appointment(
                 id = "apt_1",
-                bookingRef = "DV-011201-001",
+                bookingRef = "DA-011201-001",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
                 dateIso = "2026-12-01",
@@ -208,11 +220,18 @@ class DemoClinicRepository : ClinicRepository {
                 paymentMode = PaymentMode.CASH,
                 paymentState = PaymentState.COLLECTED,
                 notes = "Follow-up fever check",
-                createdAtDisplay = "08:30 AM"
+                createdAtDisplay = "08:30 AM",
+                sessionName = sessionLabel,
+                sessionStartMinutes = doctor.sessionStartMinutes,
+                sessionEndMinutes = doctor.sessionEndMinutes,
+                issuedTimingDisplay = sessionLabel,
+                consultStartedAtMs = demoStartReferenceMs - 35 * 60_000L,
+                consultEndedAtMs = demoStartReferenceMs - 23 * 60_000L,
+                actualConsultDurationSeconds = 720
             ),
             Appointment(
                 id = "apt_2",
-                bookingRef = "DV-011201-002",
+                bookingRef = "DA-011201-002",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
                 dateIso = "2026-12-01",
@@ -231,11 +250,18 @@ class DemoClinicRepository : ClinicRepository {
                 paymentMode = PaymentMode.UPI,
                 paymentState = PaymentState.VERIFIED,
                 notes = "BP review (son's phone)",
-                createdAtDisplay = "08:42 AM"
+                createdAtDisplay = "08:42 AM",
+                sessionName = sessionLabel,
+                sessionStartMinutes = doctor.sessionStartMinutes,
+                sessionEndMinutes = doctor.sessionEndMinutes,
+                issuedTimingDisplay = sessionLabel,
+                consultStartedAtMs = demoStartReferenceMs - 22 * 60_000L,
+                consultEndedAtMs = demoStartReferenceMs - 11 * 60_000L,
+                actualConsultDurationSeconds = 660
             ),
             Appointment(
                 id = "apt_3",
-                bookingRef = "DV-011201-003",
+                bookingRef = "DA-011201-003",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
                 dateIso = "2026-12-01",
@@ -254,11 +280,16 @@ class DemoClinicRepository : ClinicRepository {
                 paymentMode = PaymentMode.CASH,
                 paymentState = PaymentState.COLLECTED,
                 notes = "Walk-in at counter",
-                createdAtDisplay = "09:28 AM"
+                createdAtDisplay = "09:28 AM",
+                sessionName = sessionLabel,
+                sessionStartMinutes = doctor.sessionStartMinutes,
+                sessionEndMinutes = doctor.sessionEndMinutes,
+                issuedTimingDisplay = sessionLabel,
+                consultStartedAtMs = apt3StartMs
             ),
             Appointment(
                 id = "apt_4",
-                bookingRef = "DV-011201-004",
+                bookingRef = "DA-011201-004",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
                 dateIso = "2026-12-01",
@@ -277,11 +308,18 @@ class DemoClinicRepository : ClinicRepository {
                 paymentMode = PaymentMode.UPI,
                 paymentState = PaymentState.BALANCE_DUE,
                 notes = "Token paid via UPI; ₹200 due",
-                createdAtDisplay = "08:55 AM"
+                createdAtDisplay = "08:55 AM",
+                sessionName = sessionLabel,
+                sessionStartMinutes = doctor.sessionStartMinutes,
+                sessionEndMinutes = doctor.sessionEndMinutes,
+                issuedTimingDisplay = sessionLabel,
+                alertStatus = AlertDeliveryStatus.SENT,
+                alertedTurnKey = activeTurnKey,
+                lastAlertedAtDisplay = "09:41 AM"
             ),
             Appointment(
                 id = "apt_5",
-                bookingRef = "DV-011201-005",
+                bookingRef = "DA-011201-005",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
                 dateIso = "2026-12-01",
@@ -300,11 +338,18 @@ class DemoClinicRepository : ClinicRepository {
                 paymentMode = PaymentMode.UNPAID,
                 paymentState = PaymentState.PENDING,
                 notes = "Same family mobile as Q-2",
-                createdAtDisplay = "09:34 AM"
+                createdAtDisplay = "09:34 AM",
+                sessionName = sessionLabel,
+                sessionStartMinutes = doctor.sessionStartMinutes,
+                sessionEndMinutes = doctor.sessionEndMinutes,
+                issuedTimingDisplay = sessionLabel,
+                alertStatus = AlertDeliveryStatus.SENT,
+                alertedTurnKey = activeTurnKey,
+                lastAlertedAtDisplay = "09:41 AM"
             ),
             Appointment(
                 id = "apt_6",
-                bookingRef = "DV-011201-006",
+                bookingRef = "DA-011201-006",
                 hospitalId = pilotHospitalId,
                 doctorId = pilotDoctorId,
                 dateIso = "2026-12-01",
@@ -323,7 +368,41 @@ class DemoClinicRepository : ClinicRepository {
                 paymentMode = PaymentMode.UNPAID,
                 paymentState = PaymentState.PENDING,
                 notes = "",
-                createdAtDisplay = "09:40 AM"
+                createdAtDisplay = "09:40 AM",
+                sessionName = sessionLabel,
+                sessionStartMinutes = doctor.sessionStartMinutes,
+                sessionEndMinutes = doctor.sessionEndMinutes,
+                issuedTimingDisplay = sessionLabel,
+                alertStatus = AlertDeliveryStatus.SENT,
+                alertedTurnKey = activeTurnKey,
+                lastAlertedAtDisplay = "09:41 AM"
+            ),
+            Appointment(
+                id = "apt_7",
+                bookingRef = "DA-011201-007",
+                hospitalId = pilotHospitalId,
+                doctorId = pilotDoctorId,
+                dateIso = "2026-12-01",
+                queueNumber = 7,
+                patientName = "Mallikarjun Biradar",
+                mobileNumber = "9880221199",
+                phoneOwner = PhoneOwner.PATIENT_OWN,
+                villagePlace = "Indi",
+                arrivalWindow = ArrivalWindow.MORNING_LATE,
+                estimatedConsultMinutes = 10 * 60 + 54,
+                bookingType = BookingType.ONLINE_PATIENT,
+                status = QueueStatus.WAITING,
+                feeTotal = 300,
+                tokenPaid = 0,
+                balanceDue = 300,
+                paymentMode = PaymentMode.UNPAID,
+                paymentState = PaymentState.PENDING,
+                notes = "",
+                createdAtDisplay = "09:43 AM",
+                sessionName = sessionLabel,
+                sessionStartMinutes = doctor.sessionStartMinutes,
+                sessionEndMinutes = doctor.sessionEndMinutes,
+                issuedTimingDisplay = sessionLabel
             )
         )
         return QueueCalculator.recalculateEstimates(initial, doctor)
@@ -392,7 +471,7 @@ class DemoClinicRepository : ClinicRepository {
             phoneOwner = phoneOwner,
             villagePlace = villagePlace.trim(),
             arrivalWindow = arrivalWindow,
-            estimatedConsultMinutes = arrivalWindow.startMinutesFromMidnight,
+            estimatedConsultMinutes = doctor.sessionStartMinutes,
             bookingType = bookingType,
             status = QueueStatus.WAITING,
             feeTotal = hospital.consultationFee,
@@ -401,7 +480,11 @@ class DemoClinicRepository : ClinicRepository {
             paymentMode = paymentMode,
             paymentState = paymentState,
             notes = notes.trim(),
-            createdAtDisplay = currentClockText()
+            createdAtDisplay = currentClockText(),
+            sessionName = hospital.activeSessionName,
+            sessionStartMinutes = doctor.sessionStartMinutes,
+            sessionEndMinutes = doctor.sessionEndMinutes,
+            issuedTimingDisplay = hospital.activeSessionName
         )
 
         val updatedList = _appointments.value + newAppt
@@ -431,47 +514,105 @@ class DemoClinicRepository : ClinicRepository {
 
     override suspend fun retryPendingBookingDrafts(): Int = 0
 
-    override fun startConsultation(appointmentId: String) {
-        val target = _appointments.value.firstOrNull { it.id == appointmentId } ?: return
-        val doctor = _doctors.value.firstOrNull { it.id == target.doctorId } ?: return
+    override fun startConsultation(appointmentId: String): Result<Unit> {
+        val target = _appointments.value.firstOrNull { it.id == appointmentId }
+            ?: return Result.failure(IllegalArgumentException("Appointment not found"))
+        val doctor = _doctors.value.firstOrNull { it.id == target.doctorId }
+            ?: return Result.failure(IllegalArgumentException("Doctor not found"))
+
+        val activeOther = _appointments.value.firstOrNull {
+            it.hospitalId == target.hospitalId &&
+                it.doctorId == target.doctorId &&
+                it.dateIso == target.dateIso &&
+                it.status == QueueStatus.IN_CONSULTATION &&
+                it.id != appointmentId
+        }
+        if (activeOther != null) {
+            return Result.failure(IllegalStateException("ACTIVE_CONSULTATION_EXISTS"))
+        }
+
+        if (target.status != QueueStatus.WAITING && target.status != QueueStatus.IN_CONSULTATION) {
+            return Result.failure(IllegalStateException("INVALID_QUEUE_TRANSITION"))
+        }
+
+        val startedMs = if (target.status == QueueStatus.IN_CONSULTATION && target.consultStartedAtMs > 0L) {
+            target.consultStartedAtMs
+        } else {
+            System.currentTimeMillis()
+        }
+
         val updated = _appointments.value.map { appt ->
-            when {
-                appt.id == appointmentId -> appt.copy(status = QueueStatus.IN_CONSULTATION)
-                appt.hospitalId == target.hospitalId &&
-                    appt.dateIso == target.dateIso &&
-                    appt.status == QueueStatus.IN_CONSULTATION ->
-                    appt.copy(status = QueueStatus.COMPLETED)
-                else -> appt
-            }
+            if (appt.id == appointmentId) {
+                appt.copy(
+                    status = QueueStatus.IN_CONSULTATION,
+                    consultStartedAtMs = startedMs,
+                    consultEndedAtMs = 0L,
+                    actualConsultDurationSeconds = 0,
+                    alertStatus = if (appt.alertStatus == AlertDeliveryStatus.SENT) {
+                        AlertDeliveryStatus.DELIVERED
+                    } else {
+                        appt.alertStatus
+                    }
+                )
+            } else appt
         }
         _appointments.value = recalculateForDoctor(updated, doctor)
+        dispatchAlertsForActiveTurn(
+            hospitalId = target.hospitalId,
+            doctorId = target.doctorId,
+            dateIso = target.dateIso
+        )
+        return Result.success(Unit)
     }
 
-    override fun completeConsultation(appointmentId: String) {
-        val target = _appointments.value.firstOrNull { it.id == appointmentId } ?: return
-        val doctor = _doctors.value.firstOrNull { it.id == target.doctorId } ?: return
+    override fun completeConsultation(appointmentId: String): Result<Unit> {
+        val target = _appointments.value.firstOrNull { it.id == appointmentId }
+            ?: return Result.failure(IllegalArgumentException("Appointment not found"))
+        val doctor = _doctors.value.firstOrNull { it.id == target.doctorId }
+            ?: return Result.failure(IllegalArgumentException("Doctor not found"))
+
+        val endedMs = System.currentTimeMillis()
+        val startedMs = if (target.consultStartedAtMs > 0L) target.consultStartedAtMs else endedMs
+        val durationSeconds = ((endedMs - startedMs) / 1000L).toInt().coerceAtLeast(
+            if (target.consultStartedAtMs > 0L) 1 else 0
+        )
+
         val updated = _appointments.value.map { appt ->
-            if (appt.id == appointmentId) appt.copy(status = QueueStatus.COMPLETED) else appt
+            if (appt.id == appointmentId) {
+                appt.copy(
+                    status = QueueStatus.COMPLETED,
+                    consultStartedAtMs = startedMs,
+                    consultEndedAtMs = endedMs,
+                    actualConsultDurationSeconds = durationSeconds
+                )
+            } else appt
         }
         _appointments.value = recalculateForDoctor(updated, doctor)
+        return Result.success(Unit)
     }
 
     override fun markAbsent(appointmentId: String) {
         val target = _appointments.value.firstOrNull { it.id == appointmentId } ?: return
         val doctor = _doctors.value.firstOrNull { it.id == target.doctorId } ?: return
         val updated = _appointments.value.map { appt ->
-            if (appt.id == appointmentId) appt.copy(status = QueueStatus.ABSENT) else appt
+            if (appt.id == appointmentId) {
+                appt.copy(status = QueueStatus.ABSENT, alertStatus = AlertDeliveryStatus.NONE)
+            } else appt
         }
         _appointments.value = recalculateForDoctor(updated, doctor)
+        dispatchAlertsForActiveTurn(target.hospitalId, target.doctorId, target.dateIso)
     }
 
     override fun cancelAppointment(appointmentId: String) {
         val target = _appointments.value.firstOrNull { it.id == appointmentId } ?: return
         val doctor = _doctors.value.firstOrNull { it.id == target.doctorId } ?: return
         val updated = _appointments.value.map { appt ->
-            if (appt.id == appointmentId) appt.copy(status = QueueStatus.CANCELLED) else appt
+            if (appt.id == appointmentId) {
+                appt.copy(status = QueueStatus.CANCELLED, alertStatus = AlertDeliveryStatus.NONE)
+            } else appt
         }
         _appointments.value = recalculateForDoctor(updated, doctor)
+        dispatchAlertsForActiveTurn(target.hospitalId, target.doctorId, target.dateIso)
     }
 
     override fun toggleEmergencyPriority(appointmentId: String) {
@@ -489,6 +630,143 @@ class DemoClinicRepository : ClinicRepository {
             } else appt
         }
         _appointments.value = recalculateForDoctor(updated, doctor)
+        dispatchAlertsForActiveTurn(target.hospitalId, target.doctorId, target.dateIso)
+    }
+
+    override fun updateAppointmentQueueAndTiming(
+        appointmentId: String,
+        newQueueNumber: Int?,
+        newIssuedTiming: String,
+        staffName: String,
+        staffRole: UserRole
+    ): Result<Unit> {
+        val target = _appointments.value.firstOrNull { it.id == appointmentId }
+            ?: return Result.failure(IllegalArgumentException("Appointment not found"))
+        val doctor = _doctors.value.firstOrNull { it.id == target.doctorId }
+            ?: return Result.failure(IllegalArgumentException("Doctor not found"))
+
+        if (newQueueNumber != null && newQueueNumber <= 0) {
+            return Result.failure(IllegalArgumentException("Queue number must be positive"))
+        }
+
+        val cleanTiming = newIssuedTiming.trim()
+        val desiredQ = newQueueNumber ?: target.queueNumber
+        val conflicting = if (desiredQ != target.queueNumber) {
+            _appointments.value.firstOrNull {
+                it.hospitalId == target.hospitalId &&
+                    it.doctorId == target.doctorId &&
+                    it.dateIso == target.dateIso &&
+                    it.queueNumber == desiredQ &&
+                    it.id != target.id
+            }
+        } else {
+            null
+        }
+
+        val updated = _appointments.value.map { appt ->
+            when (appt.id) {
+                target.id -> appt.copy(
+                    queueNumber = desiredQ,
+                    issuedTimingDisplay = cleanTiming.ifBlank { appt.issuedTimingDisplay.ifBlank { appt.sessionName } }
+                )
+                conflicting?.id -> appt.copy(queueNumber = target.queueNumber)
+                else -> appt
+            }
+        }
+        _appointments.value = recalculateForDoctor(updated, doctor)
+        dispatchAlertsForActiveTurn(target.hospitalId, target.doctorId, target.dateIso)
+        addAuditLog(
+            staffName = staffName,
+            role = staffRole,
+            summary = "Issued Q-$desiredQ timing '${cleanTiming.ifBlank { target.sessionName }}' for ${target.bookingRef}"
+        )
+        return Result.success(Unit)
+    }
+
+    override fun acknowledgePatientAlert(appointmentId: String, turnKey: String) {
+        _appointments.value = _appointments.value.map { appt ->
+            if (appt.id == appointmentId && (turnKey.isBlank() || appt.alertedTurnKey == turnKey || appt.alertedTurnKey.isBlank())) {
+                appt.copy(alertStatus = AlertDeliveryStatus.DELIVERED)
+            } else {
+                appt
+            }
+        }
+        val nextLogs = _queueAlertLogs.value.map { log ->
+            if (log.appointmentId == appointmentId && (turnKey.isBlank() || log.turnKey == turnKey)) {
+                log.copy(status = AlertDeliveryStatus.DELIVERED)
+            } else {
+                log
+            }
+        }
+        _queueAlertLogs.value = nextLogs
+        draftStore?.saveQueueAlertLogs(nextLogs)
+    }
+
+    override suspend fun ackPublicAlert(hospitalId: String, bookingRef: String, turnKey: String) {
+        val target = _appointments.value.firstOrNull {
+            it.hospitalId == hospitalId && it.bookingRef.equals(bookingRef, ignoreCase = true)
+        } ?: return
+        acknowledgePatientAlert(target.id, turnKey)
+    }
+
+    override suspend fun retryPendingAlerts(): Int = 0
+
+    private fun dispatchAlertsForActiveTurn(hospitalId: String, doctorId: String, dateIso: String) {
+        val scopeList = _appointments.value.filter {
+            it.hospitalId == hospitalId && it.doctorId == doctorId && it.dateIso == dateIso
+        }
+        val activeConsult = scopeList.firstOrNull { it.status == QueueStatus.IN_CONSULTATION } ?: return
+        val turnKey = QueueCalculator.computeAlertTurnKey(activeConsult)
+        if (turnKey.isBlank()) return
+
+        val nextThree = QueueCalculator.selectNextEligibleForAlert(scopeList, limit = 3)
+        val newlyAlertedLogs = mutableListOf<QueueAlertLog>()
+        val alertedIds = mutableSetOf<String>()
+        val nowClock = currentClockText()
+        val isOnlineNow = isOnline.value
+
+        nextThree.forEach { candidate ->
+            val dedupKey = "$turnKey::${candidate.id}"
+            val alreadySent = dedupKey in dispatchedAlertKeys ||
+                (candidate.alertedTurnKey == turnKey &&
+                    (candidate.alertStatus == AlertDeliveryStatus.SENT ||
+                        candidate.alertStatus == AlertDeliveryStatus.DELIVERED))
+            if (!alreadySent) {
+                dispatchedAlertKeys += dedupKey
+                alertedIds += candidate.id
+                val status = if (isOnlineNow) AlertDeliveryStatus.SENT else AlertDeliveryStatus.QUEUED_RETRY
+                newlyAlertedLogs += QueueAlertLog(
+                    id = "alr_${UUID.randomUUID().toString().take(8)}",
+                    appointmentId = candidate.id,
+                    bookingRef = candidate.bookingRef,
+                    queueNumber = candidate.queueNumber,
+                    patientName = candidate.patientName,
+                    turnKey = turnKey,
+                    messageText = QueueCalculator.KANNADA_QUEUE_ALERT_MESSAGE,
+                    status = status,
+                    createdAtDisplay = nowClock,
+                    syncedToCloud = false
+                )
+            }
+        }
+
+        if (alertedIds.isNotEmpty()) {
+            _appointments.value = _appointments.value.map { appt ->
+                if (appt.id in alertedIds) {
+                    appt.copy(
+                        alertStatus = if (isOnlineNow) AlertDeliveryStatus.SENT else AlertDeliveryStatus.QUEUED_RETRY,
+                        alertedTurnKey = turnKey,
+                        lastAlertedAtDisplay = nowClock
+                    )
+                } else {
+                    appt
+                }
+            }
+            val combinedLogs = (newlyAlertedLogs + _queueAlertLogs.value).take(200)
+            _queueAlertLogs.value = combinedLogs
+            draftStore?.saveDispatchedAlertKeys(dispatchedAlertKeys)
+            draftStore?.saveQueueAlertLogs(combinedLogs)
+        }
     }
 
     override fun updateDoctorLocationStatus(

@@ -1,5 +1,8 @@
 // Authoritative server-side Hybrid Appointment & Queue Engine
 
+export const KANNADA_QUEUE_ALERT_MESSAGE =
+  'ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.';
+
 export const ARRIVAL_WINDOWS = {
   MORNING_EARLY: { code: 'MORNING_EARLY', label: '09:00 AM - 10:30 AM', startMinutes: 540 },
   MORNING_LATE: { code: 'MORNING_LATE', label: '10:30 AM - 12:30 PM', startMinutes: 630 },
@@ -34,6 +37,17 @@ export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, i
   return { allowed: true, reason: null };
 }
 
+export function selectNextEligiblePatients(entries, count = 3) {
+  return [...entries]
+    .filter((entry) => entry.status === 'WAITING')
+    .sort((a, b) => {
+      const emergencyDiff = Number(b.is_emergency_priority || 0) - Number(a.is_emergency_priority || 0);
+      if (emergencyDiff !== 0) return emergencyDiff;
+      return Number(a.queue_number) - Number(b.queue_number);
+    })
+    .slice(0, Math.max(0, count));
+}
+
 export function recalculateQueueEstimates({
   entries,
   avgConsultMinutes = 12,
@@ -57,14 +71,7 @@ export function recalculateQueueEstimates({
     const legacyWindow = ARRIVAL_WINDOWS[sessionEntries[0]?.arrival_window] || ARRIVAL_WINDOWS.MORNING_LATE;
     const sessionStart = Number(sessionEntries[0]?.session_start_minutes ?? legacyWindow.startMinutes);
     const activeEntry = sessionEntries.find((entry) => entry.status === 'IN_CONSULTATION');
-    const waiting = sessionEntries
-      .filter((entry) => entry.status === 'WAITING')
-      .sort((a, b) => {
-        if (Number(b.is_emergency_priority) !== Number(a.is_emergency_priority)) {
-          return Number(b.is_emergency_priority) - Number(a.is_emergency_priority);
-        }
-        return Number(a.queue_number) - Number(b.queue_number);
-      });
+    const waiting = selectNextEligiblePatients(sessionEntries, sessionEntries.length);
 
     const pauseBuffer = chamberStatus === 'PAUSED_NOT_IN_CHAMBER' ? 20 : 0;
     const breakBuffer = breakActive ? Number(breakMinutes || 0) : 0;
@@ -90,5 +97,5 @@ export function formatBookingReference(hospitalId, queueNumber, operatingDate) {
   const datePart = String(operatingDate).replace(/-/g, '').slice(-4);
   const hospPart = String(hospitalId).slice(-2).toUpperCase();
   const qPart = String(queueNumber).padStart(3, '0');
-  return `DV-${hospPart}${datePart}-${qPart}`;
+  return `DA-${hospPart}${datePart}-${qPart}`;
 }

@@ -1,7 +1,7 @@
 package com.example.i18n
 
 val StringsHi = AppStrings(
-    appTitle = "DOCTOR VISIT",
+    appTitle = "DOCTOR APPOINTMENTS",
     developerCredit = "Developed by www.svanamsofts.com - Vijayapura",
     chooseLanguageTitle = "अपनी भाषा चुनें",
     chooseLanguageSubtitle = "आप ऊपर दिए गए बार या सेटिंग्स से कभी भी भाषा बदल सकते हैं।",
@@ -23,7 +23,7 @@ val StringsHi = AppStrings(
     findHospitalDoctor = "अस्पताल या डॉक्टर खोजें",
     findHospitalSubtitle = "पंजीकृत क्लिनिक और लाइव उपलब्धता देखें",
     bookAppointment = "अपॉइंटमेंट बुक करें",
-    bookAppointmentSubtitle = "आगमन समय चुनें और अपना कतार नंबर प्राप्त करें",
+    bookAppointmentSubtitle = "विवरण दर्ज करें और अस्पताल द्वारा जारी कतार नंबर प्राप्त करें",
     myBookingLiveQueue = "मेरी बुकिंग / लाइव कतार",
     myBookingSubtitle = "कतार नंबर और वर्तमान प्रतीक्षा स्थिति देखें",
     scanHospitalQr = "अस्पताल QR स्कैन करें",
@@ -106,7 +106,7 @@ val StringsHi = AppStrings(
     manualQrCodeHint = "अस्पताल लिंक या बुकिंग संदर्भ दर्ज करें",
     resolveQrBtn = "कोड खोलें",
     simulateClinicQrBtn = "डेमो अस्पताल QR स्कैन करें",
-    invalidQrMessage = "कोड पहचाना नहीं गया। कृपया सही DOCTOR VISIT QR उपयोग करें।",
+    invalidQrMessage = "कोड पहचाना नहीं गया। कृपया सही DOCTOR APPOINTMENTS QR उपयोग करें।",
 
     doctorDashboardTitle = "डॉक्टर कंसोल",
     currentPatientLabel = "वर्तमान परामर्श",
@@ -271,6 +271,31 @@ val StringsHi = AppStrings(
         clinicSettingsBtn = "क्लिनिक सेटिंग्स व रजिस्टर",
         payAtClinicDynamic = "रिसेप्शन पर ₹%d भुगतान करें (नकद / UPI)",
         payTokenUpiDynamic = "UPI QR से ₹%d टोकन दें (₹%d क्लिनिक में शेष)",
-        fullMobileLabel = "मोबाइल"
+        fullMobileLabel = "मोबाइल",
+        hospitalAssignedSessionNotice = "अस्पताल या डॉक्टर आपका कतार नंबर और परामर्श समय निर्धारित करते हैं। रोगियों को समय स्लॉट चुनने की आवश्यकता नहीं है।",
+        hospitalIssuedTimingLabel = "अस्पताल द्वारा जारी समय",
+        elapsedConsultTimerLabel = "परामर्श टाइमर",
+        timerNotStartedNotice = "टाइमर केवल डॉक्टर द्वारा 'परामर्श शुरू करें' दबाने पर शुरू होता है।",
+        errActiveConsultExists = "दूसरे रोगी को शुरू करने से पहले वर्तमान सक्रिय परामर्श को पूर्ण करें।",
+        consultationHistoryTitle = "पूर्ण परामर्श अवधि रिकॉर्ड",
+        consultDurationLabel = "अवधि",
+        startedAtLabel = "प्रारंभ",
+        endedAtLabel = "समाप्त",
+        nextThreeAlertsTitle = "अगले 3 रोगियों की अलर्ट स्थिति",
+        kannadaAlertMessageDisplay = "ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.",
+        alertStatusQueued = "अलर्ट कतारबद्ध (पुनः प्रयास)",
+        alertStatusSent = "अलर्ट भेजा गया",
+        alertStatusDelivered = "अलर्ट प्राप्त हुआ",
+        alertStatusNone = "कतार में प्रतीक्षारत",
+        voiceAlertsToggleLabel = "कन्नड़ ध्वनि व आवाज़ कतार अलर्ट",
+        enableNotificationsBtn = "कतार सूचनाएँ चालू करें",
+        notificationDeniedBanner = "डिवाइस सूचनाएँ बंद हैं। ऐप खुले रहने पर स्क्रीन और ध्वनि अलर्ट जारी रहेंगे।",
+        acknowledgeAlertBtn = "मैं तैयार हूँ (पुष्टि करें)",
+        replayVoiceAlertBtn = "कन्नड़ ध्वनि अलर्ट सुनें",
+        retryPendingAlertsBtn = "लंबित अलर्ट पुनः भेजें",
+        editQueueTimingBtn = "कतार / समय बदलें",
+        editQueueNumberField = "कतार संख्या",
+        editIssuedTimingField = "अस्पताल द्वारा जारी समय",
+        saveQueueTimingBtn = "कतार व समय सहेजें"
     )
 )

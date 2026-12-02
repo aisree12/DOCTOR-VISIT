@@ -140,6 +140,32 @@ class CloudflareApiClient(
     suspend fun performQueueAction(token: String, appointmentId: String, action: String): Result<JSONObject> =
         postJson("/api/staff/queue/${enc(appointmentId)}/status", JSONObject().apply { put("action", action) }, token)
 
+    suspend fun updateQueueTiming(
+        token: String,
+        appointmentId: String,
+        queueNumber: Int?,
+        issuedTimingLabel: String
+    ): Result<JSONObject> {
+        val body = JSONObject().apply {
+            if (queueNumber != null) put("queueNumber", queueNumber)
+            put("issuedTimingLabel", issuedTimingLabel)
+        }
+        return postJson("/api/staff/queue/${enc(appointmentId)}/timing", body, token)
+    }
+
+    suspend fun ackPublicAlert(
+        hospitalId: String,
+        bookingRef: String,
+        turnKey: String
+    ): Result<JSONObject> {
+        val body = JSONObject().apply {
+            put("hospitalId", hospitalId)
+            put("bookingRef", bookingRef)
+            put("turnKey", turnKey)
+        }
+        return postJson("/api/public/alerts/ack", body)
+    }
+
     suspend fun updateDoctorStatus(
         token: String,
         doctorId: String,

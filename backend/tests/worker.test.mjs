@@ -39,11 +39,13 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   const chamberStatusMigration = fs.readFileSync(path.resolve('backend/migrations/0003_explicit_unconfirmed_chamber_status.sql'), 'utf8');
   const consultationSessionsMigration = fs.readFileSync(path.resolve('backend/migrations/0004_clinic_consultation_sessions.sql'), 'utf8');
   const hospitalUpiQrMigration = fs.readFileSync(path.resolve('backend/migrations/0005_hospital_upi_qr.sql'), 'utf8');
+  const timerAlertsMigration = fs.readFileSync(path.resolve('backend/migrations/0006_appointments_timer_alerts.sql'), 'utf8');
   sqlite.exec(schemaSql);
   sqlite.exec(rolesMigration);
   sqlite.exec(chamberStatusMigration);
   sqlite.exec(consultationSessionsMigration);
   sqlite.exec(hospitalUpiQrMigration);
+  sqlite.exec(timerAlertsMigration);
   sqlite.exec(testSeedSql);
   // Booking-flow integration tests use an explicitly published active status for the pilot date.
   sqlite.exec(`INSERT INTO doctor_availability (id, hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, break_active, break_minutes, delay_minutes, blocked_reason, updated_at) VALUES ('test_avail_vjp_20261201', 'hosp_vijayapura_01', 'doc_kulkarni_01', '2026-12-01', '2026-12-01', 'IN_TOWN', 'IN_CHAMBER_ACTIVE', 1, 0, 0, 0, 0, '', '2026-12-01T00:00:00Z')`);
@@ -133,7 +135,7 @@ test('Hospital administrator can replace UPI details and payment QR without chan
   assert.equal(hospital.upiId, 'newclinic@sbi');
   assert.equal(hospital.upiRecipientName, 'Clinic New Account');
   assert.equal(hospital.upiQrPayload, 'upi://pay?pa=newclinic@sbi&pn=Clinic%20New%20Account');
-  assert.match(hospital.qrPayload, /^DOCTORVISIT:HOSPITAL:/);
+  assert.match(hospital.qrPayload, /^DOCTORAPPOINTMENTS:HOSPITAL:/);
 });
 
 test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
@@ -539,7 +541,7 @@ test('Per-hospital Google Drive OAuth, hierarchical upload, network failure pend
   assert.equal(closeRepeat.status, 200);
   assert.equal(closeRepeat.json.alreadyClosed, true);
 
-  // Network returns -> retry upload succeeds to DOCTOR VISIT / Sri Siddheshwara Clinic / 2026 / 12 / Daily Register PDFs
+  // Network returns -> retry upload succeeds to DOCTOR APPOINTMENTS / Sri Siddheshwara Clinic / 2026 / 12 / Daily Register PDFs
   failDriveNetwork = false;
   const retryRes = await callApi('POST', '/api/admin/drive/upload-register', {
     token,
@@ -551,7 +553,7 @@ test('Per-hospital Google Drive OAuth, hierarchical upload, network failure pend
   assert.equal(retryRes.status, 200);
   assert.equal(retryRes.json.uploaded, true);
   assert.equal(retryRes.json.filename, '2026-12-01_Daily_Register_Sri_Siddheshwara_Clinic.pdf');
-  assert.equal(retryRes.json.folderPath, 'DOCTOR VISIT / Sri Siddheshwara Clinic / 2026 / 12 / Daily Register PDFs');
+  assert.equal(retryRes.json.folderPath, 'DOCTOR APPOINTMENTS / Sri Siddheshwara Clinic / 2026 / 12 / Daily Register PDFs');
   assert.equal(uploadedPayloads.length, 1);
 
   // Usage metrics endpoint reports healthy D1 row counts
@@ -574,4 +576,128 @@ test('Administrator bootstrap is closed when its one-time setup secret is not co
   });
   assert.equal(claim.status, 503);
   assert.match(claim.json.error, /BOOTSTRAP_SETUP_SECRET/);
+});
+
+test('Consultation timer, active consultation lock, next-3 Kannada alerts, deduplication, and staff queue timing update', async () => {
+  const { callApi } = setupTestEnv();
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'dr_kulkarni',
+      fullName: 'Dr. Kulkarni',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(claim.status, 201);
+  const token = claim.json.token;
+
+  // Create 6 patients in queue (patient time-slot input ignored; hospital issues session/timing)
+  const bookings = [];
+  for (let i = 1; i <= 6; i += 1) {
+    const res = await callApi('POST', '/api/public/bookings', {
+      body: {
+        hospitalId: 'hosp_vijayapura_01',
+        doctorId: 'doc_kulkarni_01',
+        operatingDate: '2026-12-01',
+        arrivalWindow: 'EVENING_LATE',
+        patientName: `Patient ${i}`,
+        mobileNumber: `984500000${i}`,
+        phoneOwner: 'PATIENT_OWN',
+        villagePlace: 'Vijayapura',
+        idempotencyKey: `timer-alert-${i}`
+      }
+    });
+    assert.equal(res.status, 201);
+    assert.ok(res.json.booking.sessionName.startsWith('Morning OPD'));
+    assert.equal(res.json.booking.consultStartedAt, null);
+    bookings.push(res.json.booking);
+  }
+
+  // Starting Q1 starts timer and sends alerts strictly to Q2, Q3, Q4 (next 3 eligible waiting patients)
+  const startQ1 = await callApi('POST', `/api/staff/queue/${bookings[0].id}/status`, {
+    token,
+    body: { action: 'START_CONSULTATION' }
+  });
+  assert.equal(startQ1.status, 200);
+  assert.ok(startQ1.json.consultStartedAt);
+  assert.equal(startQ1.json.alertedPatients.length, 3);
+  assert.deepEqual(
+    startQ1.json.alertedPatients.map((a) => a.queueNumber),
+    [2, 3, 4]
+  );
+  assert.equal(
+    startQ1.json.alertedPatients[0].messageText,
+    'ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.'
+  );
+
+  // Starting Q2 while Q1 is active MUST be blocked (no simultaneous consultations)
+  const doubleStart = await callApi('POST', `/api/staff/queue/${bookings[1].id}/status`, {
+    token,
+    body: { action: 'START_CONSULTATION' }
+  });
+  assert.equal(doubleStart.status, 409);
+  assert.equal(doubleStart.json.error, 'ACTIVE_CONSULTATION_EXISTS');
+
+  // Re-triggering START_CONSULTATION on Q1 must NOT duplicate alerts for Q2, Q3, Q4
+  const repeatStartQ1 = await callApi('POST', `/api/staff/queue/${bookings[0].id}/status`, {
+    token,
+    body: { action: 'START_CONSULTATION' }
+  });
+  assert.equal(repeatStartQ1.status, 200);
+  assert.equal(repeatStartQ1.json.alertedPatients.length, 0);
+
+  // Marking Q3 absent promotes Q5 into top 3 and alerts Q5 immediately without re-alerting Q2/Q4
+  const absentQ3 = await callApi('POST', `/api/staff/queue/${bookings[2].id}/status`, {
+    token,
+    body: { action: 'MARK_ABSENT' }
+  });
+  assert.equal(absentQ3.status, 200);
+  assert.deepEqual(
+    absentQ3.json.alertedPatients.map((a) => a.queueNumber),
+    [5]
+  );
+
+  // Public queue lookup returns active alert & Kannada voice message, then ack marks DELIVERED
+  const lookupQ2 = await callApi(
+    'GET',
+    `/api/public/queue/lookup?hospitalId=hosp_vijayapura_01&query=${encodeURIComponent(bookings[1].bookingRef)}&date=2026-12-01`
+  );
+  assert.equal(lookupQ2.status, 200);
+  assert.equal(lookupQ2.json.results[0].activeAlert, true);
+  assert.equal(lookupQ2.json.results[0].alertStatus, 'SENT');
+  assert.equal(
+    lookupQ2.json.results[0].kannadaVoiceMessage,
+    'ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.'
+  );
+
+  const ackQ2 = await callApi('POST', '/api/public/alerts/ack', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      bookingRef: bookings[1].bookingRef,
+      turnKey: lookupQ2.json.results[0].alertTurnKey
+    }
+  });
+  assert.equal(ackQ2.status, 200);
+  assert.equal(ackQ2.json.alertStatus, 'DELIVERED');
+
+  // Complete Q1 records consultEndedAt and actualDurationSeconds
+  const completeQ1 = await callApi('POST', `/api/staff/queue/${bookings[0].id}/status`, {
+    token,
+    body: { action: 'COMPLETE_CONSULTATION' }
+  });
+  assert.equal(completeQ1.status, 200);
+  assert.ok(completeQ1.json.consultEndedAt);
+  assert.equal(typeof completeQ1.json.actualDurationSeconds, 'number');
+
+  // Staff can modify hospital-issued timing & swap queue number for Q6 -> Q2
+  const editTiming = await callApi('POST', `/api/staff/queue/${bookings[5].id}/timing`, {
+    token,
+    body: {
+      queueNumber: 2,
+      issuedTimingLabel: '10:15 AM (Hospital Issued)'
+    }
+  });
+  assert.equal(editTiming.status, 200);
+  assert.equal(editTiming.json.booking.queueNumber, 2);
+  assert.equal(editTiming.json.booking.issuedTimingLabel, '10:15 AM (Hospital Issued)');
 });

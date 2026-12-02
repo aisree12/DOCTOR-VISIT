@@ -4,11 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#183B43" />
-  <title>DOCTOR VISIT — SVANAM SOFTS</title>
+  <title>DOCTOR APPOINTMENTS — SVANAM SOFTS</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="/config.js"></script>
   <style>
     :root {
       --teal: #183B43;
@@ -20,6 +21,8 @@
       --ink: #1E2426;
       --muted: #5A6569;
       --border: #E3DFD3;
+      --teal-tint: #E9F2EF;
+      --amber-tint: #FDF4E7;
     }
     * { box-sizing: border-box; }
     body {
@@ -57,10 +60,15 @@
     }
     button { background: var(--teal); color: var(--white); border: none; font-weight: 600; cursor: pointer; margin-top: 12px; }
     button.sage { background: var(--sage); }
+    button.outline { background: var(--white); color: var(--teal); border: 1px solid var(--border); }
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .banner { padding: 10px 14px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
     .offline { background: #FAECEA; color: var(--coral); border: 1px solid rgba(196,109,98,0.35); }
-    .online { background: #E9F2EF; color: var(--teal); border: 1px solid rgba(76,136,123,0.35); }
+    .online { background: var(--teal-tint); color: var(--teal); border: 1px solid rgba(76,136,123,0.35); }
+    .alertBox { background: var(--amber-tint); color: var(--ink); border: 1px solid rgba(208,165,108,0.6); border-radius: 12px; padding: 12px; margin-top: 10px; }
+    .sessionNote { background: var(--teal-tint); border: 1px solid rgba(24,59,67,0.18); border-radius: 10px; padding: 12px; font-size: 13px; color: var(--teal); margin-top: 4px; }
+    .toggleRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+    .toggleRow input[type="checkbox"] { width: 22px; height: 22px; min-height: 22px; }
     footer {
       border-top: 1px solid var(--border);
       padding: 12px 20px;
@@ -72,7 +80,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><div class="mark">+</div><span>DOCTOR VISIT</span></div>
+    <div class="brand"><div class="mark">+</div><span id="brandTitle">DOCTOR APPOINTMENTS</span></div>
     <div style="display:flex;gap:8px;align-items:center;">
       <select id="langSelect" aria-label="Language" style="width:auto;min-height:42px;padding:8px 12px;">
         <option value="en">English</option>
@@ -87,7 +95,7 @@
     <div class="card">
       <h2 id="titleText" style="margin:0 0 8px;color:var(--teal);">Book an Appointment</h2>
       <p id="subText" style="margin:0 0 12px;color:var(--muted);font-size:14px;">
-        No account or OTP required. Direct link access for patients.
+        No account or OTP required. Hospital/doctor assigns your queue number and appointment timing.
       </p>
       <div class="row">
         <div>
@@ -95,13 +103,10 @@
           <select id="hospitalSelect"></select>
         </div>
         <div>
-          <label id="windowLabel" for="windowSelect">Preferred Arrival Window</label>
-          <select id="windowSelect">
-            <option value="MORNING_EARLY">09:00 AM - 10:30 AM</option>
-            <option value="MORNING_LATE" selected>10:30 AM - 12:30 PM</option>
-            <option value="EVENING_EARLY">05:00 PM - 06:30 PM</option>
-            <option value="EVENING_LATE">06:30 PM - 08:00 PM</option>
-          </select>
+          <label id="sessionNoticeLabel">Hospital-Assigned Session &amp; Timing</label>
+          <div id="sessionNoticeBox" class="sessionNote">
+            Morning OPD (09:00 AM - 01:00 PM) — Appointment timing &amp; queue number are issued by the hospital staff.
+          </div>
         </div>
       </div>
       <div class="row">
@@ -130,21 +135,44 @@
       <button id="bookBtn" class="sage">Confirm Booking</button>
       <div id="bookingResult" style="margin-top:12px;"></div>
     </div>
+
+    <div class="card">
+      <h3 id="liveTitle" style="margin:0 0 6px;color:var(--teal);">Live Queue &amp; Kannada Turn Alerts</h3>
+      <div class="row">
+        <div>
+          <label id="lookupLabel" for="lookupRef">Booking Ref (DA-...)</label>
+          <input id="lookupRef" placeholder="DA-011201-004" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button id="checkQueueBtn">Check Live Queue</button>
+        </div>
+      </div>
+      <div class="toggleRow">
+        <span id="voiceToggleLabel" style="font-size:14px;color:var(--ink);">Kannada Voice &amp; Sound Turn Alerts</span>
+        <input id="voiceToggle" type="checkbox" checked />
+      </div>
+      <button id="enableNotifBtn" class="outline" style="margin-top:8px;">Enable Browser Notifications</button>
+      <div id="queueStatusBox" style="margin-top:12px;"></div>
+    </div>
   </main>
 
   <footer>Developed by www.svanamsofts.com - Vijayapura</footer>
 
   <script>
-    const API_BASE = window.DOCTOR_VISIT_API_BASE || '';
-    const DRAFT_KEY = 'doctor_visit_offline_drafts';
-    const LANG_KEY = 'doctor_visit_lang';
+    const API_BASE = window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '';
+    const DRAFT_KEY = 'doctor_appointments_offline_drafts';
+    const LANG_KEY = 'doctor_appointments_lang';
+    const VOICE_KEY = 'doctor_appointments_voice_alerts';
+    const SPOKEN_TURN_KEY = 'doctor_appointments_last_spoken_turn';
+    const KANNADA_ALERT_TEXT = 'ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.';
 
     const I18N = {
       en: {
         title: 'Book an Appointment',
-        sub: 'No account or OTP required. Direct link access for patients.',
+        sub: 'No account or OTP required. Hospital/doctor assigns your queue number and appointment timing.',
         hospitalLabel: 'Hospital / Clinic',
-        windowLabel: 'Preferred Arrival Window',
+        sessionNoticeLabel: 'Hospital-Assigned Session & Timing',
+        sessionNoticeSuffix: 'Appointment timing & queue number are issued by the hospital staff.',
         patientNameLabel: 'Patient Full Name',
         patientNamePlaceholder: 'Full Name',
         mobileNumberLabel: '10-Digit Mobile Number',
@@ -162,15 +190,28 @@
         confirmedPrefix: 'Confirmed!',
         refLabel: 'Ref',
         queueLabel: 'Queue',
-        approxNote: '(Estimated consult time is approximate)',
+        issuedTimingLabel: 'Hospital-Issued Timing',
+        approxNote: '(Hospital controls queue & timing)',
         failed: 'Booking failed',
-        validationError: 'Please enter patient name, 10-digit mobile number, and village / place.'
+        validationError: 'Please enter patient name, 10-digit mobile number, and village / place.',
+        liveTitle: 'Live Queue & Kannada Turn Alerts',
+        lookupLabel: 'Booking Ref (DA-...)',
+        checkQueueBtn: 'Check Live Queue',
+        voiceToggleLabel: 'Kannada Voice & Sound Turn Alerts',
+        enableNotifBtn: 'Enable Browser Notifications',
+        notifEnabledMsg: 'Browser notifications enabled.',
+        nowServing: 'Now Serving',
+        statusLabel: 'Status',
+        replayAlertBtn: 'Replay Kannada Voice Alert',
+        ackAlertBtn: 'I Am Ready (Confirm)',
+        noMatchFound: 'No matching active booking found for today.'
       },
       kn: {
         title: 'ನೇಮಕಾತಿ ಬುಕ್ ಮಾಡಿ',
-        sub: 'ಖಾತೆ ಅಥವಾ OTP ಅಗತ್ಯವಿಲ್ಲ. ರೋಗಿಗಳಿಗೆ ನೇರ ಲಿಂಕ್ ಪ್ರವೇಶ.',
+        sub: 'ಖಾತೆ ಅಥವಾ OTP ಅಗತ್ಯವಿಲ್ಲ. ಆಸ್ಪತ್ರೆ / ವೈದ್ಯರು ಸರತಿ ಸಂಖ್ಯೆ ಮತ್ತು ಸಮಯವನ್ನು ನಿಗದಿಪಡಿಸುತ್ತಾರೆ.',
         hospitalLabel: 'ಆಸ್ಪತ್ರೆ / ಕ್ಲಿನಿಕ್',
-        windowLabel: 'ಆದ್ಯತೆಯ ಆಗಮನ ಸಮಯ',
+        sessionNoticeLabel: 'ಆಸ್ಪತ್ರೆ ನಿಗದಿಪಡಿಸಿದ ಅವಧಿ ಮತ್ತು ಸಮಯ',
+        sessionNoticeSuffix: 'ಸಮಯ ಮತ್ತು ಸರತಿ ಸಂಖ್ಯೆಯನ್ನು ಆಸ್ಪತ್ರೆ ಸಿಬ್ಬಂದಿ ನೀಡುತ್ತಾರೆ.',
         patientNameLabel: 'ರೋಗಿಯ ಪೂರ್ಣ ಹೆಸರು',
         patientNamePlaceholder: 'ಪೂರ್ಣ ಹೆಸರು',
         mobileNumberLabel: '10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ',
@@ -188,15 +229,28 @@
         confirmedPrefix: 'ದೃಢೀಕರಿಸಲಾಗಿದೆ!',
         refLabel: 'ಉಲ್ಲೇಖ',
         queueLabel: 'ಸರತಿ',
-        approxNote: '(ಅಂದಾಜು ಸಮಾಲೋಚನೆ ಸಮಯ ಸರಿಸುಮಾರು ಆಗಿರುತ್ತದೆ)',
+        issuedTimingLabel: 'ಆಸ್ಪತ್ರೆ ನೀಡಿದ ಸಮಯ',
+        approxNote: '(ಸರತಿ ಮತ್ತು ಸಮಯವನ್ನು ಆಸ್ಪತ್ರೆ ನಿಯಂತ್ರಿಸುತ್ತದೆ)',
         failed: 'ಬುಕಿಂಗ್ ವಿಫಲವಾಗಿದೆ',
-        validationError: 'ದಯವಿಟ್ಟು ರೋಗಿಯ ಹೆಸರು, 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಮತ್ತು ಗ್ರಾಮ / ಸ್ಥಳವನ್ನು ನಮೂದಿಸಿ.'
+        validationError: 'ದಯವಿಟ್ಟು ರೋಗಿಯ ಹೆಸರು, 10-ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಮತ್ತು ಗ್ರಾಮ / ಸ್ಥಳವನ್ನು ನಮೂದಿಸಿ.',
+        liveTitle: 'ಲೈವ್ ಸರತಿ ಮತ್ತು ಕನ್ನಡ ಧ್ವನಿ ಸೂಚನೆ',
+        lookupLabel: 'ಬುಕಿಂಗ್ ಸಂಖ್ಯೆ (DA-...)',
+        checkQueueBtn: 'ಲೈವ್ ಸರತಿ ನೋಡಿ',
+        voiceToggleLabel: 'ಕನ್ನಡ ಧ್ವನಿ ಮತ್ತು ಶಬ್ದ ಸೂಚನೆಗಳು',
+        enableNotifBtn: 'ಬ್ರೌಸರ್ ನೋಟಿಫಿಕೇಶನ್ ಸಕ್ರಿಯಗೊಳಿಸಿ',
+        notifEnabledMsg: 'ನೋಟಿಫಿಕೇಶನ್‌ಗಳು ಸಕ್ರಿಯವಾಗಿವೆ.',
+        nowServing: 'ಈಗ ನಡೆಯುತ್ತಿದೆ',
+        statusLabel: 'ಸ್ಥಿತಿ',
+        replayAlertBtn: 'ಕನ್ನಡ ಧ್ವನಿ ಮತ್ತೆ ಕೇಳಿ',
+        ackAlertBtn: 'ನಾನು ಸಿದ್ಧವಾಗಿದ್ದೇನೆ (ದೃಢೀಕರಿಸಿ)',
+        noMatchFound: 'ಇಂದು ಯಾವುದೇ ಹೊಂದಿಕೆಯಾಗುವ ಬುಕಿಂಗ್ ಕಂಡುಬಂದಿಲ್ಲ.'
       },
       hi: {
         title: 'अपॉइंटमेंट बुक करें',
-        sub: 'किसी खाते या OTP की आवश्यकता नहीं। मरीजों के लिए सीधा लिंक।',
+        sub: 'किसी खाते या OTP की आवश्यकता नहीं। अस्पताल / डॉक्टर कतार संख्या और समय निर्धारित करते हैं।',
         hospitalLabel: 'अस्पताल / क्लिनिक',
-        windowLabel: 'पसंदीदा आगमन समय',
+        sessionNoticeLabel: 'अस्पताल द्वारा निर्धारित सत्र और समय',
+        sessionNoticeSuffix: 'अस्पताल स्टाफ द्वारा कतार नंबर और समय जारी किया जाता है।',
         patientNameLabel: 'मरीज़ का पूरा नाम',
         patientNamePlaceholder: 'पूरा नाम',
         mobileNumberLabel: '10-अंकों का मोबाइल नंबर',
@@ -214,9 +268,21 @@
         confirmedPrefix: 'पुष्टि हो गई!',
         refLabel: 'संदर्भ',
         queueLabel: 'कतार',
-        approxNote: '(अनुमानित परामर्श समय लगभग है)',
+        issuedTimingLabel: 'अस्पताल द्वारा दिया समय',
+        approxNote: '(कतार और समय अस्पताल नियंत्रित करता है)',
         failed: 'बुकिंग विफल रही',
-        validationError: 'कृपया मरीज़ का नाम, 10-अंकों का मोबाइल नंबर और गाँव / स्थान दर्ज करें।'
+        validationError: 'कृपया मरीज़ का नाम, 10-अंकों का मोबाइल नंबर और गाँव / स्थान दर्ज करें।',
+        liveTitle: 'लाइव कतार और कन्नड़ वॉइस अलर्ट',
+        lookupLabel: 'बुकिंग नंबर (DA-...)',
+        checkQueueBtn: 'लाइव कतार देखें',
+        voiceToggleLabel: 'कन्नड़ वॉइस और ध्वनि अलर्ट',
+        enableNotifBtn: 'ब्राउज़र नोटिफ़िकेशन चालू करें',
+        notifEnabledMsg: 'नोटिफ़िकेशन चालू हैं।',
+        nowServing: 'अभी चल रहा है',
+        statusLabel: 'स्थिति',
+        replayAlertBtn: 'कन्नड़ वॉइस दोबारा सुनें',
+        ackAlertBtn: 'मैं तैयार हूँ (पुष्टि करें)',
+        noMatchFound: 'आज के लिए कोई सक्रिय बुकिंग नहीं मिली।'
       }
     };
 
@@ -228,6 +294,12 @@
     let currentLang = localStorage.getItem(LANG_KEY) || 'en';
     if (!I18N[currentLang]) currentLang = 'en';
     langSelect.value = currentLang;
+
+    const voiceToggle = document.getElementById('voiceToggle');
+    voiceToggle.checked = localStorage.getItem(VOICE_KEY) !== 'false';
+    voiceToggle.addEventListener('change', () => {
+      localStorage.setItem(VOICE_KEY, voiceToggle.checked ? 'true' : 'false');
+    });
 
     function t(key) {
       return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key];
@@ -244,12 +316,24 @@
       }
     }
 
+    let hospitalsCache = [];
+    let doctorsCache = [];
+    let trackedRef = '';
+    let pollTimer = null;
+
+    function updateSessionNotice() {
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const hosp = hospitalsCache.find((h) => h.id === hospitalId);
+      const sessionName = (hosp && hosp.activeSessionName) ? hosp.activeSessionName : 'Morning OPD (09:00 AM - 01:00 PM)';
+      document.getElementById('sessionNoticeBox').textContent = `${sessionName} — ${t('sessionNoticeSuffix')}`;
+    }
+
     function applyTranslations() {
       document.documentElement.lang = currentLang;
       document.getElementById('titleText').textContent = t('title');
       document.getElementById('subText').textContent = t('sub');
       document.getElementById('hospitalLabel').textContent = t('hospitalLabel');
-      document.getElementById('windowLabel').textContent = t('windowLabel');
+      document.getElementById('sessionNoticeLabel').textContent = t('sessionNoticeLabel');
       document.getElementById('patientNameLabel').textContent = t('patientNameLabel');
       document.getElementById('patientName').placeholder = t('patientNamePlaceholder');
       document.getElementById('mobileNumberLabel').textContent = t('mobileNumberLabel');
@@ -260,6 +344,12 @@
       document.getElementById('ownerSelfOpt').textContent = t('ownerSelf');
       document.getElementById('ownerFamilyOpt').textContent = t('ownerFamily');
       document.getElementById('bookBtn').textContent = t('confirmBtn');
+      document.getElementById('liveTitle').textContent = t('liveTitle');
+      document.getElementById('lookupLabel').textContent = t('lookupLabel');
+      document.getElementById('checkQueueBtn').textContent = t('checkQueueBtn');
+      document.getElementById('voiceToggleLabel').textContent = t('voiceToggleLabel');
+      document.getElementById('enableNotifBtn').textContent = t('enableNotifBtn');
+      updateSessionNotice();
       updateOnlineBanner();
     }
 
@@ -273,9 +363,6 @@
     window.addEventListener('offline', updateOnlineBanner);
     applyTranslations();
 
-    let hospitalsCache = [];
-    let doctorsCache = [];
-
     async function loadHospitals() {
       try {
         const res = await fetch(`${API_BASE}/api/public/hospitals`);
@@ -286,11 +373,113 @@
         sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
         const params = new URLSearchParams(location.search);
         if (params.get('hospital')) sel.value = params.get('hospital');
+        updateSessionNotice();
       } catch {
         // Offline fallback notice without inventing confirmed queue numbers
       }
     }
+    document.getElementById('hospitalSelect').addEventListener('change', updateSessionNotice);
     loadHospitals();
+
+    function playChimeAndSpeakKannada() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(660, ctx.currentTime);
+          osc.frequency.setValueAtTime(880, ctx.currentTime + 0.16);
+          gain.gain.setValueAtTime(0.18, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.55);
+        }
+      } catch {}
+
+      if (voiceToggle.checked && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const utt = new SpeechSynthesisUtterance(KANNADA_ALERT_TEXT);
+          utt.lang = 'kn-IN';
+          utt.rate = 0.92;
+          window.speechSynthesis.speak(utt);
+        } catch {}
+      }
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('DOCTOR APPOINTMENTS', { body: KANNADA_ALERT_TEXT });
+        } catch {}
+      }
+    }
+
+    document.getElementById('enableNotifBtn').addEventListener('click', async () => {
+      if ('Notification' in window && Notification.requestPermission) {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          document.getElementById('enableNotifBtn').textContent = t('notifEnabledMsg');
+        }
+      }
+    });
+
+    async function acknowledgeAlert(appointmentId, turnKey) {
+      const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
+      try {
+        await fetch(`${API_BASE}/api/public/alerts/ack`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hospitalId, appointmentId, turnKey })
+        });
+        fetchLiveStatus();
+      } catch {}
+    }
+
+    async function fetchLiveStatus() {
+      const refVal = (document.getElementById('lookupRef').value || trackedRef || '').trim();
+      const box = document.getElementById('queueStatusBox');
+      if (!refVal) return;
+      const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
+      try {
+        const res = await fetch(`${API_BASE}/api/public/queue/lookup?hospitalId=${encodeURIComponent(hospitalId)}&query=${encodeURIComponent(refVal)}`);
+        const data = await res.json();
+        const matches = data.matches || [];
+        if (matches.length === 0) {
+          box.innerHTML = `<div class="banner offline">${t('noMatchFound')}</div>`;
+          return;
+        }
+        const m = matches[0];
+        const serving = data.nowServingQueueNumber ? `Q-${data.nowServingQueueNumber}` : '--';
+        const timing = m.issuedTimingDisplay || m.sessionName || 'Morning OPD';
+        const alertNeeded = m.alertStatus === 'SENT' || m.alertStatus === 'QUEUED_RETRY';
+        const dedupId = `${m.id}:${m.alertedTurnKey || ''}`;
+        if (alertNeeded && m.alertedTurnKey && localStorage.getItem(SPOKEN_TURN_KEY) !== dedupId) {
+          localStorage.setItem(SPOKEN_TURN_KEY, dedupId);
+          playChimeAndSpeakKannada();
+        }
+        let html = `<div class="banner online"><b>${t('queueLabel')}: Q-${m.queueNumber}</b> (${m.patientName}) • ${t('nowServing')}: <b>${serving}</b><br/>${t('issuedTimingLabel')}: <b>${timing}</b> • ${t('statusLabel')}: ${m.status}</div>`;
+        if (alertNeeded || m.alertStatus === 'DELIVERED') {
+          html += `<div class="alertBox"><b>${KANNADA_ALERT_TEXT}</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button id="replayAlertBtn" class="outline" type="button" style="flex:1;margin-top:0;">${t('replayAlertBtn')}</button><button id="ackAlertBtn" class="sage" type="button" style="flex:1;margin-top:0;">${t('ackAlertBtn')}</button></div></div>`;
+        }
+        box.innerHTML = html;
+        const replayBtn = document.getElementById('replayAlertBtn');
+        if (replayBtn) replayBtn.addEventListener('click', playChimeAndSpeakKannada);
+        const ackBtn = document.getElementById('ackAlertBtn');
+        if (ackBtn) ackBtn.addEventListener('click', () => acknowledgeAlert(m.id, m.alertedTurnKey));
+      } catch {
+        // Ignore transient offline lookup failure
+      }
+    }
+
+    document.getElementById('checkQueueBtn').addEventListener('click', () => {
+      trackedRef = document.getElementById('lookupRef').value.trim();
+      fetchLiveStatus();
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(fetchLiveStatus, 15000);
+    });
 
     document.getElementById('bookBtn').addEventListener('click', async () => {
       const patientName = document.getElementById('patientName').value.trim();
@@ -304,12 +493,12 @@
       }
 
       const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
+      const hosp = hospitalsCache.find((h) => h.id === hospitalId);
       const doctor = doctorsCache.find((d) => d.hospitalId === hospitalId) || { id: 'doc_kulkarni_01' };
       const payload = {
         hospitalId,
         doctorId: doctor.id,
         operatingDate: new Date().toISOString().slice(0, 10),
-        arrivalWindow: document.getElementById('windowSelect').value,
         patientName,
         mobileNumber: mobileDigits,
         villagePlace,
@@ -337,7 +526,13 @@
           return;
         }
         const b = data.booking;
-        resultBox.innerHTML = `<div class="banner online"><b>${t('confirmedPrefix')}</b> ${t('refLabel')}: ${b.bookingRef} | ${t('queueLabel')}: <b>Q-${b.queueNumber}</b> ${t('approxNote')}</div>`;
+        const issued = b.issuedTimingDisplay || b.sessionName || (hosp && hosp.activeSessionName) || 'Morning OPD';
+        trackedRef = b.bookingRef;
+        document.getElementById('lookupRef').value = b.bookingRef;
+        resultBox.innerHTML = `<div class="banner online"><b>${t('confirmedPrefix')}</b> ${t('refLabel')}: ${b.bookingRef} | ${t('queueLabel')}: <b>Q-${b.queueNumber}</b><br/>${t('issuedTimingLabel')}: <b>${issued}</b> ${t('approxNote')}</div>`;
+        fetchLiveStatus();
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(fetchLiveStatus, 15000);
       } catch {
         const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
         drafts.push(payload);

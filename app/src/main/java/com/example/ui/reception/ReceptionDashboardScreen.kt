@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Payments
@@ -59,6 +60,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.domain.logic.QueueCalculator
+import com.example.domain.model.AlertDeliveryStatus
 import com.example.domain.model.Appointment
 import com.example.domain.model.ArrivalWindow
 import com.example.domain.model.BookingType
@@ -76,6 +79,7 @@ import com.example.pdf.DailyRegisterPdfGenerator
 import com.example.ui.ClosingDialogState
 import com.example.ui.components.ClinicSurfaceCard
 import com.example.ui.components.DoctorStatusSummaryRow
+import com.example.ui.components.QueueTimingEditDialog
 import com.example.ui.components.WalkInOrCounterBookingDialog
 import com.example.ui.theme.AmberTint
 import com.example.ui.theme.BrassTint
@@ -127,6 +131,7 @@ fun ReceptionDashboardScreen(
     onRefundPayment: (Appointment) -> Unit,
     onStartConsult: (String) -> Unit,
     onCompleteConsult: (String) -> Unit,
+    onUpdateQueueAndTiming: (appointmentId: String, newQueueNumber: Int?, newIssuedTiming: String) -> Unit = { _, _, _ -> },
     onUpdateChamberStatus: (ChamberStatus) -> Unit,
     onOpenQrVerifier: () -> Unit,
     onViewReceipt: (Appointment) -> Unit,
@@ -146,8 +151,11 @@ fun ReceptionDashboardScreen(
     var showWalkInDialog by remember { mutableStateOf<BookingType?>(null) }
     var showSummaryDialog by remember { mutableStateOf(false) }
     var selectedPaymentAppointmentId by remember { mutableStateOf<String?>(null) }
+    var editingTimingApptId by remember { mutableStateOf<String?>(null) }
 
     val selectedPaymentAppt = appointments.firstOrNull { it.id == selectedPaymentAppointmentId }
+    val editingTimingAppt = appointments.firstOrNull { it.id == editingTimingApptId }
+    val hasActiveConsult = appointments.any { it.status == QueueStatus.IN_CONSULTATION }
 
     val filteredAppointments = remember(appointments, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -355,14 +363,17 @@ fun ReceptionDashboardScreen(
                             ) {
                                 ReceptionQueueSection(
                                     strings = strings,
+                                    defaultSessionName = hospital.activeSessionName,
                                     searchQuery = searchQuery,
                                     onSearchQueryChange = { searchQuery = it },
                                     appointments = filteredAppointments,
+                                    hasActiveConsult = hasActiveConsult,
                                     canVerifyUpi = canVerifyUpi,
                                     onCollectCash = onCollectCash,
                                     onVerifyUpi = onVerifyUpi,
                                     onStartConsult = onStartConsult,
                                     onCompleteConsult = onCompleteConsult,
+                                    onEditTiming = { editingTimingApptId = it.id },
                                     onManagePaymentAndReceipt = { selectedPaymentAppointmentId = it.id }
                                 )
                             }
@@ -383,14 +394,17 @@ fun ReceptionDashboardScreen(
                     } else {
                         ReceptionQueueSection(
                             strings = strings,
+                            defaultSessionName = hospital.activeSessionName,
                             searchQuery = searchQuery,
                             onSearchQueryChange = { searchQuery = it },
                             appointments = filteredAppointments,
+                            hasActiveConsult = hasActiveConsult,
                             canVerifyUpi = canVerifyUpi,
                             onCollectCash = onCollectCash,
                             onVerifyUpi = onVerifyUpi,
                             onStartConsult = onStartConsult,
                             onCompleteConsult = onCompleteConsult,
+                            onEditTiming = { editingTimingApptId = it.id },
                             onManagePaymentAndReceipt = { selectedPaymentAppointmentId = it.id }
                         )
                         ReceptionSummaryAndStatusPanel(
@@ -479,7 +493,7 @@ fun ReceptionDashboardScreen(
             hospital = hospital,
             closingDialogState = closingDialogState,
             onPrintPdf = { file ->
-                DailyRegisterPdfGenerator.printPdfFile(context, file, "DoctorVisit_Register_$activeDateIso", landscape = true)
+                DailyRegisterPdfGenerator.printPdfFile(context, file, "DoctorAppointments_Register_$activeDateIso", landscape = true)
             },
             onSharePdf = { file ->
                 DailyRegisterPdfGenerator.sharePdfFile(context, file, "${strings.pdfRegisterTitle} - $activeDateIso")
@@ -488,20 +502,35 @@ fun ReceptionDashboardScreen(
             onDismiss = onDismissClosingDialog
         )
     }
+
+    if (editingTimingAppt != null) {
+        QueueTimingEditDialog(
+            strings = strings,
+            appointment = editingTimingAppt,
+            defaultSessionTiming = hospital.activeSessionName,
+            onDismiss = { editingTimingApptId = null },
+            onSave = { newQueue, newTiming ->
+                onUpdateQueueAndTiming(editingTimingAppt.id, newQueue, newTiming)
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReceptionQueueSection(
     strings: AppStrings,
+    defaultSessionName: String,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     appointments: List<Appointment>,
+    hasActiveConsult: Boolean,
     canVerifyUpi: Boolean,
     onCollectCash: (Appointment) -> Unit,
     onVerifyUpi: (Appointment) -> Unit,
     onStartConsult: (String) -> Unit,
     onCompleteConsult: (String) -> Unit,
+    onEditTiming: (Appointment) -> Unit,
     onManagePaymentAndReceipt: (Appointment) -> Unit
 ) {
     ClinicSurfaceCard {
@@ -530,6 +559,9 @@ private fun ReceptionQueueSection(
                     appt.paymentState == PaymentState.BALANCE_DUE -> DelayAmber
                     else -> DeepTeal
                 }
+                val issuedTiming = appt.issuedTimingDisplay.ifBlank {
+                    appt.sessionName.ifBlank { defaultSessionName }
+                }
 
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
@@ -556,20 +588,47 @@ private fun ReceptionQueueSection(
                                     color = DarkCharcoal
                                 )
                                 Text(
-                                    text = "${strings.bookingTypeText(appt.bookingType)} • ${appt.bookingRef}",
+                                    text = "${strings.hospitalIssuedTimingLabel}: $issuedTiming • ${strings.bookingTypeText(appt.bookingType)} • ${appt.bookingRef}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SecondaryInk
                                 )
+                                if (appt.actualConsultDurationSeconds > 0) {
+                                    Text(
+                                        text = "${strings.consultDurationLabel}: ${QueueCalculator.formatDuration(appt.actualConsultDurationSeconds)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MutedSage,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Surface(color = SageTint, shape = RoundedCornerShape(8.dp)) {
-                                Text(
-                                    text = strings.queueStatusText(appt.status),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = DeepTeal,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(color = SageTint, shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        text = strings.queueStatusText(appt.status),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = DeepTeal,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                if (appt.alertStatus != AlertDeliveryStatus.NONE) {
+                                    val (alertBg, alertFg) = when (appt.alertStatus) {
+                                        AlertDeliveryStatus.DELIVERED -> SageTint to MutedSage
+                                        AlertDeliveryStatus.SENT -> TealTint to DeepTeal
+                                        AlertDeliveryStatus.QUEUED_RETRY -> AmberTint to DelayAmber
+                                        AlertDeliveryStatus.NONE -> BrassTint to SecondaryInk
+                                    }
+                                    Surface(color = alertBg, shape = RoundedCornerShape(8.dp)) {
+                                        Text(
+                                            text = strings.alertStatusText(appt.alertStatus),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = alertFg,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -599,7 +658,7 @@ private fun ReceptionQueueSection(
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        // Clean, focused max-3 actions on queue card
+                        // Clean, focused queue actions
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -607,15 +666,24 @@ private fun ReceptionQueueSection(
                             if (appt.status == QueueStatus.WAITING) {
                                 Button(
                                     onClick = { onStartConsult(appt.id) },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    enabled = !hasActiveConsult,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_start_${appt.id}"),
                                     colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                                 ) {
                                     Text(strings.startConsultationBtn)
                                 }
+                                OutlinedButton(
+                                    onClick = { onEditTiming(appt) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_edit_timing_${appt.id}")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(strings.editQueueTimingBtn)
+                                }
                             } else if (appt.status == QueueStatus.IN_CONSULTATION) {
                                 Button(
                                     onClick = { onCompleteConsult(appt.id) },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_complete_${appt.id}"),
                                     colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                                 ) {
                                     Text(strings.completeConsultationBtn)
