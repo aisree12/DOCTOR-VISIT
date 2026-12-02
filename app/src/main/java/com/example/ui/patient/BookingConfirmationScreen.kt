@@ -171,6 +171,32 @@ fun BookingConfirmationScreen(
                     ReceiptRow(strings.clinicContactTitle, hospital.contactNumber)
                 }
 
+                // Optional clinic payment details (UPI remains a direct clinic-to-patient transfer).
+                if (hospital.upiId.isNotBlank() || hospital.upiQrPayload.isNotBlank()) {
+                    ClinicSurfaceCard {
+                        Text("Clinic UPI payment", style = MaterialTheme.typography.titleMedium, color = DeepTeal)
+                        if (hospital.upiRecipientName.isNotBlank()) {
+                            Text(hospital.upiRecipientName, style = MaterialTheme.typography.bodyMedium, color = DarkCharcoal)
+                        }
+                        if (hospital.upiId.isNotBlank()) {
+                            Text("UPI ID: ${hospital.upiId}", style = MaterialTheme.typography.bodyMedium, color = DeepTeal, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (hospital.upiQrPayload.isNotBlank()) {
+                            QrCodeCard(
+                                payload = hospital.upiQrPayload,
+                                caption = "Scan to pay the clinic directly. Keep your payment confirmation.",
+                                modifier = Modifier.fillMaxWidth(),
+                                qrSizeDp = 160
+                            )
+                        }
+                        Text(
+                            "The clinic must verify the credit in its own bank account. A screenshot alone is not proof of payment.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SecondaryInk
+                        )
+                    }
+                }
+
                 // Booking Verification QR
                 Column(
                     modifier = Modifier.fillMaxWidth(),
