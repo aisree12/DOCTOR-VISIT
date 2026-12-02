@@ -30,8 +30,8 @@ jobs:
           echo "$HEALTH" | node -e '
             let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
               const h = JSON.parse(s);
-              if (h.ok !== true || h.securityConfigurationReady !== true) {
-                console.error("Worker health/security check failed. Configure both required Worker secrets before building the APK.");
+              if (h.ok !== true || h.securityConfigurationReady !== true || h.bootstrapSetupReady !== true) {
+                console.error("Worker health/security check failed. Configure SESSION_SIGNING_SECRET, DRIVE_TOKEN_ENCRYPTION_KEY, and BOOTSTRAP_SETUP_SECRET before building the APK.");
                 process.exit(1);
               }
               console.log("Live Worker and required security secrets verified.");
