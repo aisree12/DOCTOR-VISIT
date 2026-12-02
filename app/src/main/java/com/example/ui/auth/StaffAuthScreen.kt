@@ -59,7 +59,7 @@ fun StaffAuthGateScreen(
     adminClaimRequired: Boolean,
     authBusy: Boolean,
     authError: String?,
-    onBootstrapAdmin: (username: String, fullName: String, password: String, setupSecret: String) -> Unit,
+    onRegisterClinic: (code: String, clinicName: String, branchPlace: String, contactNumber: String, username: String, fullName: String, password: String) -> Unit,
     onLogin: (username: String, password: String) -> Unit,
     onConfirmReset: (username: String, resetCode: String, newPassword: String, onDone: () -> Unit) -> Unit,
     onLogout: () -> Unit,
@@ -68,7 +68,10 @@ fun StaffAuthGateScreen(
     var username by remember { mutableStateOf("") }
     var fullName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var setupSecret by remember { mutableStateOf("") }
+    var invitationCode by remember { mutableStateOf("") }
+    var clinicName by remember { mutableStateOf("") }
+    var branchPlace by remember { mutableStateOf("") }
+    var contactNumber by remember { mutableStateOf("") }
     var resetMode by remember { mutableStateOf(false) }
     var resetCode by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -113,30 +116,54 @@ fun StaffAuthGateScreen(
                             Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = DeepTeal)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = strings.firstRunAdminClaimTitle,
+                                text = "Register your clinic",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = DeepTeal
                             )
                         }
-                        if (hospital != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${hospital.name} • ${hospital.branchPlace}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SecondaryInk
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = strings.firstRunAdminClaimBody,
+                            text = "Enter the one-time invitation code provided by the app owner. This creates your clinic and your first administrator account.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = SecondaryInk
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
+                            value = invitationCode,
+                            onValueChange = { invitationCode = it.uppercase() },
+                            label = { Text("Clinic invitation code") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("clinic_invitation_code_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = clinicName,
+                            onValueChange = { clinicName = it },
+                            label = { Text("Clinic / hospital name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("clinic_name_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = branchPlace,
+                            onValueChange = { branchPlace = it },
+                            label = { Text("Place / city") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("clinic_place_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = contactNumber,
+                            onValueChange = { contactNumber = it },
+                            label = { Text("Clinic mobile number") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("clinic_mobile_input")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
                             value = fullName,
                             onValueChange = { fullName = it },
-                            label = { Text(strings.fullNameLabel) },
+                            label = { Text("Doctor / owner full name") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("claim_fullname_input")
                         )
@@ -144,7 +171,7 @@ fun StaffAuthGateScreen(
                         OutlinedTextField(
                             value = username,
                             onValueChange = { username = it },
-                            label = { Text(strings.usernameLabel) },
+                            label = { Text("Create username") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("claim_username_input")
                         )
@@ -152,20 +179,10 @@ fun StaffAuthGateScreen(
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text(strings.passwordLabel) },
+                            label = { Text("Create password (minimum 8 characters)") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("claim_password_input")
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = setupSecret,
-                            onValueChange = { setupSecret = it },
-                            label = { Text("One-time clinic setup key") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            supportingText = { Text("Enter the private key supplied by your system administrator.") },
-                            modifier = Modifier.fillMaxWidth().testTag("claim_setup_secret_input")
                         )
                         if (authError != null) {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -173,15 +190,15 @@ fun StaffAuthGateScreen(
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
-                            onClick = { onBootstrapAdmin(username, fullName, password, setupSecret) },
+                            onClick = { onRegisterClinic(invitationCode, clinicName, branchPlace, contactNumber, username, fullName, password) },
                             enabled = !authBusy,
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("claim_admin_submit_btn"),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("clinic_register_submit_btn"),
                             colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                         ) {
                             if (authBusy) {
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             } else {
-                                Text(strings.claimAdminAccountBtn, fontWeight = FontWeight.SemiBold)
+                                Text("Register clinic and continue", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
