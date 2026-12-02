@@ -127,6 +127,7 @@ fun DoctorDashboardScreen(
     onStartConsultation: (String) -> Unit,
     onCompleteConsultation: (String) -> Unit,
     onMarkAbsent: (String) -> Unit,
+    onMarkPatientReturnedPriority: (String) -> Unit = {},
     onToggleEmergency: (String) -> Unit,
     onUpdateQueueAndTiming: (appointmentId: String, newQueueNumber: Int?, newIssuedTiming: String) -> Unit = { _, _, _ -> },
     onRetryPendingAlerts: () -> Unit = {},
@@ -163,6 +164,7 @@ fun DoctorDashboardScreen(
             .sortedByDescending { it.consultEndedAtMs }
     }
     val completedCount = completedHistory.size
+    val absentPatients = appointments.filter { it.status == QueueStatus.ABSENT }.sortedBy { it.queueNumber }
 
     var futureDate by remember(activeDateIso) { mutableStateOf(activeDateIso) }
     var futureEndDate by remember(activeDateIso) { mutableStateOf(activeDateIso) }
@@ -188,6 +190,24 @@ fun DoctorDashboardScreen(
                     modifier = Modifier.widthIn(max = 1040.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (absentPatients.isNotEmpty()) {
+                        ClinicSurfaceCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Missed turn — patients on hold", fontWeight = FontWeight.Bold, color = DarkCharcoal)
+                                absentPatients.forEach { absent ->
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Q-${absent.queueNumber} · ${absent.patientName}", fontWeight = FontWeight.SemiBold)
+                                            Text(absent.mobileNumber, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                        }
+                                        OutlinedButton(onClick = { onMarkPatientReturnedPriority(absent.id) }, modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                            Text("Returned — priority")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (bannerMessage != null) {
                         ClinicSurfaceCard(containerColor = AmberTint) {
                             Row(
