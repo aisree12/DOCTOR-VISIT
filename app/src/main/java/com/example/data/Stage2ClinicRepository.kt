@@ -85,9 +85,12 @@ class Stage2ClinicRepository(
         if (apiClient.isConfigured) localRepo.clearDemoDirectoryForLiveMode()
         refreshLocalAdminClaimFlag(activeHospitalId.value)
         repoScope.launch {
-            checkBootstrapStatus(activeHospitalId.value)
             if (apiClient.isConfigured && isOnline.value) {
                 refreshFromBackend()
+                val hospitalId = activeHospitalId.value
+                if (hospitalId.isNotBlank()) checkBootstrapStatus(hospitalId)
+            } else if (!apiClient.isConfigured) {
+                checkBootstrapStatus(activeHospitalId.value)
             }
         }
     }
