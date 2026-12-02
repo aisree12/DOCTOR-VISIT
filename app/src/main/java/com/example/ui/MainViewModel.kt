@@ -342,6 +342,24 @@ class MainViewModel(
     }
 
     // Staff Authentication & Lifecycle
+    fun registerClinic(
+        code: String,
+        clinicName: String,
+        branchPlace: String,
+        contactNumber: String,
+        username: String,
+        fullName: String,
+        password: String
+    ) {
+        viewModelScope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            repository.registerClinic(code, clinicName, branchPlace, contactNumber, username, fullName, password)
+                .onFailure { _authError.value = it.message }
+            _authBusy.value = false
+        }
+    }
+
     fun bootstrapAdmin(username: String, fullName: String, password: String, setupSecret: String) {
         val hospitalId = uiState.value.activeHospital?.id ?: return
         viewModelScope.launch {
