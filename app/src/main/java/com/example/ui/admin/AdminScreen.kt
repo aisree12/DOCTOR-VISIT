@@ -127,7 +127,7 @@ fun AdminScreen(
     var retentionText by remember(hospital.id) { mutableStateOf(hospital.retentionPolicyDays.toString()) }
     var upiId by remember(hospital.id) { mutableStateOf(hospital.upiId) }
     var upiRecipient by remember(hospital.id) { mutableStateOf(hospital.upiRecipientName) }
-    var qrPayload by remember(hospital.id) { mutableStateOf(hospital.qrPayload) }
+    var qrPayload by remember(hospital.id) { mutableStateOf(hospital.upiQrPayload) }
 
     var docName by remember(doctor.id) { mutableStateOf(doctor.name) }
     var docSpec by remember(doctor.id) { mutableStateOf(doctor.speciality) }
@@ -271,7 +271,7 @@ fun AdminScreen(
                                     defaultTokenAdvance = tokenText.toIntOrNull() ?: hospital.defaultTokenAdvance,
                                     upiId = upiId.trim(),
                                     upiRecipientName = upiRecipient.trim(),
-                                    qrPayload = qrPayload.trim(),
+                                    upiQrPayload = qrPayload.trim(),
                                     retentionPolicyDays = (retentionText.toIntOrNull() ?: hospital.retentionPolicyDays).coerceAtLeast(30)
                                 )
                             )
