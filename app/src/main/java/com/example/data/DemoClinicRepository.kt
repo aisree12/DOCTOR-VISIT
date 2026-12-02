@@ -603,6 +603,17 @@ class DemoClinicRepository(
         dispatchAlertsForActiveTurn(target.hospitalId, target.doctorId, target.dateIso)
     }
 
+    override fun markPatientReturnedPriority(appointmentId: String) {
+        val target = _appointments.value.firstOrNull { it.id == appointmentId } ?: return
+        if (target.status != QueueStatus.ABSENT) return
+        val doctor = _doctors.value.firstOrNull { it.id == target.doctorId } ?: return
+        val updated = _appointments.value.map { appt ->
+            if (appt.id == appointmentId) appt.copy(status = QueueStatus.WAITING, isPriorityReturn = true, alertStatus = AlertDeliveryStatus.NONE) else appt
+        }
+        _appointments.value = recalculateForDoctor(updated, doctor)
+        dispatchAlertsForActiveTurn(target.hospitalId, target.doctorId, target.dateIso)
+    }
+
     override fun cancelAppointment(appointmentId: String) {
         val target = _appointments.value.firstOrNull { it.id == appointmentId } ?: return
         val doctor = _doctors.value.firstOrNull { it.id == target.doctorId } ?: return
