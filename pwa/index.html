@@ -93,7 +93,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><div class="mark" aria-hidden="true">✚</div><span id="brandTitle">DOCTOR VISIT</span></div>
+    <div class="brand"><img class="mark" src="/icons/doctor-visit.svg" alt="DOCTOR VISIT icon" /><span id="brandTitle">DOCTOR VISIT</span></div>
     <div style="display:flex;gap:8px;align-items:center;">
       <select id="langSelect" aria-label="Language" style="width:auto;min-height:42px;padding:8px 12px;">
         <option value="en">English</option>
@@ -601,6 +601,7 @@
     }
     document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderClinicQr(); });
     loadHospitals();
+    setInterval(loadHospitals, 15000);
 
     function playChimeAndSpeakKannada() {
       try {
@@ -748,7 +749,11 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          resultBox.innerHTML = `<div class="banner offline">${data.error || t('failed')}</div>`;
+          const opens = data.blocked ? nextOpenDates(doctor.id, hospitalId, selectedOperatingDate, 3) : [];
+          const message = data.blocked
+            ? (data.error || 'Doctor is unavailable on this date.') + ' Next available dates: ' + (opens.length ? opens.join(', ') : 'Please contact the clinic.')
+            : (data.error || t('failed'));
+          resultBox.innerHTML = `<div class="banner offline">${message}</div>`;
           return;
         }
         const b = data.booking;
