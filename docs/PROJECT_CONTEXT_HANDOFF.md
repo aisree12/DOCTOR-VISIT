@@ -1,11 +1,11 @@
-# DOCTOR VISIT — Complete Project Memory & Handover
+# DOCTOR APPOINTMENT — Complete Project Memory & Handover
 Last updated: 3 December 2026
 
 This document is the long-term handover note for future ChatGPT discussions and development work. Keep it updated whenever important requirements, architecture, deployment settings, or project status change.
 
 ## 1. Project identity
 
-- App name: **DOCTOR VISIT**
+- App name: **DOCTOR APPOINTMENT**
 - GitHub repository: https://github.com/aisree12/DOCTOR-VISIT
 - GitHub owner/account: `aisree12`
 - Main branch: `main`
@@ -84,7 +84,7 @@ The daily hospital register PDF should:
   - Consultation start time
   - Status
 - Keep the layout practical for printing and daily clinic record keeping.
-- App name shown to users must be **DOCTOR VISIT**, not the old working title **SMART QUEUE**.
+- App name shown to users must be **DOCTOR APPOINTMENT**, not the old working title **SMART QUEUE**.
 
 ## 6. Architecture and infrastructure
 
@@ -123,7 +123,7 @@ The daily hospital register PDF should:
 - The active CI/deploy workflow is `.github/workflows/ci-deploy.yml` (verify exact current filename and configuration before editing).
 - It historically applied migrations on deploy only when repository variable `ENABLE_CLOUDFLARE_DEPLOY` was set to `true`.
 - It uses `backend/wrangler.toml`, D1 database `doctor-appointments-db`, and migrations directory `migrations`.
-- An older workflow `.github/workflows/apply-d1-migrations.yml` was known to reference an obsolete database name `doctor-visit-db`. Do not use that stale workflow without verifying and correcting it.
+- An older workflow `.github/workflows/apply-d1-migrations.yml` was known to reference an obsolete database name `doctor-appointment-db`. Do not use that stale workflow without verifying and correcting it.
 - Verify migration/deployment job success before claiming the live Worker database contains a new migration.
 
 ## 7. Clinic registration and invitation code
