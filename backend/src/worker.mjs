@@ -1572,7 +1572,7 @@ async function handleUpdateHospitalSettings(request, db, env, session) {
   const now = new Date().toISOString();
   await db
     .prepare(
-      'UPDATE hospitals SET name = ?, branch_place = ?, address = ?, contact_number = ?, upi_id = ?, upi_recipient_name = ?, consultation_fee_paise = ?, default_token_advance_paise = ?, updated_at = ? WHERE id = ?'
+      'UPDATE hospitals SET name = ?, branch_place = ?, address = ?, contact_number = ?, upi_id = ?, upi_recipient_name = ?, qr_payload = ?, consultation_fee_paise = ?, default_token_advance_paise = ?, updated_at = ? WHERE id = ?'
     )
     .bind(
       String(body.name || '').trim(),
@@ -1581,6 +1581,7 @@ async function handleUpdateHospitalSettings(request, db, env, session) {
       String(body.contactNumber || '').trim(),
       String(body.upiId || '').trim(),
       String(body.upiRecipientName || '').trim(),
+      String(body.qrPayload || '').trim(),
       Math.max(0, Number(body.consultationFeeRupees || 0) * 100),
       Math.max(0, Number(body.defaultTokenAdvanceRupees || 0) * 100),
       now,
