@@ -919,6 +919,38 @@ class Stage2ClinicRepository(
         refreshLocalAdminClaimFlag(hospitalId)
     }
 
+    override suspend fun registerClinic(
+        code: String,
+        clinicName: String,
+        branchPlace: String,
+        contactNumber: String,
+        username: String,
+        fullName: String,
+        password: String
+    ): Result<StaffSession> {
+        if (!apiClient.isConfigured) {
+            return Result.failure(IllegalStateException("Clinic registration requires the live secure connection. Please connect to the internet and try again."))
+        }
+        if (!isOnline.value) {
+            return Result.failure(IllegalStateException("Internet connection is required to verify the invitation code."))
+        }
+        val cleanUser = username.trim().lowercase(Locale.US)
+        val cleanName = fullName.trim()
+        if (code.isBlank() || clinicName.trim().length < 2 || branchPlace.trim().length < 2 ||
+            contactNumber.trim().length < 7 || cleanUser.length < 3 || cleanName.length < 2 || password.length < 8
+        ) {
+            return Result.failure(IllegalArgumentException("Complete all clinic and doctor details. Password must contain at least 8 characters."))
+        }
+        return apiClient.registerClinic(code, clinicName, branchPlace, contactNumber, cleanUser, cleanName, password).map { registration ->
+            localRepo.updateHospitalConfig(registration.hospital)
+            localRepo.updateDoctorProfile(registration.doctor)
+            localRepo.selectHospital(registration.hospital.id)
+            _staffSession.value = registration.session
+            _adminClaimRequired.value = false
+            registration.session
+        }
+    }
+
     override suspend fun bootstrapAdmin(
         hospitalId: String,
         username: String,
