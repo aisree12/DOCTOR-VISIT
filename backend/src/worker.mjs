@@ -44,6 +44,7 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
             service: 'doctor-visit-api',
             driveOAuthConfigured: isDriveOAuthConfigured(runtimeEnv),
             securityConfigurationReady: Boolean(runtimeEnv.SESSION_SIGNING_SECRET && runtimeEnv.DRIVE_TOKEN_ENCRYPTION_KEY),
+            bootstrapSetupReady: Boolean(runtimeEnv.BOOTSTRAP_SETUP_SECRET && String(runtimeEnv.BOOTSTRAP_SETUP_SECRET).length >= 24),
             timestamp: new Date().toISOString()
           }, 200, request, runtimeEnv);
         }
