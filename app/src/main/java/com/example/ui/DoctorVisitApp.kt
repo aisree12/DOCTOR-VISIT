@@ -521,6 +521,7 @@ fun DoctorVisitApp(
                                             onStartConsultation = { id -> viewModel.startConsultation(id) },
                                             onCompleteConsultation = { id -> viewModel.completeConsultation(id) },
                                             onMarkAbsent = viewModel::markAbsent,
+                                            onMarkPatientReturnedPriority = viewModel::markPatientReturnedPriority,
                                             onToggleEmergency = viewModel::toggleEmergencyPriority,
                                             onUpdateQueueAndTiming = { id, q, timing ->
                                                 viewModel.updateAppointmentQueueAndTiming(id, q, timing, UserRole.DOCTOR)
