@@ -1055,6 +1055,7 @@ async function handlePublicQueueLookup(request, url, db, env) {
         status: r.status,
         estimatedConsultMinutes: Number(r.estimated_consult_minutes),
         isEmergencyPriority: Number(r.is_emergency_priority) === 1,
+        isPriorityReturn: Number(r.is_priority_return) === 1,
         consultStartedAt: r.consult_started_at || null,
         consultEndedAt: r.consult_ended_at || null,
         actualDurationSeconds: Number(r.actual_duration_seconds || 0),
@@ -1423,6 +1424,34 @@ async function handleQueueStatusAction(request, db, env, session, appointmentId)
       operatingDate: appt.operating_date
     });
 
+    alertedPatients = await reevaluateActiveTurnAlerts(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date,
+      now
+    });
+  } else if (action === 'MARK_RETURNED_PRIORITY') {
+    if (appt.status !== 'ABSENT') {
+      return jsonResponse({ error: 'Only a patient marked absent can be returned to the priority queue.' }, 409, request, env);
+    }
+    await db.prepare(
+      "UPDATE queue_entries SET status = 'WAITING', is_priority_return = 1, alert_status = 'NONE', alert_turn_key = '', updated_at = ? WHERE appointment_id = ? AND hospital_id = ?"
+    ).bind(now, appointmentId, session.hospital_id).run();
+    await writeAuditLog(db, {
+      hospitalId: session.hospital_id,
+      actorStaffId: session.staff_user_id,
+      actorName: session.full_name,
+      actorRole: session.role_code,
+      actionType: 'PATIENT_RETURNED_PRIORITY',
+      entityType: 'queue_entries',
+      entityId: appointmentId,
+      summary: `Returned Q-${appt.queue_number} from absent status with priority return`
+    });
+    await recalculateAndPersistQueue(db, {
+      hospitalId: session.hospital_id,
+      doctorId: appt.doctor_id,
+      operatingDate: appt.operating_date
+    });
     alertedPatients = await reevaluateActiveTurnAlerts(db, {
       hospitalId: session.hospital_id,
       doctorId: appt.doctor_id,
@@ -2260,14 +2289,14 @@ async function recalculateAndPersistQueue(db, { hospitalId, doctorId, operatingD
   let entriesRes;
   try {
     entriesRes = await db.prepare(
-      'SELECT q.id, q.queue_number, q.status, q.is_emergency_priority, a.arrival_window, a.session_id, a.session_start_minutes, a.session_end_minutes ' +
+      'SELECT q.id, q.queue_number, q.status, q.is_emergency_priority, q.is_priority_return, a.arrival_window, a.session_id, a.session_start_minutes, a.session_end_minutes ' +
       'FROM queue_entries q JOIN appointments a ON a.id = q.appointment_id ' +
       'WHERE q.hospital_id = ? AND q.doctor_id = ? AND q.operating_date = ?'
     ).bind(hospitalId, doctorId, operatingDate).all();
   } catch (schemaError) {
     if (!String(schemaError?.message || '').includes('session_id')) throw schemaError;
     entriesRes = await db.prepare(
-      'SELECT q.id, q.queue_number, q.status, q.is_emergency_priority, a.arrival_window ' +
+      'SELECT q.id, q.queue_number, q.status, q.is_emergency_priority, q.is_priority_return, a.arrival_window ' +
       'FROM queue_entries q JOIN appointments a ON a.id = q.appointment_id ' +
       'WHERE q.hospital_id = ? AND q.doctor_id = ? AND q.operating_date = ?'
     ).bind(hospitalId, doctorId, operatingDate).all();
@@ -2355,7 +2384,7 @@ async function dispatchNextThreeAlerts(db, { hospitalId, doctorId, operatingDate
   try {
     rowsRes = await db
       .prepare(
-        'SELECT q.id, q.appointment_id, q.queue_number, q.status, q.is_emergency_priority, q.alert_status, q.alert_turn_key, ' +
+        'SELECT q.id, q.appointment_id, q.queue_number, q.status, q.is_emergency_priority, q.is_priority_return, q.alert_status, q.alert_turn_key, ' +
         'a.booking_ref, pat.full_name ' +
         'FROM queue_entries q ' +
         'JOIN appointments a ON a.id = q.appointment_id ' +
