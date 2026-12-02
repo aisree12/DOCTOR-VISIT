@@ -818,7 +818,6 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const created = await db
     .prepare(
       'SELECT a.*, q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
-      'q.queue_number, q.status, q.estimated_consult_minutes, p.fee_paise, p.advance_paise, p.balance_due_paise, p.payment_mode, p.verification_state ' +
       'FROM appointments a ' +
       'JOIN queue_entries q ON q.appointment_id = a.id ' +
       'JOIN payment_records p ON p.appointment_id = a.id ' +
@@ -852,7 +851,7 @@ async function handlePublicQueueLookup(request, url, db, env) {
   const digits = query.replace(/\D/g, '');
   const rows = await db
     .prepare(
-      'SELECT a.booking_ref, a.operating_date, a.arrival_window, a.session_name, a.booking_type, ' +
+      'SELECT a.*, ' +
       'pat.full_name, pat.village_place, ' +
       'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority ' +
       'FROM appointments a ' +
