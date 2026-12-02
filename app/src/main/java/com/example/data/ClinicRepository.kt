@@ -161,6 +161,7 @@ interface ClinicRepository {
 
     // Stage 2 Auth, Admin & Cloud Operations
     suspend fun checkBootstrapStatus(hospitalId: String)
+    suspend fun registerClinic(code: String, clinicName: String, branchPlace: String, contactNumber: String, username: String, fullName: String, password: String): Result<StaffSession>
     suspend fun bootstrapAdmin(hospitalId: String, username: String, fullName: String, password: String, setupSecret: String): Result<StaffSession>
     suspend fun login(hospitalId: String, username: String, password: String): Result<StaffSession>
     suspend fun logout()
