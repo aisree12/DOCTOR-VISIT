@@ -1060,6 +1060,8 @@ class DemoClinicRepository(
     }
 
     override suspend fun checkBootstrapStatus(hospitalId: String) {}
+    override suspend fun registerClinic(code: String, clinicName: String, branchPlace: String, contactNumber: String, username: String, fullName: String, password: String): Result<StaffSession> =
+        Result.failure(UnsupportedOperationException("Clinic registration requires the live secure backend"))
     override suspend fun bootstrapAdmin(hospitalId: String, username: String, fullName: String, password: String, setupSecret: String): Result<StaffSession> =
         Result.failure(UnsupportedOperationException("Use Stage2ClinicRepository"))
     override suspend fun login(hospitalId: String, username: String, password: String): Result<StaffSession> =
