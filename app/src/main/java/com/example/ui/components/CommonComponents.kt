@@ -2,6 +2,11 @@ package com.example.ui.components
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,7 +116,7 @@ fun DoctorVisitWordmark(
         ) {
             Icon(
                 imageVector = Icons.Filled.LocalHospital,
-                contentDescription = "DOCTOR APPOINTMENTS emblem",
+                contentDescription = "DOCTOR APPOINTMENT emblem",
                 tint = WarmIvory,
                 modifier = Modifier.size(if (compact) 20.dp else 24.dp)
             )
@@ -126,7 +132,7 @@ fun DoctorVisitWordmark(
         Spacer(modifier = Modifier.width(10.dp))
         Column {
             Text(
-                text = "DOCTOR APPOINTMENTS",
+                text = "DOCTOR APPOINTMENT",
                 style = if (compact) {
                     MaterialTheme.typography.titleMedium
                 } else {
@@ -277,10 +283,21 @@ fun StatusPillBadge(
     icon: ImageVector,
     backgroundColor: Color,
     contentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    flashing: Boolean = false
 ) {
+    val pulse = rememberInfiniteTransition(label = "doctorStatusPulse")
+    val pulseAlpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.62f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "doctorStatusPulseAlpha"
+    )
     Surface(
-        modifier = modifier,
+        modifier = if (flashing) modifier.graphicsLayer { alpha = pulseAlpha } else modifier,
         color = backgroundColor,
         shape = RoundedCornerShape(20.dp)
     ) {
@@ -299,11 +316,18 @@ fun StatusPillBadge(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
         }
     }
 }
+
+private data class StatusAppearance(
+    val background: Color,
+    val foreground: Color,
+    val icon: ImageVector,
+    val flashing: Boolean
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -313,16 +337,16 @@ fun DoctorStatusSummaryRow(
     strings: AppStrings,
     modifier: Modifier = Modifier
 ) {
-    val (locBg, locFg, locIcon) = when (locationStatus) {
-        DoctorLocationStatus.IN_TOWN -> Triple(SageTint, MutedSage, Icons.Filled.CheckCircle)
-        DoctorLocationStatus.OUT_OF_STATION -> Triple(CoralTint, RestrainedCoral, Icons.Filled.FlightTakeoff)
-        DoctorLocationStatus.NOT_CONFIRMED -> Triple(BrassTint, DarkCharcoal, Icons.Filled.HelpOutline)
+    val locAppearance = when (locationStatus) {
+        DoctorLocationStatus.IN_TOWN -> StatusAppearance(Color(0xFF14532D), PureWhite, Icons.Filled.CheckCircle, false)
+        DoctorLocationStatus.OUT_OF_STATION -> StatusAppearance(Color(0xFF7F1D1D), PureWhite, Icons.Filled.FlightTakeoff, true)
+        DoctorLocationStatus.NOT_CONFIRMED -> StatusAppearance(BrassTint, DarkCharcoal, Icons.Filled.HelpOutline, false)
     }
-    val (chBg, chFg, chIcon) = when (chamberStatus) {
-        ChamberStatus.IN_CHAMBER_ACTIVE -> Triple(SageTint, MutedSage, Icons.Filled.CheckCircle)
-        ChamberStatus.PAUSED_NOT_IN_CHAMBER -> Triple(CoralTint, RestrainedCoral, Icons.Filled.PauseCircle)
-        ChamberStatus.DELAYED -> Triple(AmberTint, DelayAmber, Icons.Filled.Schedule)
-        ChamberStatus.NOT_CONFIRMED -> Triple(TealTint, SecondaryInk, Icons.Filled.HelpOutline)
+    val chAppearance = when (chamberStatus) {
+        ChamberStatus.IN_CHAMBER_ACTIVE -> StatusAppearance(Color(0xFF14532D), PureWhite, Icons.Filled.CheckCircle, true)
+        ChamberStatus.PAUSED_NOT_IN_CHAMBER -> StatusAppearance(CoralTint, RestrainedCoral, Icons.Filled.PauseCircle, false)
+        ChamberStatus.DELAYED -> StatusAppearance(Color(0xFF9A3412), PureWhite, Icons.Filled.Schedule, true)
+        ChamberStatus.NOT_CONFIRMED -> StatusAppearance(TealTint, SecondaryInk, Icons.Filled.HelpOutline, false)
     }
 
     FlowRow(
@@ -333,14 +357,16 @@ fun DoctorStatusSummaryRow(
         StatusPillBadge(
             text = "${strings.locationStatusTitle}: ${strings.locationText(locationStatus)}",
             icon = locIcon,
-            backgroundColor = locBg,
-            contentColor = locFg
+            backgroundColor = locAppearance.background,
+            contentColor = locAppearance.foreground,
+            flashing = locAppearance.flashing
         )
         StatusPillBadge(
             text = "${strings.chamberStatusTitle}: ${strings.chamberText(chamberStatus)}",
             icon = chIcon,
-            backgroundColor = chBg,
-            contentColor = chFg
+            backgroundColor = chAppearance.background,
+            contentColor = chAppearance.foreground,
+            flashing = chAppearance.flashing
         )
     }
 }
