@@ -2132,6 +2132,10 @@ async function handleUpdateStaffPermissions(request, db, env, session) {
 
 async function handleUpdateHospitalSettings(request, db, env, session) {
   const body = await parseJson(request);
+  const qrPayload = String(body.upiQrPayload || '').trim();
+  if (qrPayload.length > 300000 || (qrPayload && !/^data:image\\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(qrPayload))) {
+    return jsonResponse({ error: 'Payment QR image is invalid or too large. Choose a smaller PNG, JPG, or WebP image.' }, 400, request, env);
+  }
   const now = new Date().toISOString();
   await db
     .prepare(
@@ -2144,7 +2148,7 @@ async function handleUpdateHospitalSettings(request, db, env, session) {
       String(body.contactNumber || '').trim(),
       String(body.upiId || '').trim(),
       String(body.upiRecipientName || '').trim(),
-      String(body.upiQrPayload || '').trim(),
+      qrPayload,
       Math.max(0, Number(body.consultationFeeRupees || 0) * 100),
       Math.max(0, Number(body.defaultTokenAdvanceRupees || 0) * 100),
       now,
