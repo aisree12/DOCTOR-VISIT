@@ -702,6 +702,16 @@ class DemoClinicRepository : ClinicRepository {
         replacePublicDirectory(emptyList(), emptyList())
     }
 
+    fun replaceStaffDashboardData(
+        doctors: List<Doctor>,
+        appointments: List<Appointment>,
+        staffMembers: List<StaffMember>
+    ) {
+        _doctors.value = doctors
+        _appointments.value = appointments
+        _staffMembers.value = staffMembers
+    }
+
     override fun updateHospitalConfig(hospital: Hospital) {
         _hospitals.value = _hospitals.value.map { if (it.id == hospital.id) hospital else it }
     }
