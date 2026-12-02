@@ -48,7 +48,8 @@ class CloudflareApiClient(
         hospitalId: String,
         username: String,
         fullName: String,
-        password: String
+        password: String,
+        setupSecret: String
     ): Result<StaffSession> {
         val body = JSONObject().apply {
             put("hospitalId", hospitalId)
@@ -56,7 +57,7 @@ class CloudflareApiClient(
             put("fullName", fullName)
             put("password", password)
         }
-        return postJson("/api/auth/bootstrap-admin", body).map { parseSession(it) }
+        return postJson("/api/auth/bootstrap-admin", body, setupSecret = setupSecret).map { parseSession(it) }
     }
 
     suspend fun login(
@@ -350,14 +351,15 @@ class CloudflareApiClient(
     private suspend fun getJson(path: String, token: String? = null): Result<JSONObject> =
         executeRequest("GET", path, null, token)
 
-    private suspend fun postJson(path: String, body: JSONObject, token: String? = null): Result<JSONObject> =
-        executeRequest("POST", path, body.toString(), token)
+    private suspend fun postJson(path: String, body: JSONObject, token: String? = null, setupSecret: String? = null): Result<JSONObject> =
+        executeRequest("POST", path, body.toString(), token, setupSecret)
 
     private suspend fun executeRequest(
         method: String,
         path: String,
         jsonBody: String?,
-        token: String?
+        token: String?,
+        setupSecret: String? = null
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         if (!isConfigured) {
             return@withContext Result.failure(IllegalStateException("BACKEND_URL_NOT_CONFIGURED"))
@@ -366,6 +368,9 @@ class CloudflareApiClient(
             val builder = Request.Builder().url("$normalizedBaseUrl$path")
             if (!token.isNullOrBlank()) {
                 builder.addHeader("Authorization", "Bearer $token")
+            }
+            if (!setupSecret.isNullOrBlank()) {
+                builder.addHeader("X-Bootstrap-Secret", setupSecret)
             }
             if (method == "POST" || method == "PUT") {
                 val reqBody = (jsonBody ?: "{}").toRequestBody("application/json; charset=utf-8".toMediaType())
