@@ -671,6 +671,7 @@ class Stage2ClinicRepository(
                     contactNumber = hospital.contactNumber,
                     upiId = hospital.upiId,
                     upiRecipientName = hospital.upiRecipientName,
+                    qrPayload = hospital.qrPayload,
                     consultationFeeRupees = hospital.consultationFee,
                     defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
                     retentionPolicyDays = hospital.retentionPolicyDays
