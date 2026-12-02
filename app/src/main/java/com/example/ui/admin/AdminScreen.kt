@@ -136,6 +136,7 @@ fun AdminScreen(
     val context = LocalContext.current
     var upiQrPayload by remember(hospital.id) { mutableStateOf(hospital.upiQrPayload) }
     var qrUploadMessage by remember(hospital.id) { mutableStateOf("") }
+    // Keep this clinic payment QR upload screen in the current live-connected APK build.
     var savedBanner by remember { mutableStateOf(false) }
     val upiQrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
