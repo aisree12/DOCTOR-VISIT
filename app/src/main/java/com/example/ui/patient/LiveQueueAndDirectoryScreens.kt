@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,7 @@ import com.example.ui.theme.SageTint
 import com.example.ui.theme.SecondaryInk
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TealTint
+import kotlinx.coroutines.delay
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
@@ -176,6 +178,7 @@ fun LiveQueueScreen(
     appointments: List<Appointment>,
     initialHighlightedRef: String?,
     onSearch: (String) -> List<Appointment>,
+    onRefreshQueue: () -> Unit,
     onViewReceipt: (Appointment) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -186,6 +189,13 @@ fun LiveQueueScreen(
         mutableStateOf(
             if (query.isNotBlank()) onSearch(query) else emptyList()
         )
+    }
+
+    LaunchedEffect(query) {
+        while (true) {
+            delay(30_000)
+            if (query.trim().length >= 3) onRefreshQueue()
+        }
     }
 
     val currentServing = appointments.firstOrNull { it.status == QueueStatus.IN_CONSULTATION }
@@ -301,7 +311,7 @@ fun LiveQueueScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("${strings.queueStatusText(appt.status)} • ${strings.arrivalWindowLabel}: ${appt.arrivalWindow.rangeLabel}", style = MaterialTheme.typography.bodyMedium)
+                            Text("${strings.queueStatusText(appt.status)} • Consultation session: ${appt.sessionName.ifBlank { appt.arrivalWindow.rangeLabel }}", style = MaterialTheme.typography.bodyMedium)
                             if (appt.status == QueueStatus.WAITING) {
                                 Text(
                                     text = "${strings.patientsAheadLabel}: $ahead • ${strings.estimatedConsultTimeLabel}: ~${QueueCalculator.formatMinutesToClock(appt.estimatedConsultMinutes)}",

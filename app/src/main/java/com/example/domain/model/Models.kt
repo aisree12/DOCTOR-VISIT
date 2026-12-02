@@ -22,7 +22,8 @@ enum class DoctorLocationStatus {
 enum class ChamberStatus {
     IN_CHAMBER_ACTIVE,
     PAUSED_NOT_IN_CHAMBER,
-    DELAYED
+    DELAYED,
+    NOT_CONFIRMED
 }
 
 enum class ArrivalWindow(val rangeLabel: String, val startMinutesFromMidnight: Int) {
@@ -102,6 +103,7 @@ data class Hospital(
     val consultationFee: Int,
     val defaultTokenAdvance: Int,
     val activeSessionName: String,
+    val upiQrPayload: String = "",
     val googleDriveConnected: Boolean = false,
     val googleDriveAccount: String = "",
     val hospitalArrangementForOutOfStation: Boolean = false,
@@ -189,7 +191,10 @@ data class Appointment(
     val verifiedByStaff: String = "",
     val verifiedAtDisplay: String = "",
     val notes: String = "",
-    val createdAtDisplay: String = ""
+    val createdAtDisplay: String = "",
+    val sessionName: String = "",
+    val sessionStartMinutes: Int = 0,
+    val sessionEndMinutes: Int = 0
 )
 
 data class PendingBookingDraft(

@@ -254,12 +254,12 @@ class MainViewModel(
     }
 
     // Staff Authentication & Lifecycle
-    fun bootstrapAdmin(username: String, fullName: String, password: String) {
+    fun bootstrapAdmin(username: String, fullName: String, password: String, setupSecret: String) {
         val hospitalId = uiState.value.activeHospital?.id ?: return
         viewModelScope.launch {
             _authBusy.value = true
             _authError.value = null
-            repository.bootstrapAdmin(hospitalId, username, fullName, password)
+            repository.bootstrapAdmin(hospitalId, username, fullName, password, setupSecret)
                 .onFailure { _authError.value = it.message }
             _authBusy.value = false
         }
@@ -416,6 +416,12 @@ class MainViewModel(
 
     fun selectAppointmentForReceipt(appointment: Appointment) {
         _latestConfirmedAppointment.value = appointment
+    }
+
+    fun refreshLiveQueue() {
+        viewModelScope.launch {
+            runCatching { repository.refreshFromBackend() }
+        }
     }
 
     fun findBookingsByQuery(query: String): List<Appointment> {

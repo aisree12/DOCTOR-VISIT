@@ -14,8 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Run Cloudflare Worker & D1 Tests
-        run: node --test backend/tests/worker.test.mjs
+      - name: Run Cloudflare Worker & PWA Tests
+        run: node --test backend/tests/worker.test.mjs pwa/tests/*.test.mjs
 
   test-android:
     runs-on: ubuntu-latest
@@ -26,8 +26,8 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Run Android Unit Tests & Build Debug APK
-        run: gradle :app:testDebugUnitTest :app:assembleDebug
+      - name: Run Android Unit Tests
+        run: gradle :app:testDebugUnitTest
 
   deploy-cloudflare:
     needs: [test-backend, test-android]
@@ -35,13 +35,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cloudflare/wrangler-action@v3
+      - name: Deploy Worker and apply D1 migrations
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: backend
           command: d1 migrations apply doctor-visit-db --remote && wrangler deploy
-      - name: Deploy PWA to Cloudflare Pages
+      - name: Ensure PWA Pages project exists
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create doctor-visit-pwa --production-branch main || true
+      - name: Deploy patient PWA
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

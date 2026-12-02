@@ -13,6 +13,8 @@ Stage 1 delivers the complete frontend, multilingual UI/UX (Kannada, English, Hi
 
 ---
 
+> **Important deployment safety:** demonstration clinic records are local demo data and backend test fixtures only. Production D1 migrations create the schema and static staff roles without inserting fake clinics, doctors, phone numbers or UPI IDs. Provision a real clinic using verified details before first-admin bootstrap. Android displays a DEMO MODE warning until its backend URL is configured.
+
 ## 2. Project Structure
 
 ```text

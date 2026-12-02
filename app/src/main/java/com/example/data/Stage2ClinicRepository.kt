@@ -81,11 +81,16 @@ class Stage2ClinicRepository(
     override val usageMetrics: StateFlow<CloudUsageMetrics> = _usageMetrics.asStateFlow()
 
     init {
+        // Never show hard-coded demonstration clinics while a real backend is configured.
+        if (apiClient.isConfigured) localRepo.clearDemoDirectoryForLiveMode()
         refreshLocalAdminClaimFlag(activeHospitalId.value)
         repoScope.launch {
-            checkBootstrapStatus(activeHospitalId.value)
             if (apiClient.isConfigured && isOnline.value) {
                 refreshFromBackend()
+                val hospitalId = activeHospitalId.value
+                if (hospitalId.isNotBlank()) checkBootstrapStatus(hospitalId)
+            } else if (!apiClient.isConfigured) {
+                checkBootstrapStatus(activeHospitalId.value)
             }
         }
     }
@@ -277,7 +282,10 @@ class Stage2ClinicRepository(
                     paymentMode = PaymentMode.valueOf(bookingObj.optString("paymentMode", "UNPAID")),
                     paymentState = PaymentState.valueOf(bookingObj.optString("verificationState", "PENDING")),
                     notes = notes.trim(),
-                    createdAtDisplay = currentClockText()
+                    createdAtDisplay = currentClockText(),
+                    sessionName = bookingObj.optString("sessionName", ""),
+                    sessionStartMinutes = bookingObj.optInt("sessionStartMinutes", 0),
+                    sessionEndMinutes = bookingObj.optInt("sessionEndMinutes", 0)
                 )
                 refreshFromBackend()
                 return Result.success(appt)
@@ -663,6 +671,7 @@ class Stage2ClinicRepository(
                     contactNumber = hospital.contactNumber,
                     upiId = hospital.upiId,
                     upiRecipientName = hospital.upiRecipientName,
+                    upiQrPayload = hospital.upiQrPayload,
                     consultationFeeRupees = hospital.consultationFee,
                     defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
                     retentionPolicyDays = hospital.retentionPolicyDays
@@ -810,7 +819,8 @@ class Stage2ClinicRepository(
         hospitalId: String,
         username: String,
         fullName: String,
-        password: String
+        password: String,
+        setupSecret: String
     ): Result<StaffSession> {
         val cleanUser = username.trim().lowercase(Locale.US)
         val cleanName = fullName.trim()
@@ -819,7 +829,7 @@ class Stage2ClinicRepository(
         }
 
         if (apiClient.isConfigured && isOnline.value) {
-            val res = apiClient.bootstrapAdmin(hospitalId, cleanUser, cleanName, password)
+            val res = apiClient.bootstrapAdmin(hospitalId, cleanUser, cleanName, password, setupSecret)
             res.onSuccess { session ->
                 _staffSession.value = session
                 _adminClaimRequired.value = false
@@ -1135,14 +1145,74 @@ class Stage2ClinicRepository(
         if (sess != null) {
             apiClient.fetchStaffDashboard(sess.token, activeDateIso.value).onSuccess { json ->
                 applyHospitalDashboardJson(json)
+                applyStaffDashboardCollections(json)
             }
             if (sess.role == UserRole.ADMIN) {
                 refreshUsageMetrics()
             }
         } else {
-            apiClient.fetchPublicHospitals(activeDateIso.value)
+            apiClient.fetchPublicHospitals(activeDateIso.value).onSuccess { json ->
+                applyPublicDirectoryJson(json)
+            }
         }
     }
+
+    private fun applyPublicDirectoryJson(json: JSONObject) {
+        val hospitalArray = json.optJSONArray("hospitals") ?: return
+        val doctorArray = json.optJSONArray("doctors") ?: return
+        val parsedHospitals = mutableListOf<Hospital>()
+        for (index in 0 until hospitalArray.length()) {
+            val item = hospitalArray.optJSONObject(index) ?: continue
+            val id = item.optString("id").trim()
+            val name = item.optString("name").trim()
+            if (id.isBlank() || name.isBlank()) continue
+            parsedHospitals += Hospital(
+                id = id,
+                name = name,
+                branchPlace = item.optString("branchPlace", ""),
+                address = item.optString("address", ""),
+                contactNumber = item.optString("contactNumber", ""),
+                bookingLink = item.optString("bookingLink", ""),
+                qrPayload = item.optString("qrPayload", ""),
+                upiQrPayload = item.optString("upiQrPayload", ""),
+                upiId = item.optString("upiId", ""),
+                upiRecipientName = item.optString("upiRecipientName", ""),
+                consultationFee = item.optInt("consultationFeeRupees", 300),
+                defaultTokenAdvance = item.optInt("defaultTokenAdvanceRupees", 100),
+                activeSessionName = item.optString("activeSessionName", "")
+            )
+        }
+        val parsedDoctors = mutableListOf<Doctor>()
+        for (index in 0 until doctorArray.length()) {
+            val item = doctorArray.optJSONObject(index) ?: continue
+            val id = item.optString("id").trim()
+            val hospitalId = item.optString("hospitalId").trim()
+            val name = item.optString("name").trim()
+            if (id.isBlank() || hospitalId.isBlank() || name.isBlank()) continue
+            parsedDoctors += Doctor(
+                id = id,
+                hospitalId = hospitalId,
+                name = name,
+                speciality = item.optString("speciality", ""),
+                qualification = item.optString("qualification", ""),
+                registrationNumber = item.optString("registrationNumber", ""),
+                publishedContactNumber = item.optString("publishedContactNumber", ""),
+                publishContactToPatients = item.optBoolean("publishContactToPatients", false),
+                locationStatus = enumOrDefault(item.optString("locationStatus"), DoctorLocationStatus.NOT_CONFIRMED),
+                chamberStatus = enumOrDefault(item.optString("chamberStatus"), ChamberStatus.NOT_CONFIRMED),
+                avgConsultMinutes = item.optInt("avgConsultMinutes", 12).coerceAtLeast(1),
+                scheduleVisible = item.optBoolean("scheduleVisible", true),
+                isHolidayOrLeave = item.optBoolean("isHolidayOrLeave", false),
+                breakActive = item.optBoolean("breakActive", false),
+                breakMinutes = item.optInt("breakMinutes", 0).coerceAtLeast(0),
+                delayMinutes = item.optInt("delayMinutes", 0).coerceAtLeast(0)
+            )
+        }
+        localRepo.replacePublicDirectory(parsedHospitals, parsedDoctors)
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(value: String, fallback: T): T =
+        runCatching { enumValueOf<T>(value) }.getOrDefault(fallback)
 
     private fun applyHospitalDashboardJson(json: JSONObject) {
         val hospObj = json.optJSONObject("hospital")
@@ -1176,6 +1246,123 @@ class Stage2ClinicRepository(
             )
             localRepo.updateHospitalConfig(updated)
         }
+    }
+
+    private fun applyStaffDashboardCollections(json: JSONObject) {
+        val doctorRows = json.optJSONArray("doctors")
+        val availabilityRows = json.optJSONArray("availability")
+        val doctors = mutableListOf<Doctor>()
+        if (doctorRows != null) {
+            for (index in 0 until doctorRows.length()) {
+                val row = doctorRows.optJSONObject(index) ?: continue
+                val doctorId = row.optString("id").trim()
+                val hospitalId = row.optString("hospital_id").trim()
+                val doctorName = row.optString("name").trim()
+                if (doctorId.isBlank() || hospitalId.isBlank() || doctorName.isBlank()) continue
+                var availability: JSONObject? = null
+                if (availabilityRows != null) {
+                    for (aIndex in 0 until availabilityRows.length()) {
+                        val candidate = availabilityRows.optJSONObject(aIndex) ?: continue
+                        if (candidate.optString("doctor_id") == doctorId &&
+                            candidate.optString("operating_date") <= activeDateIso.value &&
+                            candidate.optString("end_date") >= activeDateIso.value
+                        ) {
+                            availability = candidate
+                        }
+                    }
+                }
+                doctors += Doctor(
+                    id = doctorId,
+                    hospitalId = hospitalId,
+                    name = doctorName,
+                    speciality = row.optString("speciality", ""),
+                    qualification = row.optString("qualification", ""),
+                    registrationNumber = row.optString("registration_number", ""),
+                    publishedContactNumber = if (row.optInt("publish_contact_to_patients", 0) == 1)
+                        row.optString("published_contact_number", "") else "",
+                    publishContactToPatients = row.optInt("publish_contact_to_patients", 0) == 1,
+                    locationStatus = enumOrDefault(
+                        availability?.optString("location_status").orEmpty(),
+                        DoctorLocationStatus.NOT_CONFIRMED
+                    ),
+                    chamberStatus = enumOrDefault(
+                        availability?.optString("chamber_status").orEmpty(),
+                        ChamberStatus.NOT_CONFIRMED
+                    ),
+                    avgConsultMinutes = row.optInt("avg_consult_minutes", 12).coerceAtLeast(1),
+                    scheduleVisible = availability?.optInt("schedule_visible", 1) != 0,
+                    isHolidayOrLeave = availability?.optInt("is_holiday_or_leave", 0) == 1,
+                    breakActive = availability?.optInt("break_active", 0) == 1,
+                    breakMinutes = availability?.optInt("break_minutes", 0) ?: 0,
+                    delayMinutes = availability?.optInt("delay_minutes", 0) ?: 0,
+                    blockedReason = availability?.optString("blocked_reason").orEmpty()
+                )
+            }
+        }
+
+        val appointmentRows = json.optJSONArray("appointments")
+        val appointments = mutableListOf<Appointment>()
+        if (appointmentRows != null) {
+            for (index in 0 until appointmentRows.length()) {
+                val row = appointmentRows.optJSONObject(index) ?: continue
+                val id = row.optString("id").trim()
+                val hospitalId = row.optString("hospital_id").trim()
+                val doctorId = row.optString("doctor_id").trim()
+                if (id.isBlank() || hospitalId.isBlank() || doctorId.isBlank()) continue
+                appointments += Appointment(
+                    id = id,
+                    bookingRef = row.optString("booking_ref", id),
+                    qrVerificationToken = row.optString("qr_verification_token", row.optString("booking_ref", id)),
+                    hospitalId = hospitalId,
+                    doctorId = doctorId,
+                    dateIso = row.optString("operating_date", activeDateIso.value),
+                    queueNumber = row.optInt("queue_number", 0),
+                    patientName = row.optString("full_name", ""),
+                    mobileNumber = row.optString("mobile_number", ""),
+                    phoneOwner = enumOrDefault(row.optString("phone_owner"), PhoneOwner.PATIENT_OWN),
+                    villagePlace = row.optString("village_place", ""),
+                    arrivalWindow = enumOrDefault(row.optString("arrival_window"), ArrivalWindow.MORNING_LATE),
+                    estimatedConsultMinutes = row.optInt("estimated_consult_minutes", 0),
+                    bookingType = enumOrDefault(row.optString("booking_type"), BookingType.ONLINE_PATIENT),
+                    status = enumOrDefault(row.optString("status"), QueueStatus.WAITING),
+                    isEmergencyPriority = row.optInt("is_emergency_priority", 0) == 1,
+                    feeTotal = (row.optLong("fee_paise", 0L) / 100L).toInt(),
+                    tokenPaid = (row.optLong("advance_paise", 0L) / 100L).toInt(),
+                    balanceDue = (row.optLong("balance_due_paise", 0L) / 100L).toInt(),
+                    paymentMode = enumOrDefault(row.optString("payment_mode"), PaymentMode.UNPAID),
+                    paymentState = enumOrDefault(row.optString("verification_state"), PaymentState.PENDING),
+                    transactionRef = row.optString("transaction_ref", ""),
+                    notes = row.optString("notes", ""),
+                    createdAtDisplay = row.optString("created_at", "")
+                )
+            }
+        }
+
+        val staffRows = json.optJSONArray("staff")
+        val staff = mutableListOf<StaffMember>()
+        if (staffRows != null) {
+            for (index in 0 until staffRows.length()) {
+                val row = staffRows.optJSONObject(index) ?: continue
+                val id = row.optString("id").trim()
+                val hospitalId = activeHospitalId.value
+                if (id.isBlank() || hospitalId.isBlank()) continue
+                val role = enumOrDefault(row.optString("role_code"), UserRole.RECEPTIONIST)
+                staff += StaffMember(
+                    id = id,
+                    hospitalId = hospitalId,
+                    username = row.optString("username", ""),
+                    name = row.optString("full_name", ""),
+                    role = role,
+                    canUpdateDoctorStatus = row.optInt("can_update_doctor_status", 0) == 1 || role == UserRole.ADMIN || role == UserRole.DOCTOR,
+                    canVerifyUpi = row.optInt("can_verify_upi", 0) == 1 || role == UserRole.ADMIN,
+                    canCloseRegister = row.optInt("can_close_register", 0) == 1 || role == UserRole.ADMIN,
+                    canManageStaff = row.optInt("can_manage_staff", 0) == 1 || role == UserRole.ADMIN,
+                    canManageDrive = row.optInt("can_manage_drive", 0) == 1 || role == UserRole.ADMIN,
+                    active = row.optInt("active", 1) == 1
+                )
+            }
+        }
+        localRepo.replaceStaffDashboardData(doctors, appointments, staff)
     }
 
     private fun currentClockText(): String {

@@ -58,7 +58,7 @@ fun StaffAuthGateScreen(
     adminClaimRequired: Boolean,
     authBusy: Boolean,
     authError: String?,
-    onBootstrapAdmin: (username: String, fullName: String, password: String) -> Unit,
+    onBootstrapAdmin: (username: String, fullName: String, password: String, setupSecret: String) -> Unit,
     onLogin: (username: String, password: String) -> Unit,
     onConfirmReset: (username: String, resetCode: String, newPassword: String, onDone: () -> Unit) -> Unit,
     onLogout: () -> Unit,
@@ -67,6 +67,7 @@ fun StaffAuthGateScreen(
     var username by remember { mutableStateOf("") }
     var fullName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var setupSecret by remember { mutableStateOf("") }
     var resetMode by remember { mutableStateOf(false) }
     var resetCode by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -154,13 +155,23 @@ fun StaffAuthGateScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("claim_password_input")
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = setupSecret,
+                            onValueChange = { setupSecret = it },
+                            label = { Text("One-time clinic setup key") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            supportingText = { Text("Enter the private key supplied by your system administrator.") },
+                            modifier = Modifier.fillMaxWidth().testTag("claim_setup_secret_input")
+                        )
                         if (authError != null) {
                             Spacer(modifier = Modifier.height(10.dp))
                             WarningBanner(message = authError, isError = true)
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
-                            onClick = { onBootstrapAdmin(username, fullName, password) },
+                            onClick = { onBootstrapAdmin(username, fullName, password, setupSecret) },
                             enabled = !authBusy,
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("claim_admin_submit_btn"),
                             colors = ButtonDefaults.buttonColors(containerColor = MutedSage)

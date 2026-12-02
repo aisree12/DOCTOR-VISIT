@@ -4,8 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#183B43" />
-  <title>DOCTOR VISIT — SVANAM SOFTS</title>
+  <title>Doctor Appointment — SVANAM SOFTS</title>
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icons/doctor-visit.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -71,7 +72,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><div class="mark">+</div><span>DOCTOR VISIT</span></div>
+    <div class="brand"><div class="mark">+</div><span>Doctor Appointment</span></div>
     <div style="display:flex;gap:8px;align-items:center;">
       <select id="langSelect" aria-label="Language" style="width:auto;padding:8px 12px;">
         <option value="en">English</option>
@@ -92,31 +93,26 @@
         <div>
           <label for="hospitalSelect">Hospital / Clinic</label>
           <select id="hospitalSelect"></select>
+          <div id="clinicDetails" class="banner online" aria-live="polite" style="margin-top:8px;">Clinic details will appear here.</div>
         </div>
-        <div>
-          <label for="windowSelect">Preferred Arrival Window</label>
-          <select id="windowSelect">
-            <option value="MORNING_EARLY">09:00 AM - 10:30 AM</option>
-            <option value="MORNING_LATE" selected>10:30 AM - 12:30 PM</option>
-            <option value="EVENING_EARLY">05:00 PM - 06:30 PM</option>
-            <option value="EVENING_LATE">06:30 PM - 08:00 PM</option>
-          </select>
+        <div class="banner online" id="sessionNotice" aria-live="polite">
+          The clinic assigns your queue to the doctor's next available consultation session. You do not need to choose a time.
         </div>
       </div>
       <div class="row">
         <div>
           <label for="patientName">Patient Full Name</label>
-          <input id="patientName" placeholder="Full Name" />
+          <input id="patientName" placeholder="Full Name" autocomplete="name" maxlength="100" required />
         </div>
         <div>
           <label for="mobileNumber">10-Digit Mobile Number</label>
-          <input id="mobileNumber" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" />
+          <input id="mobileNumber" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="10-digit mobile" required />
         </div>
       </div>
       <div class="row">
         <div>
           <label for="villagePlace">Place / Village</label>
-          <input id="villagePlace" placeholder="Village / Town" />
+          <input id="villagePlace" placeholder="Village / Town" maxlength="100" />
         </div>
         <div>
           <label for="phoneOwner">Mobile Ownership</label>
@@ -129,13 +125,22 @@
       <button id="bookBtn" class="sage">Confirm Booking</button>
       <div id="bookingResult" style="margin-top:12px;"></div>
     </div>
+    <section class="card" aria-labelledby="queueTitle">
+      <h2 id="queueTitle" style="margin:0 0 8px;color:var(--teal);">Check Your Booking & Queue</h2>
+      <p id="queueHelp" style="margin:0 0 12px;color:var(--muted);font-size:14px;">Enter your booking reference or registered mobile number to view your queue details.</p>
+      <label for="queueQuery" id="queueQueryLabel">Booking reference or mobile number</label>
+      <input id="queueQuery" autocomplete="off" maxlength="30" placeholder="Booking reference or 10-digit mobile" />
+      <button id="queueCheckBtn" type="button">Find My Booking</button>
+      <div id="queueResult" aria-live="polite" style="margin-top:12px;"></div>
+    </section>
   </main>
 
   <footer>Developed by www.svanamsofts.com - Vijayapura</footer>
 
+  <script src="/config.js"></script>
   <script>
-    // Configure API_BASE in Cloudflare Pages env or reverse-proxy /api/* to the Worker
-    const API_BASE = window.DOCTOR_VISIT_API_BASE || '';
+    // Set the Worker origin in pwa/config.js, or route /api/* through a same-origin proxy.
+    const API_BASE = String(window.DOCTOR_VISIT_API_BASE || '').replace(/\/+$/, '');
     const DRAFT_KEY = 'doctor_visit_offline_drafts';
 
     if ('serviceWorker' in navigator) {
@@ -149,7 +154,7 @@
         netBanner.textContent = 'Connected — Live clinic queue & booking active.';
       } else {
         netBanner.className = 'banner offline';
-        netBanner.textContent = 'Offline — Bookings can be saved as local drafts and sent when internet returns.';
+        netBanner.textContent = 'Offline — You can save a draft on this device. It is not booked until submitted online.';
       }
     }
     window.addEventListener('online', updateOnlineBanner);
@@ -158,44 +163,189 @@
 
     let hospitalsCache = [];
     let doctorsCache = [];
+    const translations = {
+      en: {title:"Book an Appointment",sub:"No account or OTP required. Direct link access for patients.",hospital:"Hospital / Clinic",session:"The clinic assigns your queue to the doctor's next available consultation session. You do not need to choose a time.",name:"Patient Full Name",mobile:"10-Digit Mobile Number",place:"Place / Village",owner:"Mobile Ownership",own:"Patient mobile",family:"Family member mobile",book:"Confirm Booking",unavailable:"No clinic available for online booking. Please contact the clinic.",required:"Enter the patient name, a valid 10-digit Indian mobile number, and village/place.",doctor:"The clinic has not confirmed the doctor’s chamber status or online bookings are closed. Please contact the clinic.",failed:"Booking failed. Please check your details.",queueTitle:"Check Your Booking & Queue",queueHelp:"Enter your booking reference or registered mobile number.",queueLabel:"Booking reference or mobile number",queuePlaceholder:"Booking reference or 10-digit mobile",queueButton:"Find My Booking",queueEmpty:"No matching booking found for today.",queueError:"Unable to check the queue. Please try again.",queueNow:"Now serving",queueNumber:"Your queue number",queueStatus:"Status",queueEstimate:"Estimated consultation time",sessionLabel:"Clinic session",locInTown:"In town",locOut:"Out of station",locUnknown:"Location not confirmed",chamberActive:"In chamber",chamberPaused:"Chamber paused",chamberDelayed:"Delayed",chamberUnknown:"Chamber status not confirmed",doctorLabel:"Doctor",clinicContactLabel:"Clinic contact",doctorLocationLabel:"Doctor location",chamberLabel:"Chamber status",bookingClosed:"Online booking is currently closed.",doctorScheduleMissing:"Doctor schedule is not published yet. Please contact the clinic."},
+      kn: {title:"ಭೇಟಿಗಾಗಿ ಸಮಯ ಕಾಯ್ದಿರಿಸಿ",sub:"ಖಾತೆ ಅಥವಾ OTP ಅಗತ್ಯವಿಲ್ಲ. ನೇರ ಲಿಂಕ್ ಮೂಲಕ ಬಳಸಿ.",hospital:"ಆಸ್ಪತ್ರೆ / ಕ್ಲಿನಿಕ್",session:"ನಿಮ್ಮ ಸರದಿಯನ್ನು ವೈದ್ಯರ ಮುಂದಿನ ಲಭ್ಯವಿರುವ ತಪಾಸಣಾ ಅವಧಿಗೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ನೀಡಲಾಗುತ್ತದೆ. ಸಮಯ ಆಯ್ಕೆ ಅಗತ್ಯವಿಲ್ಲ.",name:"ರೋಗಿಯ ಪೂರ್ಣ ಹೆಸರು",mobile:"10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",place:"ಸ್ಥಳ / ಗ್ರಾಮ",owner:"ಮೊಬೈಲ್ ಯಾರದು?",own:"ರೋಗಿಯ ಸ್ವಂತ ಮೊಬೈಲ್",family:"ಕುಟುಂಬದವರ ಮೊಬೈಲ್",book:"ಬುಕಿಂಗ್ ದೃಢೀಕರಿಸಿ",unavailable:"ಆನ್‌ಲೈನ್ ಬುಕಿಂಗ್‌ಗೆ ಕ್ಲಿನಿಕ್ ಲಭ್ಯವಿಲ್ಲ. ಸಂಪರ್ಕಿಸಿ.",required:"ರೋಗಿಯ ಹೆಸರು, ಸರಿಯಾದ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಮತ್ತು ಸ್ಥಳ/ಗ್ರಾಮವನ್ನು ನಮೂದಿಸಿ.",doctor:"ವೈದ್ಯರ ಚೇಂಬರ್ ಸ್ಥಿತಿಯನ್ನು ಕ್ಲಿನಿಕ್ ದೃಢೀಕರಿಸಿಲ್ಲ ಅಥವಾ ಆನ್‌ಲೈನ್ ಬುಕಿಂಗ್ ಮುಚ್ಚಲಾಗಿದೆ. ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ.",failed:"ಬುಕಿಂಗ್ ವಿಫಲವಾಗಿದೆ. ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",queueTitle:"ನಿಮ್ಮ ಬುಕಿಂಗ್ ಮತ್ತು ಸರದಿ ಪರಿಶೀಲಿಸಿ",queueHelp:"ಬುಕಿಂಗ್ ಉಲ್ಲೇಖ ಅಥವಾ ನೋಂದಾಯಿತ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.",queueLabel:"ಬುಕಿಂಗ್ ಉಲ್ಲೇಖ ಅಥವಾ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ",queuePlaceholder:"ಬುಕಿಂಗ್ ಉಲ್ಲೇಖ ಅಥವಾ 10 ಅಂಕಿಯ ಮೊಬೈಲ್",queueButton:"ನನ್ನ ಬುಕಿಂಗ್ ಹುಡುಕಿ",queueEmpty:"ಇಂದು ಬುಕಿಂಗ್ ಕಂಡುಬಂದಿಲ್ಲ.",queueError:"ಸರದಿ ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",queueNow:"ಈಗ ನಡೆಯುತ್ತಿರುವ ಸರದಿ",queueNumber:"ನಿಮ್ಮ ಸರದಿ ಸಂಖ್ಯೆ",queueStatus:"ಸ್ಥಿತಿ",queueEstimate:"ಅಂದಾಜು ಸಲಹೆ ಸಮಯ",sessionLabel:"ಚಿಕಿತ್ಸಾಲಯದ ಅವಧಿ",locInTown:"ಊರಿನಲ್ಲಿದ್ದಾರೆ",locOut:"ಹೊರಊರಿನಲ್ಲಿದ್ದಾರೆ",locUnknown:"ಸ್ಥಳ ದೃಢೀಕರಿಸಿಲ್ಲ",chamberActive:"ಚೇಂಬರ್‌ನಲ್ಲಿ",chamberPaused:"ಚೇಂಬರ್ ವಿರಾಮದಲ್ಲಿದೆ",chamberDelayed:"ವಿಳಂಬವಾಗಿದೆ",chamberUnknown:"ಚೇಂಬರ್ ಸ್ಥಿತಿ ದೃಢೀಕರಿಸಿಲ್ಲ",doctorLabel:"ವೈದ್ಯರು",clinicContactLabel:"ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕ",doctorLocationLabel:"ವೈದ್ಯರ ಸ್ಥಳ",chamberLabel:"ಚೇಂಬರ್ ಸ್ಥಿತಿ",bookingClosed:"ಆನ್‌ಲೈನ್ ಬುಕಿಂಗ್ ಪ್ರಸ್ತುತ ಮುಚ್ಚಲಾಗಿದೆ.",doctorScheduleMissing:"ವೈದ್ಯರ ವೇಳಾಪಟ್ಟಿ ಇನ್ನೂ ಪ್ರಕಟವಾಗಿಲ್ಲ. ಕ್ಲಿನಿಕ್ ಸಂಪರ್ಕಿಸಿ."},
+      hi: {title:"अपॉइंटमेंट बुक करें",sub:"खाता या OTP आवश्यक नहीं। सीधे लिंक से उपयोग करें।",hospital:"अस्पताल / क्लिनिक",session:"आपकी कतार डॉक्टर के अगले उपलब्ध परामर्श सत्र में अपने आप तय होगी। समय चुनने की आवश्यकता नहीं है।",name:"मरीज का पूरा नाम",mobile:"10 अंकों का मोबाइल नंबर",place:"स्थान / गांव",owner:"मोबाइल किसका है?",own:"मरीज का अपना मोबाइल",family:"परिवार के सदस्य का मोबाइल",book:"बुकिंग की पुष्टि करें",unavailable:"ऑनलाइन बुकिंग के लिए क्लिनिक उपलब्ध नहीं है। संपर्क करें।",required:"मरीज का नाम, सही 10 अंकों का मोबाइल नंबर और गांव/स्थान दर्ज करें।",doctor:"क्लिनिक ने डॉक्टर के चैंबर की स्थिति की पुष्टि नहीं की है या ऑनलाइन बुकिंग बंद है। कृपया संपर्क करें।",failed:"बुकिंग विफल हुई। विवरण जांचें।",queueTitle:"अपनी बुकिंग और कतार देखें",queueHelp:"बुकिंग संदर्भ या पंजीकृत मोबाइल नंबर दर्ज करें।",queueLabel:"बुकिंग संदर्भ या मोबाइल नंबर",queuePlaceholder:"बुकिंग संदर्भ या 10 अंकों का मोबाइल",queueButton:"मेरी बुकिंग खोजें",queueEmpty:"आज कोई बुकिंग नहीं मिली।",queueError:"कतार की जांच नहीं हो सकी। फिर प्रयास करें।",queueNow:"अभी चल रहा नंबर",queueNumber:"आपका कतार नंबर",queueStatus:"स्थिति",queueEstimate:"अनुमानित परामर्श समय",sessionLabel:"क्लिनिक सत्र",locInTown:"शहर में",locOut:"शहर से बाहर",locUnknown:"स्थान की पुष्टि नहीं",chamberActive:"चैंबर में",chamberPaused:"चैंबर रुका हुआ है",chamberDelayed:"विलंबित",chamberUnknown:"चैंबर स्थिति की पुष्टि नहीं",doctorLabel:"डॉक्टर",clinicContactLabel:"क्लिनिक संपर्क",doctorLocationLabel:"डॉक्टर का स्थान",chamberLabel:"चैंबर स्थिति",bookingClosed:"ऑनलाइन बुकिंग अभी बंद है।",doctorScheduleMissing:"डॉक्टर का समय अभी प्रकाशित नहीं है। कृपया क्लिनिक से संपर्क करें।"}
+    };
+    function applyLanguage(lang) {
+      const t = translations[lang] || translations.en;
+      document.documentElement.lang = lang;
+      document.getElementById("titleText").textContent=t.title;
+      document.getElementById("subText").textContent=t.sub;
+      const labels={hospitalSelect:t.hospital,patientName:t.name,mobileNumber:t.mobile,villagePlace:t.place,phoneOwner:t.owner};
+      Object.entries(labels).forEach(([id,value])=>{const el=document.querySelector('label[for="'+id+'"]');if(el)el.textContent=value;});
+      document.getElementById("sessionNotice").textContent=t.session;
+      document.getElementById("patientName").placeholder=t.name;
+      document.getElementById("mobileNumber").placeholder=t.mobile;
+      document.getElementById("villagePlace").placeholder=t.place;
+      document.querySelector('#phoneOwner option[value="PATIENT_OWN"]').textContent=t.own;
+      document.querySelector('#phoneOwner option[value="FAMILY_MEMBER"]').textContent=t.family;
+      document.getElementById("bookBtn").textContent=t.book;
+      document.getElementById("queueTitle").textContent=t.queueTitle;
+      document.getElementById("queueHelp").textContent=t.queueHelp;
+      document.getElementById("queueQueryLabel").textContent=t.queueLabel;
+      document.getElementById("queueQuery").placeholder=t.queuePlaceholder;
+      document.getElementById("queueCheckBtn").textContent=t.queueButton;
+    }
+    document.getElementById("langSelect").addEventListener("change",e=>applyLanguage(e.target.value));
+    applyLanguage("en");
+
+
+    function updateClinicDetails() {
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const hospital = hospitalsCache.find(h => String(h.id) === String(hospitalId));
+      const doctor = doctorsCache.find(d => String(d.hospitalId) === String(hospitalId));
+      const box = document.getElementById('clinicDetails');
+      const t = translations[document.getElementById('langSelect').value] || translations.en;
+      box.replaceChildren();
+      if (!hospital) { box.textContent='Clinic information is not available.'; return; }
+      const lines = [hospital.name || 'Clinic',hospital.branchPlace || '',hospital.address || '',hospital.contactNumber ? t.clinicContactLabel + ': ' + hospital.contactNumber : ''];
+      if (doctor) {
+        lines.push(t.doctorLabel + ': ' + (doctor.name || ''));
+        if (doctor.speciality) lines.push(doctor.speciality);
+        const location = {IN_TOWN:t.locInTown,OUT_OF_STATION:t.locOut,NOT_CONFIRMED:t.locUnknown};
+        const chamber = {IN_CHAMBER_ACTIVE:t.chamberActive,PAUSED_NOT_IN_CHAMBER:t.chamberPaused,DELAYED:t.chamberDelayed,NOT_CONFIRMED:t.chamberUnknown};
+        lines.push(t.doctorLocationLabel + ': ' + (location[doctor.locationStatus] || t.locUnknown));
+        lines.push(t.chamberLabel + ': ' + (chamber[doctor.chamberStatus] || t.chamberUnknown));
+        if (doctor.isHolidayOrLeave || !doctor.scheduleVisible) lines.push(t.bookingClosed);
+      } else {
+        lines.push(t.doctorScheduleMissing);
+      }
+      lines.filter(Boolean).forEach(value => { const line=document.createElement('div'); line.textContent=value; box.append(line); });
+      const eligible = doctor && doctor.scheduleVisible && !doctor.isHolidayOrLeave && doctor.chamberStatus !== 'NOT_CONFIRMED';
+      document.getElementById('bookBtn').disabled = !eligible;
+    }
+    document.getElementById('hospitalSelect').addEventListener('change', updateClinicDetails);
 
     async function loadHospitals() {
       try {
         const res = await fetch(`${API_BASE}/api/public/hospitals`);
         const data = await res.json();
-        hospitalsCache = data.hospitals || [];
-        doctorsCache = data.doctors || [];
+        hospitalsCache = (data.hospitals || []).filter(h => h && h.id);
+        doctorsCache = (data.doctors || []).filter(d => d && d.id);
         const sel = document.getElementById('hospitalSelect');
-        sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
+        sel.replaceChildren();
+        if (!hospitalsCache.length) {
+          const empty = document.createElement('option');
+          empty.value = '';
+          empty.textContent = translations[document.getElementById('langSelect').value].unavailable;
+          sel.append(empty);
+          document.getElementById('bookBtn').disabled = true;
+          return;
+        }
+        document.getElementById('bookBtn').disabled = false;
+        hospitalsCache.forEach((hospital) => {
+          const option = document.createElement('option');
+          option.value = String(hospital.id || '');
+          option.textContent = `${hospital.name || 'Clinic'} (${hospital.branchPlace || ''})`;
+          sel.append(option);
+        });
         const params = new URLSearchParams(location.search);
-        if (params.get('hospital')) sel.value = params.get('hospital');
+        if (params.get('hospital') && hospitalsCache.some(h => String(h.id) === params.get('hospital'))) sel.value = params.get('hospital');
+        updateClinicDetails();
       } catch {
-        // Offline fallback notice without inventing confirmed queue numbers
+        const sel = document.getElementById('hospitalSelect');
+        sel.replaceChildren();
+        const unavailable = document.createElement('option');
+        unavailable.value = '';
+        unavailable.textContent = 'Unable to load clinics. Check your internet connection and try again.';
+        sel.append(unavailable);
+        document.getElementById('bookBtn').disabled = true;
+        document.getElementById('clinicDetails').textContent = 'Clinic details are unavailable until the server responds.';
       }
     }
     loadHospitals();
+    let liveQueueRefreshTimer = null;
+    document.getElementById('queueCheckBtn').addEventListener('click', async () => {
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const query = document.getElementById('queueQuery').value.trim();
+      const box = document.getElementById('queueResult');
+      if (!hospitalId || query.length < 3) {
+        box.className='banner offline';
+        box.textContent='Select a clinic and enter your booking reference or mobile number.';
+        return;
+      }
+      if (!navigator.onLine) {
+        box.className='banner offline';
+        box.textContent='Internet connection is required to check a live queue.';
+        return;
+      }
+      box.className='';
+      box.textContent='Checking…';
+      try {
+        const date = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        const params = new URLSearchParams({hospitalId:hospitalId,query:query,date:date});
+        const res = await fetch(API_BASE + '/api/public/queue/lookup?' + params.toString());
+        const data = await res.json();
+        if (!res.ok) throw new Error('Lookup failed');
+        if (!Array.isArray(data.results) || !data.results.length) {
+          box.className='banner offline';
+          box.textContent=(translations[document.getElementById('langSelect').value] || translations.en).queueEmpty;
+          return;
+        }
+        box.replaceChildren();
+        data.results.forEach(item => {
+          const card=document.createElement('div');
+          card.className='banner online';
+          const details=[
+            (translations[document.getElementById('langSelect').value] || translations.en).queueNumber + ': Q-' + item.queueNumber,
+            (translations[document.getElementById('langSelect').value] || translations.en).queueStatus + ': ' + String(item.status || '').replaceAll('_',' '),
+            item.sessionName ? (translations[document.getElementById('langSelect').value] || translations.en).sessionLabel + ': ' + item.sessionName : '',
+            (translations[document.getElementById('langSelect').value] || translations.en).queueNow + ': ' + (data.nowServingQueue == null ? '—' : 'Q-' + data.nowServingQueue),
+            (translations[document.getElementById('langSelect').value] || translations.en).queueEstimate + ': ' + (Number(item.estimatedConsultMinutes)||0) + ' min'
+          ];
+          details.filter(Boolean).forEach(value => { const line=document.createElement('div'); line.textContent=value; card.append(line); });
+          box.append(card);
+        });
+        if (!liveQueueRefreshTimer) {
+          liveQueueRefreshTimer = setInterval(() => {
+            const currentQuery = document.getElementById('queueQuery').value.trim();
+            if (document.visibilityState === 'visible' && navigator.onLine && currentQuery.length >= 3) {
+              document.getElementById('queueCheckBtn').click();
+            }
+          }, 30000);
+        }
+      } catch {
+        box.className='banner offline';
+        box.textContent=(translations[document.getElementById('langSelect').value] || translations.en).queueError;
+      }
+    });
+
 
     document.getElementById('bookBtn').addEventListener('click', async () => {
-      const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
-      const doctor = doctorsCache.find((d) => d.hospitalId === hospitalId) || { id: 'doc_kulkarni_01' };
+      const lang = document.getElementById('langSelect').value;
+      const t = translations[lang] || translations.en;
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const doctor = doctorsCache.find(d => d.hospitalId === hospitalId && d.scheduleVisible && !d.isHolidayOrLeave && d.chamberStatus !== 'NOT_CONFIRMED');
+      const patientName = document.getElementById('patientName').value.trim();
+      const mobileNumber = document.getElementById('mobileNumber').value.trim();
+      const villagePlace = document.getElementById('villagePlace').value.trim();
+      const resultBox = document.getElementById('bookingResult');
+      if (!patientName || !/^[6-9][0-9]{9}$/.test(mobileNumber) || villagePlace.length < 2) {
+        resultBox.className='banner offline'; resultBox.textContent=t.required; return;
+      }
+      if (!hospitalId || !doctor) {
+        resultBox.className='banner offline'; resultBox.textContent=t.doctor; return;
+      }
       const payload = {
         hospitalId,
         doctorId: doctor.id,
-        operatingDate: new Date().toISOString().slice(0, 10),
-        arrivalWindow: document.getElementById('windowSelect').value,
-        patientName: document.getElementById('patientName').value.trim(),
-        mobileNumber: document.getElementById('mobileNumber').value.trim(),
-        villagePlace: document.getElementById('villagePlace').value.trim(),
+        operatingDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
+        arrivalWindow: 'MORNING_LATE', // legacy API compatibility; server assigns the actual clinic session
+        patientName,
+        mobileNumber,
+        villagePlace,
         phoneOwner: document.getElementById('phoneOwner').value,
         idempotencyKey: `pwa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       };
 
-      const resultBox = document.getElementById('bookingResult');
       if (!navigator.onLine) {
         const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
         drafts.push(payload);
         localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
-        resultBox.innerHTML = '<div class="banner offline">Saved as offline draft. Not confirmed yet — please retry when internet returns.</div>';
+        resultBox.className = 'banner offline';
+        resultBox.textContent = 'Saved on this device as a draft. Not booked or confirmed. Please reconnect and submit again.';
         return;
       }
 
@@ -207,16 +357,19 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          resultBox.innerHTML = `<div class="banner offline">${data.error || 'Booking failed'}</div>`;
+          resultBox.className = 'banner offline';
+          resultBox.textContent = String(data.error || t.failed);
           return;
         }
         const b = data.booking;
-        resultBox.innerHTML = `<div class="banner online"><b>Confirmed!</b> Ref: ${b.bookingRef} | Queue: <b>Q-${b.queueNumber}</b> (Estimated consult time is approximate)</div>`;
+        resultBox.className = 'banner online';
+        resultBox.textContent = `Confirmed! Ref: ${b.bookingRef} | Queue: Q-${b.queueNumber}${b.sessionName ? ' | ' + b.sessionName : ''} (Estimated consult time is approximate)`;
       } catch {
         const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
         drafts.push(payload);
         localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
-        resultBox.innerHTML = '<div class="banner offline">Network error — saved locally as draft without a queue number. Please retry when connected.</div>';
+        resultBox.className = 'banner offline';
+        resultBox.textContent = 'Network error — saved locally as draft without a queue number. Please retry when connected.';
       }
     });
   </script>

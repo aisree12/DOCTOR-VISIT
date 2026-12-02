@@ -20,7 +20,10 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    val apiBaseUrl = (System.getenv("DOCTOR_VISIT_API_BASE_URL") ?: "").trim()
+    val apiBaseUrlFromEnvFile = rootProject.file(".env").takeIf { it.isFile }?.readLines()
+      ?.firstOrNull { it.trim().startsWith("DOCTOR_VISIT_API_BASE_URL=") }
+      ?.substringAfter("=")?.trim()?.trim('"', '\'')
+    val apiBaseUrl = (System.getenv("DOCTOR_VISIT_API_BASE_URL") ?: apiBaseUrlFromEnvFile ?: "").trim()
     buildConfigField("String", "DOCTOR_VISIT_API_BASE_URL", "\"$apiBaseUrl\"")
   }
 

@@ -1,0 +1,93 @@
+-- DOCTOR VISIT: first verified clinic setup template
+-- IMPORTANT: Replace every REPLACE_* value before running this file.
+-- Run only against the intended production D1 database after reviewing all values.
+-- Do not use demonstration clinic names, contact numbers, UPI IDs or doctor identities.
+-- Amount fields are paise (₹1 = 100 paise).
+-- day_of_week: Sunday=0, Monday=1, ... Saturday=6.
+-- Do NOT insert doctor_availability here. The doctor/staff must explicitly publish daily
+-- location and chamber status before patient bookings are enabled.
+
+INSERT INTO hospitals (
+  id, name, branch_place, address, contact_number, booking_link, qr_payload,
+  upi_id, upi_recipient_name, consultation_fee_paise, default_token_advance_paise,
+  active_session_name, created_at, updated_at
+) VALUES (
+  'REPLACE_HOSPITAL_ID',
+  'REPLACE_VERIFIED_HOSPITAL_NAME',
+  'REPLACE_BRANCH_PLACE',
+  'REPLACE_FULL_ADDRESS',
+  'REPLACE_VERIFIED_CONTACT_NUMBER',
+  'REPLACE_PUBLIC_BOOKING_LINK',
+  'REPLACE_QR_PAYLOAD',
+  'REPLACE_VERIFIED_UPI_ID_OR_EMPTY',
+  'REPLACE_UPI_RECIPIENT_NAME_OR_EMPTY',
+  0,
+  0,
+  'REPLACE_SESSION_LABEL',
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
+);
+
+INSERT INTO hospital_branches (
+  id, hospital_id, branch_name, place, address, contact_number, is_primary, created_at
+) VALUES (
+  'REPLACE_BRANCH_ID',
+  'REPLACE_HOSPITAL_ID',
+  'REPLACE_BRANCH_NAME',
+  'REPLACE_BRANCH_PLACE',
+  'REPLACE_FULL_ADDRESS',
+  'REPLACE_VERIFIED_CONTACT_NUMBER',
+  1,
+  CURRENT_TIMESTAMP
+);
+
+INSERT INTO doctors (
+  id, hospital_id, name, speciality, qualification, registration_number,
+  published_contact_number, publish_contact_to_patients, avg_consult_minutes,
+  active, created_at, updated_at
+) VALUES (
+  'REPLACE_DOCTOR_ID',
+  'REPLACE_HOSPITAL_ID',
+  'REPLACE_VERIFIED_DOCTOR_NAME',
+  'REPLACE_SPECIALITY',
+  'REPLACE_QUALIFICATION',
+  'REPLACE_MEDICAL_REGISTRATION_NUMBER',
+  '',
+  0,
+  12,
+  1,
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
+);
+
+INSERT INTO doctor_locations (
+  id, hospital_id, doctor_id, location_name, address, is_default
+) VALUES (
+  'REPLACE_DOCTOR_LOCATION_ID',
+  'REPLACE_HOSPITAL_ID',
+  'REPLACE_DOCTOR_ID',
+  'REPLACE_CHAMBER_NAME',
+  'REPLACE_CHAMBER_ADDRESS',
+  1
+);
+
+-- Example: two separate sessions on Monday (14:00–16:00 and 18:00–20:00).
+-- Repeat the rows for each weekday the doctor works. Patients never select a session;
+-- the booking service assigns the next available session automatically.
+INSERT INTO doctor_schedules (
+  id, hospital_id, doctor_id, day_of_week, session_name,
+  start_minutes, end_minutes, extended_minutes, active
+) VALUES
+  ('REPLACE_MONDAY_AFTERNOON_SESSION_ID', 'REPLACE_HOSPITAL_ID', 'REPLACE_DOCTOR_ID', 1, 'Afternoon', 840, 960, 0, 1),
+  ('REPLACE_MONDAY_EVENING_SESSION_ID', 'REPLACE_HOSPITAL_ID', 'REPLACE_DOCTOR_ID', 1, 'Evening', 1080, 1200, 0, 1);
+
+INSERT INTO hospital_settings (
+  hospital_id, retention_policy_days, allow_reception_out_of_station_override,
+  other_payment_enabled, updated_at
+) VALUES (
+  'REPLACE_HOSPITAL_ID',
+  365,
+  0,
+  0,
+  CURRENT_TIMESTAMP
+);

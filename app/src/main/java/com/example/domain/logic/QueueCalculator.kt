@@ -142,6 +142,7 @@ object BookingValidator {
         VILLAGE_REQUIRED,
         DOCTOR_OUT_OF_STATION,
         CHAMBER_PAUSED,
+        CHAMBER_NOT_CONFIRMED,
         SCHEDULE_VISIBILITY_OFF,
         DOCTOR_ON_LEAVE
     }
@@ -192,6 +193,9 @@ object BookingValidator {
             return ValidationIssue.DOCTOR_OUT_OF_STATION
         }
 
+        if (doctor.chamberStatus == ChamberStatus.NOT_CONFIRMED && !isStaffOverride) {
+            return ValidationIssue.CHAMBER_NOT_CONFIRMED
+        }
         if (doctor.chamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER && !isStaffOverride) {
             return ValidationIssue.CHAMBER_PAUSED
         }
