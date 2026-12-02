@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#183B43" />
-  <title>DOCTOR APPOINTMENTS — SVANAM SOFTS</title>
+  <title>DOCTOR VISIT — SVANAM SOFTS</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -69,6 +69,19 @@
     .sessionNote { background: var(--teal-tint); border: 1px solid rgba(24,59,67,0.18); border-radius: 10px; padding: 12px; font-size: 13px; color: var(--teal); margin-top: 4px; }
     .toggleRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
     .toggleRow input[type="checkbox"] { width: 22px; height: 22px; min-height: 22px; }
+    .calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; margin-top:10px; }
+    .calendar-day { min-height:64px; padding:6px 2px; margin:0; border-radius:10px; border:1px solid var(--border); background:#F7FAF8; color:var(--ink); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:12px; }
+    .calendar-day small { font-size:10px; opacity:.8; }
+    .calendar-day.selected { outline:3px solid #183B43; outline-offset:1px; }
+    .calendar-day.blocked { background:#7F1D1D; color:#fff; border-color:#7F1D1D; }
+    .calendar-day.today { border:2px solid #4C887B; }
+    .status-chip { display:inline-flex; align-items:center; border-radius:999px; padding:8px 12px; font-weight:700; color:white; margin:6px 0; }
+    .status-green { background:#14532D; animation:statusPulse 1.3s infinite; }
+    .status-orange { background:#9A3412; animation:statusPulse 1.3s infinite; }
+    .status-red { background:#7F1D1D; animation:statusPulse 1.3s infinite; }
+    @keyframes statusPulse { 50% { opacity:.48; } }
+    @media (prefers-reduced-motion: reduce) { .status-green,.status-orange,.status-red { animation:none; } }
+    #clinicQrCanvas { width:190px; height:190px; max-width:100%; background:#fff; padding:8px; border:1px solid var(--border); border-radius:12px; }
     footer {
       border-top: 1px solid var(--border);
       padding: 12px 20px;
@@ -80,7 +93,7 @@
 </head>
 <body>
   <header>
-    <div class="brand"><div class="mark">+</div><span id="brandTitle">DOCTOR APPOINTMENTS</span></div>
+    <div class="brand"><div class="mark" aria-hidden="true">✚</div><span id="brandTitle">DOCTOR VISIT</span></div>
     <div style="display:flex;gap:8px;align-items:center;">
       <select id="langSelect" aria-label="Language" style="width:auto;min-height:42px;padding:8px 12px;">
         <option value="en">English</option>
@@ -124,6 +137,7 @@
       <p id="subText" style="margin:0 0 12px;color:var(--muted);font-size:14px;">
         No account or OTP required. Hospital/doctor assigns your queue number and appointment timing.
       </p>
+      <div id="doctorLiveStatus" class="status-chip" hidden></div>
       <div class="row">
         <div>
           <label id="hospitalLabel" for="hospitalSelect">Hospital / Clinic</label>
@@ -133,6 +147,24 @@
           <label id="sessionNoticeLabel">Hospital-Assigned Session &amp; Timing</label>
           <div id="sessionNoticeBox" class="sessionNote">
             Morning OPD (09:00 AM - 01:00 PM) — Appointment timing &amp; queue number are issued by the hospital staff.
+          </div>
+        </div>
+      </div>
+      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
+        <b>Choose appointment date</b>
+        <div id="calendarLegend" style="font-size:12px;color:var(--muted);margin-top:4px;">Green = available · Red = doctor unavailable</div>
+        <div id="bookingCalendar" class="calendar-grid" aria-label="Appointment date calendar"></div>
+        <div id="dateAvailabilityMessage" role="status" aria-live="polite" style="margin-top:10px;font-size:14px;"></div>
+        <input id="operatingDate" type="hidden" />
+      </div>
+      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
+        <b>Clinic patient QR code</b>
+        <p style="font-size:13px;color:var(--muted);margin:6px 0;">Scan to open this clinic’s appointment page.</p>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+          <canvas id="clinicQrCanvas" width="220" height="220" aria-label="Clinic appointment QR code"></canvas>
+          <div style="flex:1;min-width:180px;">
+            <div id="clinicQrLabel" style="font-size:13px;color:var(--muted);"></div>
+            <button id="downloadClinicQrBtn" class="outline" type="button">Download clinic QR code</button>
           </div>
         </div>
       </div>
@@ -185,6 +217,7 @@
 
   <footer>Developed by www.svanamsofts.com - Vijayapura</footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
   <script>
     const API_BASE = window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '';
 
@@ -428,8 +461,73 @@
 
     let hospitalsCache = [];
     let doctorsCache = [];
+    let availabilityRanges = [];
     let trackedRef = '';
     let pollTimer = null;
+    let selectedOperatingDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    function availabilityForDate(date, doctorId, hospitalId) {
+      return availabilityRanges.find(a => a.doctorId === doctorId && a.hospitalId === hospitalId && a.operatingDate <= date && a.endDate >= date) || null;
+    }
+    function dateIsBlocked(date, doctorId, hospitalId) {
+      const a = availabilityForDate(date, doctorId, hospitalId);
+      return !!a && (a.locationStatus === 'OUT_OF_STATION' || a.isHolidayOrLeave || !a.scheduleVisible);
+    }
+    function nextOpenDates(doctorId, hospitalId, fromDate, limit=3) {
+      const dates=[];
+      for(let n=0;n<90 && dates.length<limit;n++){
+        const d=new Date(fromDate+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n);
+        const iso=d.toISOString().slice(0,10);
+        if(!dateIsBlocked(iso,doctorId,hospitalId)) dates.push(iso);
+      }
+      return dates;
+    }
+    function renderBookingCalendar() {
+      const hospitalId=document.getElementById('hospitalSelect').value;
+      const doctor=doctorsCache.find(d=>d.hospitalId===hospitalId);
+      const doctorId=doctor?.id || '';
+      const grid=document.getElementById('bookingCalendar');
+      if(!grid) return;
+      grid.innerHTML='';
+      const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+      for(let n=0;n<35;n++){
+        const d=new Date(today+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n);
+        const iso=d.toISOString().slice(0,10);
+        const blocked=dateIsBlocked(iso,doctorId,hospitalId);
+        const b=document.createElement('button');
+        b.type='button'; b.className='calendar-day'+(blocked?' blocked':'')+(iso===selectedOperatingDate?' selected':'')+(iso===today?' today':'');
+        b.innerHTML='<b>'+d.getUTCDate()+'</b><small>'+d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'})+'</small>';
+        b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':' available'));
+        b.addEventListener('click',()=>{
+          if(blocked){
+            const opens=nextOpenDates(doctorId,hospitalId,iso,3);
+            document.getElementById('dateAvailabilityMessage').innerHTML='<div class="banner offline"><b>Doctor is Out of Station / unavailable on '+iso+'.</b><br/>Next available dates: '+(opens.length?opens.join(', '):'Please contact the clinic.')+'</div>';
+            return;
+          }
+          selectedOperatingDate=iso;
+          document.getElementById('operatingDate').value=iso;
+          document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: '+iso;
+          renderBookingCalendar();
+        });
+        grid.appendChild(b);
+      }
+      document.getElementById('operatingDate').value=selectedOperatingDate;
+      if(!document.getElementById('dateAvailabilityMessage').textContent) document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: '+selectedOperatingDate;
+    }
+    async function renderClinicQr() {
+      const hospitalId=document.getElementById('hospitalSelect').value;
+      const hospital=hospitalsCache.find(h=>h.id===hospitalId);
+      const canvas=document.getElementById('clinicQrCanvas');
+      if(!hospital || !canvas || !window.QRCode) return;
+      const url=new URL(location.pathname,location.origin); url.searchParams.set('hospital',hospital.id);
+      try {
+        await QRCode.toCanvas(canvas,url.toString(),{width:220,margin:2,errorCorrectionLevel:'H'});
+        document.getElementById('clinicQrLabel').textContent=hospital.name+' — '+url.toString();
+      } catch(error) { document.getElementById('clinicQrLabel').textContent='QR code could not be generated. Please reload.'; }
+    }
+    document.getElementById('downloadClinicQrBtn').addEventListener('click',()=>{
+      const canvas=document.getElementById('clinicQrCanvas');
+      const a=document.createElement('a'); a.download='doctor-visit-clinic-qr.png'; a.href=canvas.toDataURL('image/png'); a.click();
+    });
 
     function updateSessionNotice() {
       const hospitalId = document.getElementById('hospitalSelect').value;
@@ -479,16 +577,29 @@
         const data = await res.json();
         hospitalsCache = data.hospitals || [];
         doctorsCache = data.doctors || [];
+        availabilityRanges = data.availabilityRanges || [];
         const sel = document.getElementById('hospitalSelect');
         sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
         const params = new URLSearchParams(location.search);
         if (params.get('hospital')) sel.value = params.get('hospital');
         updateSessionNotice();
+        renderBookingCalendar();
+        renderClinicQr();
+        const doc=doctorsCache.find(d=>d.hospitalId===sel.value);
+        const status=document.getElementById('doctorLiveStatus');
+        if(status && doc){
+          const out=doc.locationStatus==='OUT_OF_STATION';
+          const delayed=doc.chamberStatus==='DELAYED';
+          const active=doc.chamberStatus==='IN_CHAMBER_ACTIVE';
+          status.className='status-chip '+(out?'status-red':delayed?'status-orange':active?'status-green':'');
+          status.textContent=out?'Out of Station':delayed?'Delayed':active?'In Chamber':'Status not confirmed';
+          status.hidden=!(out||delayed||active);
+        }
       } catch {
         // Offline fallback notice without inventing confirmed queue numbers
       }
     }
-    document.getElementById('hospitalSelect').addEventListener('change', updateSessionNotice);
+    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderClinicQr(); });
     loadHospitals();
 
     function playChimeAndSpeakKannada() {
@@ -522,7 +633,7 @@
 
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
-          new Notification('DOCTOR APPOINTMENTS', { body: KANNADA_ALERT_TEXT });
+          new Notification('DOCTOR VISIT', { body: KANNADA_ALERT_TEXT });
         } catch {}
       }
     }
@@ -605,10 +716,15 @@
       const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
       const hosp = hospitalsCache.find((h) => h.id === hospitalId);
       const doctor = doctorsCache.find((d) => d.hospitalId === hospitalId) || { id: 'doc_kulkarni_01' };
+      if (dateIsBlocked(selectedOperatingDate, doctor.id, hospitalId)) {
+        const opens=nextOpenDates(doctor.id,hospitalId,selectedOperatingDate,3);
+        resultBox.innerHTML='<div class="banner offline"><b>Doctor is Out of Station / unavailable on '+selectedOperatingDate+'.</b><br/>Next available dates: '+(opens.length?opens.join(', '):'Please contact the clinic.')+'</div>';
+        return;
+      }
       const payload = {
         hospitalId,
         doctorId: doctor.id,
-        operatingDate: new Date().toISOString().slice(0, 10),
+        operatingDate: selectedOperatingDate,
         patientName,
         mobileNumber: mobileDigits,
         villagePlace,
