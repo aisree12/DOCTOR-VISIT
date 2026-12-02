@@ -162,7 +162,7 @@ fun BookingConfirmationScreen(
                     ReceiptRow(strings.mobileNumberLabel, appointment.mobileNumber)
                     ReceiptRow(strings.villagePlaceLabel, appointment.villagePlace)
                     ReceiptRow(strings.selectDateLabel, appointment.dateIso)
-                    ReceiptRow(strings.arrivalWindowLabel, appointment.arrivalWindow.rangeLabel)
+                    ReceiptRow(strings.arrivalWindowLabel, appointment.sessionName.ifBlank { appointment.arrivalWindow.rangeLabel })
                     ReceiptRow(strings.consultationFeeLabel, "₹${appointment.feeTotal}")
                     ReceiptRow(
                         strings.paymentInfoLabel,
