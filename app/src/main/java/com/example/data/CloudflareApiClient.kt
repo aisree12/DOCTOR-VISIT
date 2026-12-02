@@ -309,7 +309,7 @@ class CloudflareApiClient(
         contactNumber: String,
         upiId: String,
         upiRecipientName: String,
-        qrPayload: String,
+        upiQrPayload: String,
         consultationFeeRupees: Int,
         defaultTokenAdvanceRupees: Int,
         retentionPolicyDays: Int
@@ -321,7 +321,7 @@ class CloudflareApiClient(
             put("contactNumber", contactNumber)
             put("upiId", upiId)
             put("upiRecipientName", upiRecipientName)
-            put("qrPayload", qrPayload)
+            put("upiQrPayload", upiQrPayload)
             put("consultationFeeRupees", consultationFeeRupees)
             put("defaultTokenAdvanceRupees", defaultTokenAdvanceRupees)
             put("retentionPolicyDays", retentionPolicyDays)
