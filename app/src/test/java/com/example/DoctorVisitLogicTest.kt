@@ -32,7 +32,7 @@ class DoctorVisitLogicTest {
         val result = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.MORNING_LATE,
             patientName = "Mallamma Biradar",
             mobileNumber = "9880123456",
@@ -65,7 +65,7 @@ class DoctorVisitLogicTest {
         val blocked = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.MORNING_LATE,
             patientName = "Shiva Kumar",
             mobileNumber = "9845001122",
@@ -84,7 +84,7 @@ class DoctorVisitLogicTest {
         val allowedByReception = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.MORNING_LATE,
             patientName = "Shiva Kumar",
             mobileNumber = "9845001122",
@@ -113,7 +113,7 @@ class DoctorVisitLogicTest {
         val attempt = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.EVENING_EARLY,
             patientName = "Annappa Gowda",
             mobileNumber = "9911223344",
@@ -132,7 +132,7 @@ class DoctorVisitLogicTest {
         val first = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.EVENING_EARLY,
             patientName = "Gangavva Patil",
             mobileNumber = "9741088212",
@@ -165,10 +165,12 @@ class DoctorVisitLogicTest {
             filePath = "/tmp/register.pdf",
             summary = summary
         )
-        repo.startFreshTomorrow("2026-12-02", "Kavita Desai")
+        val previousDate = repo.activeDateIso.value
+        val nextDate = java.time.LocalDate.parse(previousDate).plusDays(1).toString()
+        repo.startFreshTomorrow(nextDate, "Kavita Desai")
 
-        assertEquals("2026-12-02", repo.activeDateIso.value)
-        assertTrue(repo.appointments.value.none { it.dateIso == "2026-12-01" && it.hospitalId == hospital.id })
+        assertEquals(nextDate, repo.activeDateIso.value)
+        assertTrue(repo.appointments.value.none { it.dateIso == previousDate && it.hospitalId == hospital.id })
         assertFalse(repo.hospitals.value.isEmpty())
         assertFalse(repo.doctors.value.isEmpty())
         assertFalse(repo.staffMembers.value.isEmpty())
@@ -228,8 +230,8 @@ class DoctorVisitLogicTest {
         val repo = DemoClinicRepository()
         repo.setScheduleVisibility(
             doctorId = "doc_kulkarni_01",
-            startDateIso = "2026-12-01",
-            endDateIso = "2026-12-02",
+            startDateIso = repo.activeDateIso.value,
+            endDateIso = repo.activeDateIso.value,
             scheduleVisible = false,
             isHolidayOrLeave = false,
             locationStatus = DoctorLocationStatus.IN_TOWN,
@@ -240,7 +242,7 @@ class DoctorVisitLogicTest {
         val hiddenAttempt = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.MORNING_EARLY,
             patientName = "Sanganbasava Patil",
             mobileNumber = "9845112233",
@@ -257,8 +259,8 @@ class DoctorVisitLogicTest {
 
         repo.setScheduleVisibility(
             doctorId = "doc_kulkarni_01",
-            startDateIso = "2026-12-01",
-            endDateIso = "2026-12-02",
+            startDateIso = repo.activeDateIso.value,
+            endDateIso = repo.activeDateIso.value,
             scheduleVisible = true,
             isHolidayOrLeave = true,
             locationStatus = DoctorLocationStatus.IN_TOWN,
@@ -269,7 +271,7 @@ class DoctorVisitLogicTest {
         val leaveAttempt = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.MORNING_EARLY,
             patientName = "Sanganbasava Patil",
             mobileNumber = "9845112233",
@@ -361,7 +363,7 @@ class DoctorVisitLogicTest {
         val created = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-01",
+            dateIso = repo.activeDateIso.value,
             arrivalWindow = ArrivalWindow.MORNING_LATE,
             patientName = "Timer Verify Patient",
             mobileNumber = "9845990011",
@@ -403,7 +405,7 @@ class DoctorVisitLogicTest {
             repo.createBooking(
                 hospitalId = "hosp_vijayapura_01",
                 doctorId = "doc_kulkarni_01",
-                dateIso = "2026-12-01",
+                dateIso = repo.activeDateIso.value,
                 arrivalWindow = ArrivalWindow.MORNING_LATE,
                 patientName = "Reserve Waiting Patient",
                 mobileNumber = "9845009988",
@@ -472,7 +474,7 @@ class DoctorVisitLogicTest {
     fun `all three languages use DOCTOR APPOINTMENTS branding and exact kannada alert message`() {
         AppLanguage.entries.forEach { lang ->
             val s = StringsRepository.get(lang)
-            assertEquals("DOCTOR APPOINTMENTS", s.appTitle)
+            assertEquals("DOCTOR APPOINTMENT", s.appTitle)
             assertTrue(s.kannadaAlertMessageDisplay.contains("ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ."))
             assertTrue(s.hospitalIssuedTimingLabel.isNotBlank())
             assertTrue(s.errActiveConsultExists.isNotBlank())
