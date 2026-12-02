@@ -136,6 +136,7 @@ fun AdminScreen(
     val context = LocalContext.current
     var upiQrPayload by remember(hospital.id) { mutableStateOf(hospital.upiQrPayload) }
     var qrUploadMessage by remember(hospital.id) { mutableStateOf("") }
+    var savedBanner by remember { mutableStateOf(false) }
     val upiQrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
@@ -176,7 +177,6 @@ fun AdminScreen(
 
     var docName by remember(doctor.id) { mutableStateOf(doctor.name) }
     var docSpec by remember(doctor.id) { mutableStateOf(doctor.speciality) }
-    var savedBanner by remember { mutableStateOf(false) }
 
     // Create Staff Account form
     var newStaffUser by remember { mutableStateOf("") }
