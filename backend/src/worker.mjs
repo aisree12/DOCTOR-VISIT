@@ -852,7 +852,7 @@ async function handlePublicQueueLookup(request, url, db, env) {
   const digits = query.replace(/\D/g, '');
   const rows = await db
     .prepare(
-      'SELECT a.booking_ref, a.operating_date, a.arrival_window, a.booking_type, ' +
+      'SELECT a.booking_ref, a.operating_date, a.arrival_window, a.session_name, a.booking_type, ' +
       'pat.full_name, pat.village_place, ' +
       'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority ' +
       'FROM appointments a ' +
