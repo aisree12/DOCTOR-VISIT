@@ -140,7 +140,7 @@ fun BookingWizardScreen(
     val stepTitle = when (step) {
         1 -> strings.step1SelectHospital
         2 -> strings.step2DoctorAvailability
-        3 -> strings.step3DateArrivalWindow
+        3 -> strings.selectDateLabel
         4 -> strings.step4PatientDetails
         else -> strings.step5ReviewConfirm
     }
@@ -402,49 +402,16 @@ fun BookingWizardScreen(
 
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = strings.preferredArrivalWindowLabel,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    text = strings.hybridModelExplanation,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = DeepTeal
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                ArrivalWindow.entries.forEach { window ->
-                                    val isSelected = selectedWindow == window
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .testTag("window_${window.name}")
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable { selectedWindow = window },
-                                        color = if (isSelected) SageTint else PureWhite,
-                                        border = BorderStroke(1.dp, if (isSelected) MutedSage else SubtleDivider),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Schedule,
-                                                contentDescription = null,
-                                                tint = if (isSelected) MutedSage else SecondaryInk,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(
-                                                text = window.rangeLabel,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = DarkCharcoal,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (isSelected) {
-                                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MutedSage)
-                                            }
-                                        }
-                                    }
-                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = strings.estimateDisclaimer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SecondaryInk
+                                )
                             }
 
                             ClinicSurfaceCard(containerColor = BrassTint) {
@@ -568,7 +535,7 @@ fun BookingWizardScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 ReviewRow(strings.selectDateLabel, selectedDateIso)
-                                ReviewRow(strings.arrivalWindowLabel, selectedWindow.rangeLabel)
+                                ReviewRow(strings.arrivalWindowLabel, strings.hybridModelExplanation)
                                 ReviewRow(strings.patientFullNameLabel, patientName)
                                 ReviewRow(strings.mobileNumberLabel, "$mobileNumber (${strings.phoneOwnerText(phoneOwner)})")
                                 ReviewRow(strings.villagePlaceLabel, villagePlace)
