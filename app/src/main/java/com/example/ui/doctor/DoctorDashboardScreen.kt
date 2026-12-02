@@ -153,7 +153,7 @@ fun DoctorDashboardScreen(
     val currentPatient = appointments.firstOrNull { it.status == QueueStatus.IN_CONSULTATION }
     val waitingQueue = appointments
         .filter { it.status == QueueStatus.WAITING }
-        .sortedWith(compareByDescending<Appointment> { it.isEmergencyPriority }.thenBy { it.queueNumber })
+        .sortedWith(compareByDescending<Appointment> { it.isPriorityReturn }.thenByDescending { it.isEmergencyPriority }.thenBy { it.queueNumber })
     val nextPatient = waitingQueue.firstOrNull()
     val nextThreeEligible = remember(appointments) {
         QueueCalculator.selectNextEligibleForAlert(appointments, 3)
