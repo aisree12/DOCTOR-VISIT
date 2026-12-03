@@ -340,6 +340,64 @@ test('Sunday clinic holiday blocks bookings unless receptionist explicitly opens
   assert.equal(workingSundayBooking.json.booking.operatingDate, sunday);
 });
 
+test('Doctor-declared return date automatically reopens patient booking after unavailable days', async () => {
+  const { callApi } = setupTestEnv();
+  const admin = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'return_admin',
+      fullName: 'Return Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(admin.status, 201);
+
+  const unavailable = await callApi('POST', '/api/staff/doctor/availability', {
+    token: admin.json.token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      startDate: '2026-12-04',
+      endDate: '2026-12-04',
+      scheduleVisible: false,
+      isHolidayOrLeave: true,
+      locationStatus: 'OUT_OF_STATION',
+      blockedReason: 'Doctor unavailable'
+    }
+  });
+  assert.equal(unavailable.status, 200);
+
+  const returnDate = await callApi('POST', '/api/staff/doctor/availability', {
+    token: admin.json.token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      startDate: '2026-12-05',
+      endDate: '2026-12-05',
+      scheduleVisible: true,
+      isHolidayOrLeave: false,
+      locationStatus: 'IN_TOWN',
+      blockedReason: 'Doctor available from this date'
+    }
+  });
+  assert.equal(returnDate.status, 200);
+
+  const bookingBody = {
+    hospitalId: 'hosp_vijayapura_01',
+    doctorId: 'doc_kulkarni_01',
+    operatingDate: '2026-12-04',
+    patientName: 'Return Date Patient',
+    mobileNumber: '9876543210',
+    villagePlace: 'Vijayapura'
+  };
+  const blocked = await callApi('POST', '/api/public/bookings', { body: bookingBody });
+  assert.equal(blocked.status, 409);
+
+  const reopened = await callApi('POST', '/api/public/bookings', {
+    body: { ...bookingBody, operatingDate: '2026-12-05' }
+  });
+  assert.equal(reopened.status, 201);
+  assert.equal(reopened.json.booking.operatingDate, '2026-12-05');
+});
+
 test('Public patient queue lookup is rate limited per client IP', async () => {
   const { callApi } = setupTestEnv();
   let last;
