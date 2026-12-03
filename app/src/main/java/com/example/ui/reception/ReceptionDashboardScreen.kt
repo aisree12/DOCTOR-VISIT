@@ -94,6 +94,9 @@ import com.example.ui.theme.SecondaryInk
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TealTint
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -114,6 +117,7 @@ fun ReceptionDashboardScreen(
     canCloseRegister: Boolean = true,
     hasFullClinicAuthority: Boolean = false,
     onOpenClinicSettings: (() -> Unit)? = null,
+    onMarkSundayWorkingDay: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
     onRegisterPatient: (
         bookingType: BookingType,
@@ -144,6 +148,12 @@ fun ReceptionDashboardScreen(
 ) {
     if (hospital == null || doctor == null) return
     val context = LocalContext.current
+    val isSunday = remember(activeDateIso) {
+        runCatching {
+            val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(activeDateIso)
+            parsed != null && Calendar.getInstance().apply { time = parsed }.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+        }.getOrDefault(false)
+    }
     val activeReceptionist = signedInStaffName.ifBlank {
         staffMembers.firstOrNull { it.active }?.name ?: "Kavita Desai"
     }
@@ -236,6 +246,11 @@ fun ReceptionDashboardScreen(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                         )
                                     }
+                                    if (isSunday && onMarkSundayWorkingDay != null) {
+                                        OutlinedButton(onClick = onMarkSundayWorkingDay, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text("Open clinic this Sunday")
+                                        }
+                                    }
                                     OutlinedButton(
                                         onClick = onLogout,
                                         modifier = Modifier
@@ -275,6 +290,11 @@ fun ReceptionDashboardScreen(
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                         )
+                                    }
+                                    if (isSunday && onMarkSundayWorkingDay != null) {
+                                        OutlinedButton(onClick = onMarkSundayWorkingDay, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text("Open clinic this Sunday")
+                                        }
                                     }
                                     OutlinedButton(
                                         onClick = onLogout,
