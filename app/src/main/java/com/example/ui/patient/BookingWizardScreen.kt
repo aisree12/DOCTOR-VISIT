@@ -610,7 +610,7 @@ fun BookingWizardScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
                                             QrCodeCard(
-                                                payload = upiUri,
+                                                payload = selectedHospital.upiQrPayload.ifBlank { upiUri },
                                                 caption = "${selectedHospital.upiRecipientName} (${selectedHospital.upiId}) • ₹${selectedHospital.defaultTokenAdvance}",
                                                 qrSizeDp = 150,
                                                 modifier = Modifier.clickable {
