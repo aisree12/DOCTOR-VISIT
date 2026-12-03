@@ -548,9 +548,11 @@
       // supplies the latest earlier status (never a future announcement).
       const location = a?.locationStatus || doctor?.locationStatus || 'NOT_CONFIRMED';
       const chamber = a?.chamberStatus || doctor?.chamberStatus || 'NOT_CONFIRMED';
+      // A date may have no explicit availability row. In that case use the
+      // doctor's current status; never dereference a missing range (which
+      // previously stopped the entire calendar from rendering).
       return location === 'OUT_OF_STATION' ||
-        a.isHolidayOrLeave ||
-        !a.scheduleVisible ||
+        Boolean(a && (a.isHolidayOrLeave || !a.scheduleVisible)) ||
         chamber === 'NOT_CONFIRMED' ||
         chamber === 'PAUSED_NOT_IN_CHAMBER';
     }
