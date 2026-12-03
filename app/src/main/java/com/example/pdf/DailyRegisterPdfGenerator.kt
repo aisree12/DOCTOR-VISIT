@@ -20,6 +20,7 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.data.ClinicServerPreferences
 import com.example.domain.logic.QrCodeGenerator
 import com.example.domain.logic.QueueCalculator
 import com.example.domain.model.Appointment
@@ -32,6 +33,12 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 
 object DailyRegisterPdfGenerator {
+
+    private fun scopedDirectory(root: File, context: Context, name: String): File {
+        val partition = ClinicServerPreferences.localPartitionKey(context)
+        val parent = if (partition == "legacy") root else File(File(root, "clinic_servers"), partition)
+        return File(parent, name).apply { mkdirs() }
+    }
 
     // A4 Landscape in PostScript points (72 dpi): 842 x 595
     const val A4_LANDSCAPE_WIDTH = 842
@@ -74,7 +81,7 @@ object DailyRegisterPdfGenerator {
         summary: DailySummary,
         strings: AppStrings
     ): File {
-        val outputDir = File(context.filesDir, "registers").apply { mkdirs() }
+        val outputDir = scopedDirectory(context.filesDir, context, "registers")
         val safeDate = dateIso.replace("-", "")
         val outFile = File(outputDir, "DoctorAppointments_Register_${hospital.id}_$safeDate.pdf")
 
@@ -409,7 +416,7 @@ object DailyRegisterPdfGenerator {
         appointment: Appointment,
         strings: AppStrings
     ): File {
-        val outputDir = File(context.cacheDir, "receipts").apply { mkdirs() }
+        val outputDir = scopedDirectory(context.cacheDir, context, "receipts")
         val outFile = File(outputDir, "Receipt_${appointment.bookingRef}.pdf")
         val pdfDocument = PdfDocument()
         val width = 420
