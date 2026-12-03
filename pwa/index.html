@@ -229,7 +229,21 @@
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
   <script>
-    const API_BASE = window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '';
+    const API_BASE = (() => {
+      const requested = new URLSearchParams(location.search).get('api') || '';
+      if (requested) {
+        try {
+          const candidate = new URL(requested);
+          if (candidate.protocol === 'https:' && candidate.hostname &&
+              !candidate.username && !candidate.password &&
+              (candidate.pathname === '/' || candidate.pathname === '') &&
+              !candidate.search && !candidate.hash) {
+            return candidate.origin;
+          }
+        } catch {}
+      }
+      return window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '';
+    })();
 
     const ownerMode = new URLSearchParams(location.search).get('owner') === '1';
     if (ownerMode) {
@@ -536,7 +550,7 @@
       const hospital=hospitalsCache.find(h=>h.id===hospitalId);
       const canvas=document.getElementById('clinicQrCanvas');
       if(!hospital || !canvas || !window.QRCode) return;
-      const url=new URL(location.pathname,location.origin); url.searchParams.set('hospital',hospital.id);
+      const url=new URL(location.href); url.searchParams.set('hospital',hospital.id); url.searchParams.delete('owner');
       try {
         await QRCode.toCanvas(canvas,url.toString(),{width:220,margin:2,errorCorrectionLevel:'H'});
         document.getElementById('clinicQrLabel').textContent=hospital.name+' — '+url.toString();
