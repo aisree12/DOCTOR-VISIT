@@ -22,6 +22,14 @@ test('PWA inline JavaScript and runtime config parse successfully and reflect DO
   });
   const config = fs.readFileSync(new URL('../config.js', import.meta.url), 'utf8');
   assert.doesNotThrow(() => new vm.Script(config, { filename: 'pwa-config.js' }));
+  const ownerHtml = fs.readFileSync(new URL('../owner.html', import.meta.url), 'utf8');
+  const ownerScripts = [...ownerHtml.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+    .map(match => match[1].trim())
+    .filter(Boolean);
+  ownerScripts.forEach((source, index) => {
+    assert.doesNotThrow(() => new vm.Script(source, { filename: 'pwa-owner-inline-' + index + '.js' }));
+  });
+  assert.ok(ownerHtml.includes("new URLSearchParams(location.search).get('api')"), 'owner invitation tool must target the selected hospital Worker');
   const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
   assert.equal(manifest.name, 'DOCTOR APPOINTMENT');
   assert.ok(manifest.icons.some(icon => icon.src === '/icons/doctor-visit.svg'));
