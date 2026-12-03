@@ -104,6 +104,9 @@ fun ClinicServerSetupScreen(
                                     check(health.optBoolean("ok", false)) {
                                         "This address is not a DOCTOR APPOINTMENT server."
                                     }
+                                    check(health.optBoolean("singleHospitalMode", false)) {
+                                        "This server is shared or not configured for one hospital. Each hospital must use its own dedicated Worker and database."
+                                    }
                                     check(health.optBoolean("securityConfigurationReady", false)) {
                                         "The hospital server security setup is incomplete. Ask its administrator to finish setup."
                                     }
