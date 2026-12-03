@@ -915,7 +915,10 @@ class DemoClinicRepository(
                     endDateIso = endDateIso,
                     scheduleVisible = scheduleVisible,
                     isHolidayOrLeave = isHolidayOrLeave,
-                    blockedReason = blockedReason
+                    blockedReason = blockedReason,
+                    locationStatus = locationStatus,
+                    chamberStatus = doc.chamberStatus,
+                    delayMinutes = doc.delayMinutes
                 )
                 val appliesToday = activeDate >= startDateIso && activeDate <= endDateIso
                 doc.copy(
