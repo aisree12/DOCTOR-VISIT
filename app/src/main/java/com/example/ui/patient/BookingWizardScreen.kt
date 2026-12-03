@@ -453,7 +453,13 @@ fun BookingWizardScreen(
                                                 month,
                                                 day
                                             ).apply {
-                                                datePicker.minDate = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).timeInMillis
+                                                val todayStart = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).apply {
+                                                    set(Calendar.HOUR_OF_DAY, 0)
+                                                    set(Calendar.MINUTE, 0)
+                                                    set(Calendar.SECOND, 0)
+                                                    set(Calendar.MILLISECOND, 0)
+                                                }
+                                                datePicker.minDate = todayStart.timeInMillis
                                             }.show()
                                         },
                                         modifier = Modifier.fillMaxWidth()
