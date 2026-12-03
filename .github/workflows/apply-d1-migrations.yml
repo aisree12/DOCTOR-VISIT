@@ -47,9 +47,9 @@ jobs:
             prefix: token.slice(0, 5),
             suffix: token.slice(-4),
             accountIdSuffix: accountId.slice(-4),
-            hasWhitespace: /\\s/.test(token)
+            hasWhitespace: /\s/.test(token)
           }));
-          if (!token || token.toLowerCase().startsWith('bearer ') || /\\s/.test(token)) {
+          if (!token || token.toLowerCase().startsWith('bearer ') || /\s/.test(token)) {
             throw new Error('Cloudflare token has an unexpected format.');
           }
           const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/tokens/verify`, {
@@ -95,7 +95,7 @@ jobs:
           if (!config.includes('database_id = "854a7332-c1ee-403a-b1d5-dab992508fbc"')) {
             throw new Error('Expected dedicated hospital D1 database ID not found.');
           }
-          const files = fs.readdirSync('migrations').filter((name) => /^\\d+_.+\\.sql$/.test(name));
+          const files = fs.readdirSync('migrations').filter((name) => /^\d+_.+\.sql$/.test(name));
           if (files.length !== 8) {
             throw new Error('Expected 8 numbered migrations; found ' + files.length);
           }
