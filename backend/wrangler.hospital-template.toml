@@ -6,6 +6,8 @@ compatibility_date = "2025-10-01"
 # Replace with the shared patient PWA origin used by this hospital.
 APP_BASE_URL = "https://doctor-appointments-pwa.pages.dev"
 ALLOWED_ORIGINS = "https://doctor-appointments-pwa.pages.dev"
+# This Worker and its D1 database belong to exactly one hospital.
+SINGLE_HOSPITAL_MODE = "true"
 D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
 
 [[d1_databases]]
