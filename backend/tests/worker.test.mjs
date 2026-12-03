@@ -295,6 +295,51 @@ test('Patient booking is blocked when no doctor availability row exists', () => 
   assert.equal(checkAvailabilityForBooking(null, {}, true).allowed, true);
 });
 
+test('Sunday clinic holiday blocks bookings unless receptionist explicitly opens that date', async () => {
+  const { callApi } = setupTestEnv();
+  const sunday = '2026-12-06';
+  const bookingBody = {
+    hospitalId: 'hosp_vijayapura_01',
+    doctorId: 'doc_kulkarni_01',
+    operatingDate: sunday,
+    patientName: 'Sunday Patient',
+    mobileNumber: '9876543210',
+    villagePlace: 'Vijayapura'
+  };
+
+  const closedBooking = await callApi('POST', '/api/public/bookings', { body: bookingBody });
+  assert.equal(closedBooking.status, 409);
+  assert.equal(closedBooking.json.error, 'CLINIC_SUNDAY_HOLIDAY');
+
+  const admin = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'sunday_admin',
+      fullName: 'Sunday Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(admin.status, 201);
+
+  const opened = await callApi('POST', '/api/staff/doctor/availability', {
+    token: admin.json.token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      startDate: sunday,
+      endDate: sunday,
+      scheduleVisible: true,
+      isHolidayOrLeave: false,
+      locationStatus: 'IN_TOWN',
+      blockedReason: 'Receptionist marked Sunday as working'
+    }
+  });
+  assert.equal(opened.status, 200);
+
+  const workingSundayBooking = await callApi('POST', '/api/public/bookings', { body: bookingBody });
+  assert.equal(workingSundayBooking.status, 201);
+  assert.equal(workingSundayBooking.json.booking.operatingDate, sunday);
+});
+
 test('Public patient queue lookup is rate limited per client IP', async () => {
   const { callApi } = setupTestEnv();
   let last;
