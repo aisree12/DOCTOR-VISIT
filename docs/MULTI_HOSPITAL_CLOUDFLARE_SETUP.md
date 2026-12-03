@@ -9,7 +9,7 @@
 - A hospital's database must never be shared with another hospital.
 - The existing production Worker and D1 database are not changed by this template.
 
-**Android milestone status:** the app now asks for a hospital Worker URL on first launch, verifies `/api/health` and required security/bootstrap configuration, saves the selected URL, and uses it to construct the API client. Offline drafts, Drive upload queues, local staff credentials, and alert logs are stored in a server-specific private directory. The existing build-time server keeps the legacy directory so an existing clinic's local files are not silently moved. The app intentionally has no server-switch control after setup; a device is bound to one hospital. This milestone still requires automated build/test validation and end-to-end tests against two independently deployed Workers before it can be called production-ready.
+**Android milestone status:** the app now asks for a hospital Worker URL on first launch, verifies `/api/health`, requires `singleHospitalMode: true` plus security/bootstrap configuration, saves the selected URL, and uses it to construct the API client. Offline drafts, Drive upload queues, local staff credentials, and alert logs are stored in a server-specific private directory. The existing build-time server keeps the legacy directory so an existing clinic's local files are not silently moved. The app intentionally has no server-switch control after setup; a device is bound to one hospital. This milestone still requires automated build/test validation and end-to-end tests against two independently deployed Workers before it can be called production-ready.
 
 ## Create one hospital's backend
 
@@ -28,7 +28,7 @@ Perform these steps while signed in to that hospital's own Cloudflare account.
    - `npx wrangler secret put BOOTSTRAP_SETUP_SECRET` (at least 24 characters)
    - Configure that hospital's Google Drive OAuth client secrets separately when Drive connection is enabled.
 7. Deploy from the `backend` directory with `npx wrangler deploy`.
-8. Open the deployed Worker URL plus `/api/health`. Continue only when it reports `ok: true`, `securityConfigurationReady: true`, and `bootstrapSetupReady: true`.
+8. Open the deployed Worker URL plus `/api/health`. Continue only when it reports `ok: true`, `singleHospitalMode: true`, `securityConfigurationReady: true`, and `bootstrapSetupReady: true`.
 9. Keep the Worker URL private to the clinic's setup workflow. The URL is an address, not an authentication credential; staff still must sign in and the Worker must enforce authorization.
 
 After step 9, the hospital Wrangler template enables `SINGLE_HOSPITAL_MODE = "true"`. This Worker can register exactly one clinic. It will refuse a second active invitation and refuse additional clinic registrations after the first clinic is created.
