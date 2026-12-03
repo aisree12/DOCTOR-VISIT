@@ -617,7 +617,10 @@ fun DoctorVisitApp(
                                                             state.activeDateIso,
                                                             closed,
                                                             !closed,
-                                                            state.activeDoctor?.locationStatus ?: DoctorLocationStatus.IN_TOWN,
+                                                            state.activeDoctor?.futureLocationOverrides
+                                                                ?.firstOrNull { it.dateIso == state.activeDateIso }?.locationStatus
+                                                                ?: state.activeDoctor?.locationStatus
+                                                                ?: DoctorLocationStatus.NOT_CONFIRMED,
                                                             if (closed) "" else "Clinic closed by receptionist",
                                                             UserRole.RECEPTIONIST
                                                         )
