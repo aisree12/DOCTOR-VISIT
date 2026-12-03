@@ -341,8 +341,8 @@ fun AdminScreen(
                                         contactNumber = contactPhone.trim().ifBlank { hospital.contactNumber },
                                         consultationFee = feeText.toIntOrNull() ?: hospital.consultationFee,
                                         defaultTokenAdvance = tokenText.toIntOrNull() ?: hospital.defaultTokenAdvance,
-                                        upiId = upiId.trim().ifBlank { hospital.upiId },
-                                        upiRecipientName = upiRecipient.trim().ifBlank { hospital.upiRecipientName },
+                                        upiId = upiId.trim(),
+                                        upiRecipientName = upiRecipient.trim(),
                                         upiQrPayload = upiQrPayload,
                                         retentionPolicyDays = (retentionText.toIntOrNull() ?: hospital.retentionPolicyDays).coerceAtLeast(30)
                                     )
