@@ -22,9 +22,18 @@ Perform these steps while signed in to that hospital's own Cloudflare account.
 5. From the `backend` directory, apply the schema to this database:
    `npx wrangler d1 migrations apply doctor-appointment-<hospital-slug>-db --remote`
    Use the exact database name configured in that hospital's Wrangler file.
-5a. The hospital Wrangler template enables `SINGLE_HOSPITAL_MODE = "true"`. This Worker can register exactly one clinic. It will refuse a second active invitation and refuse additional clinic registrations after the first clinic is created.
+6. Set independent random secrets for this Worker. Never reuse secrets between hospitals:
+   - `npx wrangler secret put SESSION_SIGNING_SECRET`
+   - `npx wrangler secret put DRIVE_TOKEN_ENCRYPTION_KEY`
+   - `npx wrangler secret put BOOTSTRAP_SETUP_SECRET` (at least 24 characters)
+   - Configure that hospital's Google Drive OAuth client secrets separately when Drive connection is enabled.
+7. Deploy from the `backend` directory with `npx wrangler deploy`.
+8. Open the deployed Worker URL plus `/api/health`. Continue only when it reports `ok: true`, `securityConfigurationReady: true`, and `bootstrapSetupReady: true`.
+9. Keep the Worker URL private to the clinic's setup workflow. The URL is an address, not an authentication credential; staff still must sign in and the Worker must enforce authorization.
 
-5b. Generate the clinic's one-time invitation code using the Worker URL and the `BOOTSTRAP_SETUP_SECRET` that was set for this hospital. Run this from a trusted owner computer; the secret must not be embedded in the APK or committed to GitHub:
+After step 9, The hospital Wrangler template enables `SINGLE_HOSPITAL_MODE = "true"`. This Worker can register exactly one clinic. It will refuse a second active invitation and refuse additional clinic registrations after the first clinic is created.
+
+Then, Generate the clinic's one-time invitation code using the Worker URL and the `BOOTSTRAP_SETUP_SECRET` that was set for this hospital. Run this from a trusted owner computer; the secret must not be embedded in the APK or committed to GitHub:
 
 ```bash
 curl --fail --silent --show-error -X POST "https://YOUR-HOSPITAL-WORKER.workers.dev/api/owner/registration-codes" \
@@ -35,14 +44,7 @@ curl --fail --silent --show-error -X POST "https://YOUR-HOSPITAL-WORKER.workers.
 
 Share only the returned `DAP-...` invitation code with the clinic's doctor/owner. It is shown once and expires after the selected period. The Worker permits only one active code at a time. The hospital's doctor and receptionist devices then use the same Worker URL in the APK.
 
-6. Set independent random secrets for this Worker. Never reuse secrets between hospitals:
-   - `npx wrangler secret put SESSION_SIGNING_SECRET`
-   - `npx wrangler secret put DRIVE_TOKEN_ENCRYPTION_KEY`
-   - `npx wrangler secret put BOOTSTRAP_SETUP_SECRET` (at least 24 characters)
-   - Configure that hospital's Google Drive OAuth client secrets separately when Drive connection is enabled.
-7. Deploy from the `backend` directory with `npx wrangler deploy`.
-8. Open the deployed Worker URL plus `/api/health`. Continue only when it reports `ok: true`, `securityConfigurationReady: true`, and `bootstrapSetupReady: true`.
-9. Keep the Worker URL private to the clinic's setup workflow. The URL is an address, not an authentication credential; staff still must sign in and the Worker must enforce authorization.
+
 
 ## Isolation rules
 
@@ -66,3 +68,8 @@ Google Drive OAuth is configured on the Worker, never inside the APK. Each hospi
 - `GOOGLE_OAUTH_REDIRECT_URI` (must point to that hospital Worker's `/api/oauth/google-drive/callback` endpoint)
 
 The Worker uses the OAuth credentials configured in its own Cloudflare account and stores each clinic's encrypted refresh token in that Worker’s own D1 database. A successful `/api/health` response may still show `driveOAuthConfigured: false`; complete the Drive OAuth setup before promising automatic Drive backup for that hospital. Do not reuse another hospital's OAuth client secret or token.
+
+
+## Patient booking links across hospital Workers
+
+The shared patient PWA accepts a validated `?api=https://...` parameter. When a clinic is registered, its Worker creates a booking link containing that Worker URL and the clinic ID. The PWA and the clinic QR code preserve those values, so a patient opening Clinic A's link calls Clinic A's Worker, while Clinic B's link calls Clinic B's Worker. Do not remove the `api` parameter from clinic booking links or QR codes.
