@@ -121,6 +121,9 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
 
         // Receptionist-only QR verification returns patient details only inside the authenticated hospital session.
         if (url.pathname === '/api/staff/qr/verify' && method === 'GET') {
+          if (session.role_code !== 'RECEPTIONIST' && session.role_code !== 'ADMIN') {
+            return jsonResponse({ error: 'Receptionist or administrator access required' }, 403, request, runtimeEnv);
+          }
           return handleStaffQrVerify(request, url, db, runtimeEnv, session);
         }
 
@@ -1258,9 +1261,9 @@ async function handleStaffQrVerify(request, url, db, env, session) {
   if (!token) return jsonResponse({ error: 'QR token required' }, 400, request, env);
   const row = await db.prepare(
     'SELECT a.id, a.hospital_id, a.doctor_id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.session_name, a.booking_type, ' +
-    'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, ' +
+    'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, d.name AS doctor_name, ' +
     'q.queue_number, q.status, p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
-    'FROM appointments a JOIN patients pat ON pat.id = a.patient_id ' +
+    'FROM appointments a JOIN patients pat ON pat.id = a.patient_id JOIN doctors d ON d.id = a.doctor_id ' +
     'JOIN queue_entries q ON q.appointment_id = a.id JOIN payment_records p ON p.appointment_id = a.id ' +
     'WHERE a.hospital_id = ? AND (a.qr_verification_token = ? OR UPPER(a.booking_ref) = UPPER(?)) LIMIT 1'
   ).bind(session.hospital_id, token, token).first();
@@ -1274,6 +1277,7 @@ async function handleStaffQrVerify(request, url, db, env, session) {
     sessionName: row.session_name || '',
     bookingType: row.booking_type,
     patientName: row.full_name,
+    doctorName: row.doctor_name,
     mobileNumber: row.mobile_number,
     phoneOwner: row.phone_owner,
     villagePlace: row.village_place,
