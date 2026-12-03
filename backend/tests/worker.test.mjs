@@ -371,7 +371,7 @@ test('Doctor-declared return date automatically reopens patient booking after un
     body: {
       doctorId: 'doc_kulkarni_01',
       startDate: '2026-12-05',
-      endDate: '2026-12-05',
+      endDate: '2027-12-05',
       scheduleVisible: true,
       isHolidayOrLeave: false,
       locationStatus: 'IN_TOWN',
