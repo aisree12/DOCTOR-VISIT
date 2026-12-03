@@ -734,7 +734,7 @@
           const chamber=availability?.chamberStatus || doc.chamberStatus || 'NOT_CONFIRMED';
           const isSunday=new Date(selectedOperatingDate+'T00:00:00Z').getUTCDay()===0;
           const sundayOverride=Boolean(availability && availability.scheduleVisible && !availability.isHolidayOrLeave && availability.locationStatus!=='OUT_OF_STATION');
-          const hospitalClosed=isSunday && !doc.sundayWorking && !sundayOverride;
+          const hospitalClosed=(isSunday && !doc.sundayWorking && !sundayOverride) || String(availability?.blockedReason || '').toLowerCase().includes('clinic closed by receptionist');
           const consultation=doc.currentlyConsulting?'In Consultation':chamber==='IN_CHAMBER_ACTIVE'?'Available':chamber==='DELAYED'?'Delayed':chamber==='PAUSED_NOT_IN_CHAMBER'?'Not Available':'Not confirmed';
           const out=location==='OUT_OF_STATION';
           status.className='status-chip '+(hospitalClosed||out?'status-red':chamber==='DELAYED'?'status-orange':'status-green');
