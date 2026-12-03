@@ -453,7 +453,27 @@ fun DoctorDashboardScreen(
                                         }
                                     },
                                     onAvailableFromDateSelected = { availableAgainFromDate = it },
+                                    onResetRange = { start, end ->
+                                        onSetScheduleVisibility(
+                                            start,
+                                            end,
+                                            true,
+                                            false,
+                                            DoctorLocationStatus.IN_TOWN,
+                                            "Schedule reset by hospital"
+                                        )
+                                    },
                                     onPublish = {
+                                        availableAgainFromDate?.let { date ->
+                                            onSetScheduleVisibility(
+                                                date,
+                                                availabilityRangeEndDate(date),
+                                                true,
+                                                false,
+                                                DoctorLocationStatus.IN_TOWN,
+                                                "Doctor available from this date"
+                                            )
+                                        }
                                         selectedUnavailableDates.sorted().forEach { date ->
                                             onSetScheduleVisibility(
                                                 date,
@@ -462,16 +482,6 @@ fun DoctorDashboardScreen(
                                                 true,
                                                 DoctorLocationStatus.OUT_OF_STATION,
                                                 "Doctor unavailable"
-                                            )
-                                        }
-                                        availableAgainFromDate?.let { date ->
-                                            onSetScheduleVisibility(
-                                                date,
-                                                date,
-                                                true,
-                                                false,
-                                                DoctorLocationStatus.IN_TOWN,
-                                                "Doctor available from this date"
                                             )
                                         }
                                         selectedUnavailableDates = emptySet()
