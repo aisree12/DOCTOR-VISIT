@@ -363,6 +363,16 @@ fun DoctorDashboardScreen(
                                     },
                                     onAvailableFromDateSelected = { availableAgainFromDate = it },
                                     onPublish = {
+                                        availableAgainFromDate?.let { date ->
+                                            onSetScheduleVisibility(
+                                                date,
+                                                availabilityRangeEndDate(date),
+                                                true,
+                                                false,
+                                                DoctorLocationStatus.IN_TOWN,
+                                                "Doctor available from this date"
+                                            )
+                                        }
                                         selectedUnavailableDates.sorted().forEach { date ->
                                             onSetScheduleVisibility(
                                                 date,
@@ -371,16 +381,6 @@ fun DoctorDashboardScreen(
                                                 true,
                                                 DoctorLocationStatus.OUT_OF_STATION,
                                                 "Doctor unavailable"
-                                            )
-                                        }
-                                        availableAgainFromDate?.let { date ->
-                                            onSetScheduleVisibility(
-                                                date,
-                                                date,
-                                                true,
-                                                false,
-                                                DoctorLocationStatus.IN_TOWN,
-                                                "Doctor available from this date"
                                             )
                                         }
                                         selectedUnavailableDates = emptySet()
@@ -1301,6 +1301,23 @@ private fun FutureAvailabilityCard(
             }
         }
     }
+}
+
+private fun availabilityRangeEndDate(startDateIso: String): String {
+    val parts = startDateIso.split("-").mapNotNull { it.toIntOrNull() }
+    if (parts.size != 3) return startDateIso
+    val end = Calendar.getInstance().apply {
+        set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+        set(Calendar.MILLISECOND, 0)
+        add(Calendar.DAY_OF_YEAR, 365)
+    }
+    return String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
+        end.get(Calendar.YEAR),
+        end.get(Calendar.MONTH) + 1,
+        end.get(Calendar.DAY_OF_MONTH)
+    )
 }
 
 private fun formatEpochClock(epochMs: Long): String {
