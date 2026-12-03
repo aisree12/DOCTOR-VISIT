@@ -56,13 +56,25 @@ The existing `backend/wrangler.toml` remains the configuration for the currently
 
 ## Google Drive configuration per hospital
 
-Google Drive OAuth is configured on the Worker, never inside the APK. Each hospital must own or authorize its own Google Cloud OAuth client and set these Worker secrets/variables for its deployment:
+Google Drive OAuth is configured on the Worker, never inside the APK. Each hospital must own or authorize its own Google Cloud OAuth client. Do not reuse another hospital's OAuth client or refresh token.
 
-- `GOOGLE_OAUTH_CLIENT_ID`
-- `GOOGLE_OAUTH_CLIENT_SECRET` (secret)
-- `GOOGLE_OAUTH_REDIRECT_URI` (must point to that hospital Worker's `/api/oauth/google-drive/callback` endpoint)
+For a Worker named `doctor-appointment-clinic-a-api`, its callback URL is:
 
-The Worker uses the OAuth credentials configured in its own Cloudflare account and stores each clinic's encrypted refresh token in that Worker’s own D1 database. A successful `/api/health` response may still show `driveOAuthConfigured: false`; complete the Drive OAuth setup before promising automatic Drive backup for that hospital. Do not reuse another hospital's OAuth client secret or token.
+`https://doctor-appointment-clinic-a-api.<account-subdomain>.workers.dev/api/oauth/google-drive/callback`
+
+Use that exact callback URL in the Google Cloud OAuth client's **Authorized redirect URIs**. Then, from the hospital's `backend` deployment directory, set the three values on that hospital's Worker:
+
+```bash
+npx wrangler secret put GOOGLE_OAUTH_CLIENT_ID
+npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
+npx wrangler secret put GOOGLE_OAUTH_REDIRECT_URI
+```
+
+Paste the matching OAuth client ID, client secret, and exact callback URL when Wrangler prompts. Although the client ID and redirect URI are not confidential in the same way as the client secret, storing all three as Worker secrets keeps the setup consistent and avoids placing them in the APK or repository.
+
+After deployment, open `https://<that-hospital-worker>.workers.dev/api/health`. Continue only when `driveOAuthConfigured: true`, `securityConfigurationReady: true`, and `bootstrapSetupReady: true` are shown. Then sign in to that hospital's DOCTOR APPOINTMENT app as its administrator, open the Google Drive connection option, and authorize the hospital's own Google account.
+
+The Worker uses the OAuth credentials configured in its own Cloudflare account and stores the encrypted refresh token in that Worker’s own D1 database. A successful `/api/health` response may still show `driveOAuthConfigured: false`; automatic Drive backup is not ready until this is true and an actual connection succeeds. Never reuse another hospital's OAuth client secret or token.
 
 
 ## Patient booking links across hospital Workers
