@@ -74,12 +74,12 @@ The shared patient PWA accepts a validated `?api=https://...` parameter. When a 
 
 The automatic CI APK is a debug build and uses a temporary CI signing key. It is useful for build verification only; it is not the final distributable APK and must not be used for updates because the temporary key changes between runs.
 
-The repository now has a manual signed-release workflow at `.github/workflows/build-signed-release.yml`. It creates both a signed APK and AAB after these three GitHub Actions repository secrets are configured:
+The verified APK workflow at `.github/workflows/build-debug-apk.yml` now has an optional signed-release job. It creates both a signed APK and AAB after these three GitHub Actions repository secrets are configured:
 
 - `ANDROID_KEYSTORE_BASE64` — the base64-encoded permanent `.jks` keystore file
 - `ANDROID_KEYSTORE_PASSWORD` — keystore password
 - `ANDROID_KEY_PASSWORD` — private-key password
 
-The key alias must be `upload`. Add secrets in the repository's **Settings → Secrets and variables → Actions** page, then run **Actions → DOCTOR APPOINTMENT - Signed Release APK → Run workflow**.
+The key alias must be `upload`. Add secrets in the repository's **Settings → Secrets and variables → Actions** page, then run **Actions → DOCTOR APPOINTMENT - Build Live-Connected APK → Run workflow** and set **build_signed_release** to true.
 
 Use the original signing keystore if it exists; that is the only safe way to update an already-installed copy signed with that key. If the original key cannot be recovered, a new permanent key can be created only after the owner accepts that Android may refuse to install it over the existing app. Do not uninstall the current app or clear its data to work around a signature mismatch before preserving clinic records. Never commit the keystore or its passwords to the repository.
