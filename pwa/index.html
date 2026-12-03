@@ -576,7 +576,8 @@
         const b=document.createElement('button');
         b.type='button'; b.className='calendar-day'+(blocked?' blocked':'')+(!allowedDates.includes(iso)?' outside-window':'')+(iso===selectedOperatingDate?' selected':'')+(iso===today?' today':'');
         b.innerHTML='<b>'+d.getUTCDate()+'</b><small>'+d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'})+'</small>';
-        b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':' available'));
+        b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':allowedDates.includes(iso)?' available':' outside the today-and-tomorrow booking window'));
+        if (!allowedDates.includes(iso)) b.title='Booking is for today and tomorrow only, sir.';
         b.addEventListener('click',()=>{
           const [allowedToday, allowedTomorrow] = indiaTodayAndTomorrow();
           if (iso !== allowedToday && iso !== allowedTomorrow) {
