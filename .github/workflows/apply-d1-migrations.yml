@@ -40,9 +40,23 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           node --input-type=module <<'NODE'
+          const rawToken = process.env.CLOUDFLARE_API_TOKEN ?? '';
+          const token = rawToken.trim();
+          console.log('Token input diagnostics (secret value is never printed):', JSON.stringify({
+            present: rawToken.length > 0,
+            length: rawToken.length,
+            hasOuterWhitespace: rawToken !== token,
+            startsWithAccountTokenPrefix: token.startsWith('cfat_'),
+            startsWithUserTokenPrefix: token.startsWith('cfut_'),
+            startsWithBearerPrefix: token.toLowerCase().startsWith('bearer '),
+            containsInternalWhitespace: /\\s/.test(token)
+          }));
+          if (!token || token.toLowerCase().startsWith('bearer ') || /\\s/.test(token)) {
+            throw new Error('CLOUDFLARE_API_TOKEN is empty or has an unexpected format. Update the existing GitHub secret with the raw token only.');
+          }
           const base = `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/tokens/verify`;
           const response = await fetch(base, {
-            headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` }
+            headers: { Authorization: `Bearer ${token}` }
           });
           const body = await response.json();
           console.log(`Account token verification: HTTP ${response.status}`);
