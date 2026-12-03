@@ -96,10 +96,10 @@ jobs:
             throw new Error('Expected dedicated hospital D1 database ID not found.');
           }
           const files = fs.readdirSync('migrations').filter((name) => /^\d+_.+\.sql$/.test(name));
-          if (files.length !== 8) {
-            throw new Error('Expected 8 numbered migrations; found ' + files.length);
+          if (files.length !== 9) {
+            throw new Error('Expected 9 numbered migrations; found ' + files.length);
           }
-          console.log('Dedicated hospital D1 target verified; all 8 migration files are present.');
+          console.log('Dedicated hospital D1 target verified; all 9 migration files are present.');
           NODE
 
       - name: Apply migrations to dedicated hospital D1 only
