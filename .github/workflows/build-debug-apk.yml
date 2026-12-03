@@ -70,11 +70,11 @@ jobs:
           retention-days: 7
   build-signed-release:
     name: Build permanent-key signed release
-    if: github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.build_signed_release == 'true'
     runs-on: ubuntu-latest
     env:
       DOCTOR_VISIT_API_BASE_URL: https://doctor-appointments-api.shrishailpujeri369.workers.dev
-      KEYSTORE_PATH: ${{ runner.temp }}/doctor-appointment-upload.jks
+      KEYSTORE_PATH: ${{ github.workspace }}/doctor-appointment-upload.jks
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
