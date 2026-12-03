@@ -36,7 +36,7 @@ jobs:
 
   deploy-cloudflare:
     needs: [test-backend, test-android]
-    if: github.ref == 'refs/heads/main' && vars.ENABLE_CLOUDFLARE_DEPLOY == 'true'
+    if: false # Legacy deployment targets the retired database; use deploy-hospital-api.yml instead.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
