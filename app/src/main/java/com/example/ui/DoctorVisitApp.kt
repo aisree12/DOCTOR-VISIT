@@ -410,7 +410,7 @@ fun DoctorVisitApp(
                                             QrScannerScreen(
                                                 strings = strings,
                                                 pilotHospitalQrPayload = state.activeHospital?.qrPayload.orEmpty(),
-                                                onResolveQr = viewModel::resolveQrPayload,
+                                                onResolveQr = viewModel::resolveQrPayloadAsync,
                                                 onHospitalMatched = {
                                                     navController.navigate(PatientRoutes.BOOKING) {
                                                         popUpTo(PatientRoutes.HOME)
