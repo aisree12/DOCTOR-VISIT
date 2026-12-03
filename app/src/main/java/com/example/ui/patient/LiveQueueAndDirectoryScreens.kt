@@ -487,7 +487,7 @@ fun LiveQueueScreen(
 fun QrScannerScreen(
     strings: AppStrings,
     pilotHospitalQrPayload: String,
-    onResolveQr: (String) -> MainViewModel.QrResolutionResult,
+    onResolveQr: (String, (MainViewModel.QrResolutionResult, String?) -> Unit) -> Unit,
     onHospitalMatched: (Hospital) -> Unit,
     onBookingMatched: (Appointment) -> Unit,
     onBack: () -> Unit,
@@ -509,19 +509,25 @@ fun QrScannerScreen(
 
     var manualInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var resolvingQr by remember { mutableStateOf(false) }
 
     fun handleScanned(code: String) {
-        when (val res = onResolveQr(code)) {
-            is MainViewModel.QrResolutionResult.HospitalFound -> {
-                errorMessage = null
-                onHospitalMatched(res.hospital)
-            }
-            is MainViewModel.QrResolutionResult.BookingFound -> {
-                errorMessage = null
-                onBookingMatched(res.appointment)
-            }
-            MainViewModel.QrResolutionResult.Invalid -> {
-                errorMessage = strings.invalidQrMessage
+        if (resolvingQr) return
+        resolvingQr = true
+        onResolveQr(code) { result, serverError ->
+            resolvingQr = false
+            when (result) {
+                is MainViewModel.QrResolutionResult.HospitalFound -> {
+                    errorMessage = null
+                    onHospitalMatched(result.hospital)
+                }
+                is MainViewModel.QrResolutionResult.BookingFound -> {
+                    errorMessage = null
+                    onBookingMatched(result.appointment)
+                }
+                MainViewModel.QrResolutionResult.Invalid -> {
+                    errorMessage = serverError ?: strings.invalidQrMessage
+                }
             }
         }
     }
