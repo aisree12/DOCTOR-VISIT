@@ -80,6 +80,6 @@ The verified APK workflow at `.github/workflows/build-debug-apk.yml` now has an 
 - `ANDROID_KEYSTORE_PASSWORD` — keystore password
 - `ANDROID_KEY_PASSWORD` — private-key password
 
-The key alias must be `upload`. Add secrets in the repository's **Settings → Secrets and variables → Actions** page, then run **Actions → DOCTOR APPOINTMENT - Build Live-Connected APK → Run workflow** and set **build_signed_release** to true.
+The key alias must be `upload`. Add secrets in the repository's **Settings → Secrets and variables → Actions** page, then manually run **Actions → DOCTOR APPOINTMENT - Build Live-Connected APK → Run workflow**. The signed-release job runs only for a manual workflow run; normal pushes continue to build the debug verification APK only.
 
 Use the original signing keystore if it exists; that is the only safe way to update an already-installed copy signed with that key. If the original key cannot be recovered, a new permanent key can be created only after the owner accepts that Android may refuse to install it over the existing app. Do not uninstall the current app or clear its data to work around a signature mismatch before preserving clinic records. Never commit the keystore or its passwords to the repository.
