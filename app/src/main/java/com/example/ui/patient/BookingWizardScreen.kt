@@ -350,7 +350,7 @@ fun BookingWizardScreen(
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             val consultationLabel = when {
-                                                selectedDoctor.currentlyConsulting -> "In Consultation"
+                                                selectedDateIso == activeDateIso && selectedDoctor.currentlyConsulting -> "In Consultation"
                                                 displayedChamberStatus == ChamberStatus.IN_CHAMBER_ACTIVE -> "Available"
                                                 displayedChamberStatus == ChamberStatus.DELAYED -> "Delayed"
                                                 displayedChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER -> "Not Available"
