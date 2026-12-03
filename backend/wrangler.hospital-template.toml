@@ -1,0 +1,15 @@
+name = "doctor-appointment-HOSPITAL-SLUG-api"
+main = "src/worker.mjs"
+compatibility_date = "2025-10-01"
+
+[vars]
+# Replace with the shared patient PWA origin used by this hospital.
+APP_BASE_URL = "https://doctor-appointments-pwa.pages.dev"
+ALLOWED_ORIGINS = "https://doctor-appointments-pwa.pages.dev"
+D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "doctor-appointment-HOSPITAL-SLUG-db"
+database_id = "REPLACE_WITH_THIS_HOSPITALS_OWN_D1_DATABASE_ID"
+migrations_dir = "migrations"
