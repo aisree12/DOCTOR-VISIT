@@ -1390,6 +1390,7 @@ class Stage2ClinicRepository(
                 contactNumber = hospObj.optString("contact_number", existing?.contactNumber.orEmpty()),
                 upiId = hospObj.optString("upi_id", existing?.upiId.orEmpty()),
                 upiRecipientName = hospObj.optString("upi_recipient_name", existing?.upiRecipientName.orEmpty()),
+                upiQrPayload = hospObj.optString("upi_qr_payload", existing?.upiQrPayload.orEmpty()),
                 consultationFee = (hospObj.optLong("consultation_fee_paise", 30000) / 100L).toInt(),
                 defaultTokenAdvance = (hospObj.optLong("default_token_advance_paise", 10000) / 100L).toInt(),
                 googleDriveConnected = driveConn != null && driveConn.optString("status") == "CONNECTED",
