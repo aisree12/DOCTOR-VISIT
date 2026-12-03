@@ -45,6 +45,7 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
             ok: true,
             service: 'doctor-appointments-api',
             driveOAuthConfigured: isDriveOAuthConfigured(runtimeEnv),
+            singleHospitalMode: runtimeEnv.SINGLE_HOSPITAL_MODE === 'true',
             securityConfigurationReady: Boolean(runtimeEnv.SESSION_SIGNING_SECRET && runtimeEnv.DRIVE_TOKEN_ENCRYPTION_KEY),
             bootstrapSetupReady: Boolean(runtimeEnv.BOOTSTRAP_SETUP_SECRET && String(runtimeEnv.BOOTSTRAP_SETUP_SECRET).length >= 24),
             timestamp: new Date().toISOString()
