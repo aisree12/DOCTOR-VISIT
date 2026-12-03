@@ -23,7 +23,7 @@ test('PWA inline JavaScript and runtime config parse successfully and reflect DO
   const config = fs.readFileSync(new URL('../config.js', import.meta.url), 'utf8');
   assert.doesNotThrow(() => new vm.Script(config, { filename: 'pwa-config.js' }));
   const ownerHtml = fs.readFileSync(new URL('../owner.html', import.meta.url), 'utf8');
-  const ownerScripts = [...ownerHtml.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+  const ownerScripts = [...ownerHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
     .map(match => match[1].trim())
     .filter(Boolean);
   ownerScripts.forEach((source, index) => {
