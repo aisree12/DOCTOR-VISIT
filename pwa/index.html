@@ -241,6 +241,7 @@
             return candidate.origin;
           }
         } catch {}
+        return '';
       }
       return window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '';
     })();
