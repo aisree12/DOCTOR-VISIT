@@ -836,6 +836,15 @@ async function handleListPublicHospitals(request, url, db, env) {
       availByDoctor.set(row.doctor_id, row);
     }
   }
+  // For dates outside any published range, expose the latest earlier status.
+  // This keeps the PWA's date-specific fallback aligned with booking validation.
+  for (const doc of doctorsRes.results || []) {
+    if (availByDoctor.has(doc.id)) continue;
+    const previous = await db.prepare(
+      'SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND end_date < ? ORDER BY end_date DESC, updated_at DESC LIMIT 1'
+    ).bind(doc.hospital_id, doc.id, date).first();
+    if (previous) availByDoctor.set(doc.id, previous);
+  }
 
   const doctors = (doctorsRes.results || []).map((doc) => {
     const avail = availByDoctor.get(doc.id);
