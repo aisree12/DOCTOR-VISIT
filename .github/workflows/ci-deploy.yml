@@ -1,5 +1,9 @@
 name: DOCTOR APPOINTMENTS CI & Deploy
 
+concurrency:
+  group: doctor-appointment-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
