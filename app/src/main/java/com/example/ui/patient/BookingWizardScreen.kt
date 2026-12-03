@@ -129,6 +129,28 @@ fun BookingWizardScreen(
 
     val dateOptions = remember(activeDateIso) { buildUpcomingDates(activeDateIso) }
     var selectedDateIso by remember(activeDateIso) { mutableStateOf(activeDateIso) }
+    val selectedDateAvailability = selectedDoctor?.visibilityRanges?.firstOrNull {
+        selectedDateIso >= it.startDateIso && selectedDateIso <= it.endDateIso
+    }
+    val isSelectedDateSunday = remember(selectedDateIso) {
+        runCatching {
+            val parts = selectedDateIso.split("-").map { it.toInt() }
+            parts.size == 3 && Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+        }.getOrDefault(false)
+    }
+    val sundayDateOverride = selectedDateAvailability?.let {
+        it.scheduleVisible && !it.isHolidayOrLeave && it.locationStatus != DoctorLocationStatus.OUT_OF_STATION
+    } == true
+    val clinicClosedForSelectedDate = isSelectedDateSunday &&
+        selectedDoctor?.sundayWorking != true && !sundayDateOverride
+    val displayedLocationStatus = selectedDateAvailability?.locationStatus
+        ?: selectedDoctor?.futureLocationOverrides?.firstOrNull { it.dateIso == selectedDateIso }?.locationStatus
+        ?: selectedDoctor?.locationStatus ?: DoctorLocationStatus.NOT_CONFIRMED
+    val displayedChamberStatus = selectedDateAvailability?.chamberStatus
+        ?: selectedDoctor?.chamberStatus ?: ChamberStatus.NOT_CONFIRMED
     var selectedWindow by remember { mutableStateOf(ArrivalWindow.MORNING_LATE) }
 
     var patientName by remember { mutableStateOf("") }
@@ -310,28 +332,45 @@ fun BookingWizardScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
+                                    Surface(
+                                        color = if (clinicClosedForSelectedDate) BrassTint else SageTint,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = if (clinicClosedForSelectedDate) {
+                                                "Hospital: Closed — Sunday clinic holiday"
+                                            } else {
+                                                "Hospital: Open"
+                                            },
+                                            color = DeepTeal,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     DoctorStatusSummaryRow(
-                                        locationStatus = selectedDoctor.locationStatus,
-                                        chamberStatus = selectedDoctor.chamberStatus,
+                                        locationStatus = displayedLocationStatus,
+                                        chamberStatus = displayedChamberStatus,
                                         strings = strings
                                     )
                                 }
 
-                                if (!selectedDoctor.scheduleVisible) {
+                                if (selectedDateAvailability?.scheduleVisible == false || (selectedDateAvailability == null && !selectedDoctor.scheduleVisible)) {
                                     WarningBanner(message = strings.errScheduleVisibilityOff, isError = true)
                                 }
-                                if (selectedDoctor.isHolidayOrLeave) {
+                                if (selectedDateAvailability?.isHolidayOrLeave == true || (selectedDateAvailability == null && selectedDoctor.isHolidayOrLeave)) {
                                     WarningBanner(message = strings.errDoctorOnLeave, isError = true)
                                 }
-                                if (selectedDoctor.locationStatus == DoctorLocationStatus.OUT_OF_STATION &&
+                                if (displayedLocationStatus == DoctorLocationStatus.OUT_OF_STATION &&
                                     !selectedHospital.hospitalArrangementForOutOfStation
                                 ) {
                                     WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
                                 }
-                                if (selectedDoctor.chamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER) {
+                                if (displayedChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER) {
                                     WarningBanner(message = strings.pausedBookingWarning, isError = true)
                                 }
-                                if (selectedDoctor.chamberStatus == ChamberStatus.DELAYED) {
+                                if (displayedChamberStatus == ChamberStatus.DELAYED) {
                                     WarningBanner(message = strings.delayedNoticeBanner, isError = false)
                                 }
 
@@ -371,9 +410,7 @@ fun BookingWizardScreen(
                                         }
                                     }
 
-                                    val dateLocation = selectedDoctor.futureLocationOverrides
-                                        .firstOrNull { it.dateIso == selectedDateIso }
-                                        ?.locationStatus ?: selectedDoctor.locationStatus
+                                    val dateLocation = displayedLocationStatus
 
                                     if (dateLocation == DoctorLocationStatus.OUT_OF_STATION &&
                                         !selectedHospital.hospitalArrangementForOutOfStation
@@ -657,6 +694,7 @@ fun BookingWizardScreen(
                                     validationError = when (block) {
                                         BookingValidator.ValidationIssue.SCHEDULE_VISIBILITY_OFF -> strings.errScheduleVisibilityOff
                                         BookingValidator.ValidationIssue.DOCTOR_ON_LEAVE -> strings.errDoctorOnLeave
+                                        BookingValidator.ValidationIssue.CLINIC_CLOSED -> "Clinic is closed on Sundays."
                                         BookingValidator.ValidationIssue.DOCTOR_OUT_OF_STATION -> strings.errBookingBlockedOutOfStation
                                         BookingValidator.ValidationIssue.CHAMBER_PAUSED -> strings.errBookingBlockedPaused
                                         else -> null
@@ -709,6 +747,7 @@ fun BookingWizardScreen(
                                                     "SCHEDULE_VISIBILITY_OFF" -> strings.errScheduleVisibilityOff
                                                     "DOCTOR_ON_LEAVE" -> strings.errDoctorOnLeave
                                                     "DOCTOR_OUT_OF_STATION" -> strings.errBookingBlockedOutOfStation
+                                                    "CLINIC_SUNDAY_HOLIDAY" -> "Clinic is closed on Sundays."
                                                     "CHAMBER_PAUSED" -> strings.errBookingBlockedPaused
                                                     else -> err.message ?: strings.errBookingBlockedPaused
                                                 }
