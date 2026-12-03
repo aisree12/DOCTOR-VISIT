@@ -1018,6 +1018,11 @@ class DemoClinicRepository(
         if (_activeHospitalId.value.isBlank()) _activeHospitalId.value = hospital.id
     }
 
+    override suspend fun saveHospitalConfig(hospital: Hospital): Result<Unit> {
+        updateHospitalConfig(hospital)
+        return Result.success(Unit)
+    }
+
     override fun updateDoctorProfile(doctor: Doctor) {
         val current = _doctors.value
         _doctors.value = if (current.any { it.id == doctor.id }) {
