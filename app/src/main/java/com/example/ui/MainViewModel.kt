@@ -543,14 +543,16 @@ class MainViewModel(
 
     fun resolveQrPayloadAsync(payload: String, onResult: (QrResolutionResult, String?) -> Unit) {
         val local = resolveQrPayload(payload)
-        if (local !is QrResolutionResult.Invalid) {
+        if (local is QrResolutionResult.HospitalFound || !repository.backendConfigured) {
             onResult(local, null)
             return
         }
         viewModelScope.launch {
             repository.resolveStaffQr(payload).fold(
                 onSuccess = { onResult(QrResolutionResult.BookingFound(it), null) },
-                onFailure = { onResult(QrResolutionResult.Invalid, it.message ?: "Could not verify this appointment QR.") }
+                onFailure = { error ->
+                    onResult(QrResolutionResult.Invalid, error.message ?: "Could not verify this appointment QR.")
+                }
             )
         }
     }
