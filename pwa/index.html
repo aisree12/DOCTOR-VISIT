@@ -562,7 +562,7 @@
       if(!grid) return;
       grid.innerHTML='';
       const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-      for(let n=0;n<2;n++){
+      for(let n=0;n<35;n++){
         const d=new Date(today+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n);
         const iso=d.toISOString().slice(0,10);
         const blocked=dateIsBlocked(iso,doctorId,hospitalId);
@@ -571,14 +571,16 @@
         b.innerHTML='<b>'+d.getUTCDate()+'</b><small>'+d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'})+'</small>';
         b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':' available'));
         b.addEventListener('click',()=>{
-          if (iso > new Date(today+'T00:00:00Z').toISOString().slice(0,10) && n > 1) return;
+          const tomorrowDate = new Date(today+'T00:00:00Z');
+          tomorrowDate.setUTCDate(tomorrowDate.getUTCDate()+1);
+          const tomorrowIso = tomorrowDate.toISOString().slice(0,10);
+          if (iso !== today && iso !== tomorrowIso) {
+            document.getElementById('dateAvailabilityMessage').textContent='Booking is for today and tomorrow only, sir.';
+            return;
+          }
           if(blocked){
             const opens=nextOpenDates(doctorId,hospitalId,iso,3);
             document.getElementById('dateAvailabilityMessage').innerHTML='<div class="banner offline"><b>Doctor is Out of Station / unavailable on '+iso+'.</b><br/>Next available dates: '+(opens.length?opens.join(', '):'Please contact the clinic.')+'</div>';
-            return;
-          }
-          if (iso !== today && iso !== (() => { const x=new Date(today+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+1); return x.toISOString().slice(0,10); })()) {
-            document.getElementById('dateAvailabilityMessage').textContent='Booking is for today and tomorrow only, sir.';
             return;
           }
           selectedOperatingDate=iso;
@@ -857,6 +859,13 @@
         return;
       }
 
+      const todayIndia = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+      const tomorrowIndiaDate = new Date(todayIndia+'T00:00:00Z'); tomorrowIndiaDate.setUTCDate(tomorrowIndiaDate.getUTCDate()+1);
+      const tomorrowIndia = tomorrowIndiaDate.toISOString().slice(0,10);
+      if (selectedOperatingDate !== todayIndia && selectedOperatingDate !== tomorrowIndia) {
+        resultBox.innerHTML='<div class="banner offline">Booking is for today and tomorrow only, sir.</div>';
+        return;
+      }
       const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
       const hosp = hospitalsCache.find((h) => h.id === hospitalId);
       const doctor = doctorsCache.find((d) => d.hospitalId === hospitalId) || { id: 'doc_kulkarni_01' };
