@@ -9,6 +9,8 @@ test('PWA inline JavaScript and runtime config parse successfully and reflect DO
   assert.ok(!html.includes('id="windowSelect"'), 'patient arrival window selector must be removed');
   assert.ok(html.includes("new URLSearchParams(location.search).get('api')"), 'clinic PWA links must select the hospital-owned Worker');
   assert.ok(html.includes("url.searchParams.delete('owner')"), 'clinic QR links must not carry the owner-only mode');
+  assert.ok(html.includes("'doctor_appointments_offline_drafts:' + API_PARTITION"), 'patient offline drafts must be isolated by hospital Worker');
+  assert.ok(html.includes("'doctor_appointments_staff_session:' + API_PARTITION"), 'clinic sessions must be isolated by hospital Worker');
   assert.ok(
     html.includes('ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.'),
     'expected exact Kannada queue alert message in PWA'
