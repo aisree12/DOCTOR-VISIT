@@ -2,7 +2,7 @@
 
 ## Agreed deployment model
 
-- One common Android APK is intended for all hospitals.
+- One common Android APK is intended for all hospitals. It contains no hospital-specific Worker URL; on first launch, the hospital enters and verifies its own dedicated Worker address.
 - Each hospital owns a separate Cloudflare account, Worker, and D1 database.
 - A hospital's doctor and receptionist devices connect to that hospital's Worker.
 - Each hospital connects its own Google Drive/OAuth account for its records.
