@@ -31,18 +31,13 @@ Perform these steps while signed in to that hospital's own Cloudflare account.
 8. Open the deployed Worker URL plus `/api/health`. Continue only when it reports `ok: true`, `securityConfigurationReady: true`, and `bootstrapSetupReady: true`.
 9. Keep the Worker URL private to the clinic's setup workflow. The URL is an address, not an authentication credential; staff still must sign in and the Worker must enforce authorization.
 
-After step 9, The hospital Wrangler template enables `SINGLE_HOSPITAL_MODE = "true"`. This Worker can register exactly one clinic. It will refuse a second active invitation and refuse additional clinic registrations after the first clinic is created.
+After step 9, the hospital Wrangler template enables `SINGLE_HOSPITAL_MODE = "true"`. This Worker can register exactly one clinic. It will refuse a second active invitation and refuse additional clinic registrations after the first clinic is created.
 
-Then, Generate the clinic's one-time invitation code using the Worker URL and the `BOOTSTRAP_SETUP_SECRET` that was set for this hospital. Run this from a trusted owner computer; the secret must not be embedded in the APK or committed to GitHub:
+To issue the one-time invitation code, open the shared patient website's owner tool with this hospital's Worker URL:
 
-```bash
-curl --fail --silent --show-error -X POST "https://YOUR-HOSPITAL-WORKER.workers.dev/api/owner/registration-codes" \
-  -H "X-Bootstrap-Secret: YOUR_HOSPITAL_BOOTSTRAP_SETUP_SECRET" \
-  -H "Content-Type: application/json" \
-  -d '{"expiresInDays":7}'
-```
+`https://doctor-appointments-pwa.pages.dev/owner.html?api=https%3A%2F%2FYOUR-HOSPITAL-WORKER.workers.dev`
 
-Share only the returned `DAP-...` invitation code with the clinic's doctor/owner. It is shown once and expires after the selected period. The Worker permits only one active code at a time. The hospital's doctor and receptionist devices then use the same Worker URL in the APK.
+Enter that hospital's `BOOTSTRAP_SETUP_SECRET` in the owner tool and generate the code. The secret is sent directly to that Worker and is not stored in the page. Never put it in the APK or commit it to GitHub. Share only the returned `DAP-...` invitation code with the clinic's doctor/owner. It is shown once and expires after the selected period. The Worker permits only one active code at a time. The hospital's doctor and receptionist devices then use the same Worker URL in the APK.
 
 
 
@@ -51,12 +46,12 @@ Share only the returned `DAP-...` invitation code with the clinic's doctor/owner
 - Never point two hospitals at the same D1 database.
 - Never copy a production database ID or secret from another clinic's Wrangler configuration.
 - Never put credentials, OAuth client secrets, or signing secrets in the APK, source control, or a public document.
-- Never switch a device to another hospital server while unsent drafts or Drive uploads exist. The future app setup flow must first back up/export or explicitly resolve those items and must keep each server's local cache separate.
+- Each Android installation is bound to the Worker selected at first setup; there is no in-app server switch. Offline drafts, staff credentials, Drive upload queues, alerts, generated registers and receipts are namespaced by Worker. Do not clear app data when changing phones or reinstalling; first preserve any unsent items.
 - A separate Cloudflare account distributes each hospital's Worker/D1 usage. It does not make Cloudflare resources automatically provision themselves; each account owner must create and deploy their own resources.
 
 ## Current production protection
 
-The existing `backend/wrangler.toml` remains the configuration for the currently deployed service. Do not replace its database ID or deploy a hospital template over it. The current app continues to use its existing configured API URL until the dynamic server-selection milestone is completed and tested.
+The existing `backend/wrangler.toml` remains the configuration for the currently deployed service. Do not replace its database ID or deploy a hospital template over it. The Android app now verifies and saves a Worker URL on first launch. The shared patient PWA accepts the hospital Worker in its `api` query parameter, and newly registered clinics receive booking links and QR codes that retain their own Worker URL.
 
 
 ## Google Drive configuration per hospital
