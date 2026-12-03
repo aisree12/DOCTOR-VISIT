@@ -1346,6 +1346,41 @@ class Stage2ClinicRepository(
         _usageMetrics.value = localRepo.usageMetrics.value
     }
 
+    override suspend fun resolveStaffQr(payload: String): Result<Appointment> {
+        val session = activeSessionOrNull()
+            ?: return Result.failure(IllegalStateException("Please sign in as clinic staff before scanning patient appointments."))
+        if (session.role != UserRole.RECEPTIONIST && session.role != UserRole.ADMIN && session.role != UserRole.DOCTOR) {
+            return Result.failure(IllegalStateException("Your account is not allowed to verify patient appointment QR codes."))
+        }
+        if (!apiClient.isConfigured || !isOnline.value) {
+            return Result.failure(IllegalStateException("Connect to the hospital server to verify this appointment QR."))
+        }
+        val cleanPayload = payload.trim()
+        val token = if (cleanPayload.startsWith("DOCTORAPPOINTMENTS:BOOKING:") || cleanPayload.startsWith("DOCTORVISIT:BOOKING:")) cleanPayload.substringAfterLast(':') else cleanPayload
+        return apiClient.verifyStaffQr(session.token, token).fold(
+            onSuccess = { verified ->
+                if (!verified.optBoolean("valid", false)) {
+                    Result.failure(IllegalArgumentException(verified.optString("error", "Appointment QR is not valid.")))
+                } else {
+                    val date = verified.optString("operatingDate", activeDateIso.value)
+                    apiClient.fetchStaffDashboard(session.token, date).fold(
+                        onSuccess = { dashboard ->
+                            applyHospitalDashboardJson(dashboard)
+                            applyStaffDashboardCollections(dashboard)
+                            val id = verified.optString("appointmentId")
+                            val bookingRef = verified.optString("bookingRef")
+                            val appointment = appointments.value.firstOrNull { it.id == id || it.bookingRef.equals(bookingRef, true) }
+                            if (appointment == null) Result.failure(IllegalStateException("The server verified this QR, but the full appointment record could not be loaded. Refresh the queue and scan again."))
+                            else Result.success(appointment)
+                        },
+                        onFailure = { Result.failure(it) }
+                    )
+                }
+            },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
     override suspend fun refreshFromBackend() {
         if (!apiClient.isConfigured || !isOnline.value) return
         val sess = activeSessionOrNull()
