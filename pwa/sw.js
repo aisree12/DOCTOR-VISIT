@@ -1,4 +1,4 @@
-const CACHE_NAME = 'doctor-appointment-pwa-v8';
+const CACHE_NAME = 'doctor-appointment-pwa-v9';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/config.js', '/icons/doctor-visit.svg'];
 
 self.addEventListener('install', (event) => {
