@@ -873,7 +873,7 @@ private fun buildUpcomingDates(startDateIso: String): List<String> {
     return try {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val base = sdf.parse(startDateIso) ?: return listOf(startDateIso)
-        (0..2).map { offset ->
+        (0..1).map { offset ->
             val cal = Calendar.getInstance().apply {
                 time = base
                 add(Calendar.DAY_OF_MONTH, offset)
