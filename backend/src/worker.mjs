@@ -1783,7 +1783,7 @@ async function handleSetDoctorAvailability(request, db, env, session) {
   const locationStatus = String(body.locationStatus || 'NOT_CONFIRMED');
   const latestAvailability = await db.prepare(
     'SELECT chamber_status FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? ORDER BY updated_at DESC LIMIT 1'
-  ).bind(hospitalId, doctorId).first();
+  ).bind(session.hospital_id, doctorId).first();
   const chamberStatus = String(body.chamberStatus || (
     scheduleVisible === 1 && isHolidayOrLeave === 0
       ? latestAvailability?.chamber_status || 'NOT_CONFIRMED'
