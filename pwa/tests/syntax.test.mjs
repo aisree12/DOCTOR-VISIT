@@ -7,6 +7,8 @@ test('PWA inline JavaScript and runtime config parse successfully and reflect DO
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(html.includes('DOCTOR APPOINTMENT'), 'expected DOCTOR APPOINTMENT branding in PWA HTML');
   assert.ok(!html.includes('id="windowSelect"'), 'patient arrival window selector must be removed');
+  assert.ok(html.includes("new URLSearchParams(location.search).get('api')"), 'clinic PWA links must select the hospital-owned Worker');
+  assert.ok(html.includes("url.searchParams.delete('owner')"), 'clinic QR links must not carry the owner-only mode');
   assert.ok(
     html.includes('ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.'),
     'expected exact Kannada queue alert message in PWA'
