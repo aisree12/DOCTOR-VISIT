@@ -108,7 +108,7 @@ fun AdminScreen(
     driveConnectInfo: DriveConnectInfo? = null,
     onBack: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
-    onUpdateHospital: (Hospital) -> Unit,
+    onSaveHospital: (Hospital, (Result<Unit>) -> Unit) -> Unit,
     onUpdateDoctor: (Doctor) -> Unit,
     onToggleStaffPermission: (String, Boolean?, Boolean?, Boolean?) -> Unit,
     onGrantFullAuthority: (String, Boolean) -> Unit = { staffId, granted ->
@@ -138,6 +138,8 @@ fun AdminScreen(
     var qrUploadMessage by remember(hospital.id) { mutableStateOf("") }
     // Keep this clinic payment QR upload screen in the current live-connected APK build.
     var savedBanner by remember { mutableStateOf(false) }
+    var isSavingSettings by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf("") }
     val upiQrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
@@ -249,12 +251,15 @@ fun AdminScreen(
                     if (savedBanner) {
                         Surface(color = SageTint, shape = RoundedCornerShape(10.dp)) {
                             Text(
-                                text = "${strings.saveLabel} ✓",
+                                text = "Hospital settings saved and verified on the server ✓",
                                 color = MutedSage,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
+                    }
+                    if (saveError.isNotBlank()) {
+                        Text(saveError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
 
                     // Hospital & Branch Details
@@ -333,8 +338,11 @@ fun AdminScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Button(
                             onClick = {
-                                onUpdateHospital(
-                                    hospital.copy(
+                                if (!isSavingSettings) {
+                                    isSavingSettings = true
+                                    savedBanner = false
+                                    saveError = ""
+                                    val updatedHospital = hospital.copy(
                                         name = hospName.trim().ifBlank { hospital.name },
                                         branchPlace = branchPlace.trim().ifBlank { hospital.branchPlace },
                                         address = address.trim().ifBlank { hospital.address },
@@ -346,21 +354,27 @@ fun AdminScreen(
                                         upiQrPayload = upiQrPayload,
                                         retentionPolicyDays = (retentionText.toIntOrNull() ?: hospital.retentionPolicyDays).coerceAtLeast(30)
                                     )
-                                )
-                                onUpdateDoctor(
-                                    doctor.copy(
-                                        name = docName.trim().ifBlank { doctor.name },
-                                        speciality = docSpec.trim().ifBlank { doctor.speciality }
-                                    )
-                                )
-                                savedBanner = true
+                                    onSaveHospital(updatedHospital) { result ->
+                                        isSavingSettings = false
+                                        result.onSuccess {
+                                            onUpdateDoctor(doctor.copy(
+                                                name = docName.trim().ifBlank { doctor.name },
+                                                speciality = docSpec.trim().ifBlank { doctor.speciality }
+                                            ))
+                                            savedBanner = true
+                                        }.onFailure { error ->
+                                            saveError = error.message ?: "Could not save settings. Please try again."
+                                        }
+                                    }
+                                }
                             },
+                            enabled = !isSavingSettings,
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("admin_save_btn"),
                             colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                         ) {
                             Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.saveLabel)
+                            Text(if (isSavingSettings) "Saving to hospital server…" else strings.saveLabel)
                         }
                     }
 
