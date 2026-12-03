@@ -541,6 +541,20 @@ class MainViewModel(
         }
     }
 
+    fun resolveQrPayloadAsync(payload: String, onResult: (QrResolutionResult, String?) -> Unit) {
+        val local = resolveQrPayload(payload)
+        if (local !is QrResolutionResult.Invalid) {
+            onResult(local, null)
+            return
+        }
+        viewModelScope.launch {
+            repository.resolveStaffQr(payload).fold(
+                onSuccess = { onResult(QrResolutionResult.BookingFound(it), null) },
+                onFailure = { onResult(QrResolutionResult.Invalid, it.message ?: "Could not verify this appointment QR.") }
+            )
+        }
+    }
+
     fun resolveQrPayload(payload: String): QrResolutionResult {
         val trimmed = payload.trim()
         if (trimmed.isBlank()) return QrResolutionResult.Invalid
