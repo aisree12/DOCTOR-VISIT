@@ -4,8 +4,8 @@ main = "src/worker.mjs"
 compatibility_date = "2025-10-01"
 
 [vars]
-APP_BASE_URL = "https://doctor-appointments-pwa.pages.dev"
-ALLOWED_ORIGINS = "https://doctor-appointments-pwa.pages.dev"
+APP_BASE_URL = "https://doctor-appointments-pwa-bd4.pages.dev"
+ALLOWED_ORIGINS = "https://doctor-appointments-pwa-bd4.pages.dev,https://doctor-appointments-pwa.pages.dev,https://230ca879.doctor-appointments-pwa-bd4.pages.dev"
 SINGLE_HOSPITAL_MODE = "true"
 D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
 
