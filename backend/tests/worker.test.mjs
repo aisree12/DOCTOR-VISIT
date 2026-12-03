@@ -50,7 +50,7 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
-function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true } = {}) {
+function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
   const rolesMigration = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
@@ -69,9 +69,11 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   sqlite.exec(timerAlertsMigration);
   sqlite.exec(registrationCodesMigration);
   sqlite.exec(priorityReturnMigration);
-  sqlite.exec(testSeedSql);
-  // Booking-flow integration tests use an explicitly published active status for the pilot date.
-  sqlite.exec(`INSERT INTO doctor_availability (id, hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, break_active, break_minutes, delay_minutes, blocked_reason, updated_at) VALUES ('test_avail_vjp_20261201', 'hosp_vijayapura_01', 'doc_kulkarni_01', '2026-12-01', '2026-12-01', 'IN_TOWN', 'IN_CHAMBER_ACTIVE', 1, 0, 0, 0, 0, '', '2026-12-01T00:00:00Z')`);
+  if (seedClinics) {
+    sqlite.exec(testSeedSql);
+    // Booking-flow integration tests use an explicitly published active status for the pilot date.
+    sqlite.exec(`INSERT INTO doctor_availability (id, hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, break_active, break_minutes, delay_minutes, blocked_reason, updated_at) VALUES ('test_avail_vjp_20261201', 'hosp_vijayapura_01', 'doc_kulkarni_01', '2026-12-01', '2026-12-01', 'IN_TOWN', 'IN_CHAMBER_ACTIVE', 1, 0, 0, 0, 0, '', '2026-12-01T00:00:00Z')`);
+  }
 
   const env = {
     DB: createD1Adapter(sqlite),
@@ -80,6 +82,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
     ...(withBootstrapSecret ? { BOOTSTRAP_SETUP_SECRET: 'test-bootstrap-secret-with-32-characters' } : {}),
     ALLOWED_ORIGINS: 'https://doctorvisit.pages.dev',
     D1_SOFT_ROW_WARNING_THRESHOLD: '400000',
+    ...(singleHospitalMode ? { SINGLE_HOSPITAL_MODE: 'true' } : {}),
     ...(withGoogleOAuth
       ? {
           GOOGLE_OAUTH_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
@@ -175,6 +178,38 @@ test('Clinic registration consumes an invitation once and creates an isolated cl
   assert.equal(login.json.staff.hospitalId, registered.json.clinic.id);
 });
 
+
+test('Dedicated hospital Worker allows only one active invitation and one clinic', async () => {
+  const { callApi, sqlite } = setupTestEnv({ singleHospitalMode: true, seedClinics: false });
+  const issued = await callApi('POST', '/api/owner/registration-codes', {
+    body: { expiresInDays: 7 }
+  });
+  assert.equal(issued.status, 201);
+
+  const duplicateInvite = await callApi('POST', '/api/owner/registration-codes', {
+    body: { expiresInDays: 7 }
+  });
+  assert.equal(duplicateInvite.status, 409);
+
+  const registered = await callApi('POST', '/api/auth/register-clinic', {
+    body: {
+      code: issued.json.code,
+      clinicName: 'Dedicated Clinic',
+      branchPlace: 'Vijayapura',
+      contactNumber: '+91 9876543210',
+      username: 'dedicated_admin',
+      fullName: 'Dr Dedicated',
+      password: 'ClinicPassword#2026'
+    }
+  });
+  assert.equal(registered.status, 201);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM hospitals').get().total, 1);
+
+  const secondInvite = await callApi('POST', '/api/owner/registration-codes', {
+    body: { expiresInDays: 7 }
+  });
+  assert.equal(secondInvite.status, 409);
+});
 
 test('Public directory does not infer location or chamber status when no status has been published', async () => {
   const { callApi } = setupTestEnv();
