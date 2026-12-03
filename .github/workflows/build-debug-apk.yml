@@ -1,4 +1,4 @@
-name: DOCTOR VISIT - Build Live-Connected APK
+name: DOCTOR APPOINTMENT - Build Live-Connected APK
 
 on:
   push:
