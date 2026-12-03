@@ -184,5 +184,6 @@ interface ClinicRepository {
     suspend fun refreshUsageMetrics()
     suspend fun refreshFromBackend()
     suspend fun resolveStaffQr(payload: String): Result<Appointment>
+    suspend fun confirmStaffQrArrival(payload: String): Result<String>
 }
 
