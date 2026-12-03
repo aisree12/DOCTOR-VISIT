@@ -701,7 +701,8 @@ async function createSession(db, { staffId, hospitalId, roleCode }) {
   const tokenHash = await sha256Hex(rawToken);
   const sessionId = `sess_${randomHex(8)}`;
   const now = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+  // Remember staff sessions across app restarts; explicit Sign Out revokes the token.
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
   await db
     .prepare(
