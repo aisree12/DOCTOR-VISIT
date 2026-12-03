@@ -362,9 +362,7 @@ fun BookingWizardScreen(
                                 if (selectedDateAvailability?.isHolidayOrLeave == true || (selectedDateAvailability == null && selectedDoctor.isHolidayOrLeave)) {
                                     WarningBanner(message = strings.errDoctorOnLeave, isError = true)
                                 }
-                                if (displayedLocationStatus == DoctorLocationStatus.OUT_OF_STATION &&
-                                    !selectedHospital.hospitalArrangementForOutOfStation
-                                ) {
+                                if (displayedLocationStatus == DoctorLocationStatus.OUT_OF_STATION) {
                                     WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
                                 }
                                 if (displayedChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER) {
@@ -412,9 +410,7 @@ fun BookingWizardScreen(
 
                                     val dateLocation = displayedLocationStatus
 
-                                    if (dateLocation == DoctorLocationStatus.OUT_OF_STATION &&
-                                        !selectedHospital.hospitalArrangementForOutOfStation
-                                    ) {
+                                    if (dateLocation == DoctorLocationStatus.OUT_OF_STATION) {
                                         Spacer(modifier = Modifier.height(10.dp))
                                         WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
                                     }
