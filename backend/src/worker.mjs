@@ -401,7 +401,11 @@ async function handleRegisterClinic(request, db, env) {
   const locationId = `loc_${randomHex(10)}`;
   const staffId = `staff_${randomHex(10)}`;
   const now = new Date().toISOString();
-  const bookingLink = `pending-${hospitalId}`;
+  const appBaseUrl = String(env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
+  const workerBaseUrl = new URL(request.url).origin;
+  const bookingLink = appBaseUrl
+    ? `${appBaseUrl}/?api=${encodeURIComponent(workerBaseUrl)}&hospital=${encodeURIComponent(hospitalId)}`
+    : `pending-${hospitalId}`;
   const qrPayload = `DOCTORAPPOINTMENTS:HOSPITAL:${hospitalId}`;
   const { hash, salt } = await hashPassword(password);
 
