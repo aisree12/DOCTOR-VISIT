@@ -117,6 +117,20 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
 
 
 
+test('Health endpoint identifies a dedicated single-hospital Worker', async () => {
+  const shared = setupTestEnv({ seedClinics: false });
+  const dedicated = setupTestEnv({ singleHospitalMode: true, seedClinics: false });
+
+  const sharedHealth = await shared.callApi('GET', '/api/health');
+  const dedicatedHealth = await dedicated.callApi('GET', '/api/health');
+
+  assert.equal(sharedHealth.status, 200);
+  assert.equal(sharedHealth.json.ok, true);
+  assert.equal(sharedHealth.json.singleHospitalMode, false);
+  assert.equal(dedicatedHealth.status, 200);
+  assert.equal(dedicatedHealth.json.singleHospitalMode, true);
+});
+
 test('Clinic registration codes require the private owner authorization header', async () => {
   const { callApi } = setupTestEnv();
   const denied = await callApi('POST', '/api/owner/registration-codes', {
