@@ -221,6 +221,11 @@ object BookingValidator {
         if (isSunday && !doctor.sundayWorking && !sundayDateOverride && !isStaffOverride) {
             return ValidationIssue.CLINIC_CLOSED
         }
+        if (matchingRange?.blockedReason?.contains("Clinic closed by receptionist", ignoreCase = true) == true &&
+            !isStaffOverride
+        ) {
+            return ValidationIssue.CLINIC_CLOSED
+        }
         if (matchingRange == null && !doctor.scheduleVisible && !isStaffOverride) {
             return ValidationIssue.SCHEDULE_VISIBILITY_OFF
         }
