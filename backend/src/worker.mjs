@@ -1781,15 +1781,21 @@ async function handleSetDoctorAvailability(request, db, env, session) {
   const scheduleVisible = body.scheduleVisible !== false ? 1 : 0;
   const isHolidayOrLeave = Boolean(body.isHolidayOrLeave) ? 1 : 0;
   const locationStatus = String(body.locationStatus || 'NOT_CONFIRMED');
-  const latestAvailability = await db.prepare(
-    'SELECT chamber_status FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? ORDER BY updated_at DESC LIMIT 1'
-  ).bind(session.hospital_id, doctorId).first();
-  const chamberStatus = String(body.chamberStatus || (
-    scheduleVisible === 1 && isHolidayOrLeave === 0
-      ? latestAvailability?.chamber_status || 'NOT_CONFIRMED'
-      : 'NOT_CONFIRMED'
-  ));
   const blockedReason = String(body.blockedReason || '').trim();
+  const todayIso = indiaOperatingDate();
+  const latestAvailability = await db.prepare(
+    'SELECT chamber_status FROM doctor_availability ' +
+    'WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date <= ? ' +
+    'ORDER BY operating_date DESC, updated_at DESC LIMIT 1'
+  ).bind(session.hospital_id, doctorId, todayIso, todayIso).first();
+  const chamberStatus = String(body.chamberStatus || (
+    scheduleVisible === 1 && isHolidayOrLeave === 0 && locationStatus === 'IN_TOWN' &&
+    blockedReason === 'Doctor available from this date'
+      ? 'IN_CHAMBER_ACTIVE'
+      : scheduleVisible === 1 && isHolidayOrLeave === 0
+        ? latestAvailability?.chamber_status || 'NOT_CONFIRMED'
+        : 'NOT_CONFIRMED'
+  ));
 
   if (!doctorId || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
     return jsonResponse({ error: 'Valid doctorId, startDate, and endDate required' }, 400, request, env);
