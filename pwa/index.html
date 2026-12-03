@@ -544,10 +544,14 @@
       const hasWeeklySundaySession = Boolean(doctor && doctor.sundayWorking);
       const sundayDateOverride = Boolean(a && a.scheduleVisible && !a.isHolidayOrLeave && String(a.blockedReason || '').includes('Receptionist marked Sunday as working'));
       if (isSunday && !hasWeeklySundaySession && !sundayDateOverride) return true;
-      const location = a?.locationStatus || doctor?.locationStatus || 'NOT_CONFIRMED';
-      const chamber = a?.chamberStatus || doctor?.chamberStatus || 'NOT_CONFIRMED';
+      // Only a range that actually covers this selected date may block it.
+      // Do not carry today's/future announcement status into an unrelated date.
+      if (!a) return false;
+      const location = a.locationStatus || 'NOT_CONFIRMED';
+      const chamber = a.chamberStatus || 'NOT_CONFIRMED';
       return location === 'OUT_OF_STATION' ||
-        Boolean(a && (a.isHolidayOrLeave || !a.scheduleVisible)) ||
+        a.isHolidayOrLeave ||
+        !a.scheduleVisible ||
         chamber === 'NOT_CONFIRMED' ||
         chamber === 'PAUSED_NOT_IN_CHAMBER';
     }
