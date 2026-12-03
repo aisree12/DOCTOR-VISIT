@@ -826,3 +826,120 @@ test('Consultation timer, active consultation lock, next-3 Kannada alerts, dedup
   assert.equal(editTiming.json.booking.queueNumber, 2);
   assert.equal(editTiming.json.booking.issuedTimingLabel, '10:15 AM (Hospital Issued)');
 });
+
+
+test('Two independent hospital Workers use separate Google OAuth clients and Drive token stores', async () => {
+  const oauthRequests = [];
+  const isolatedGoogleFetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.includes('oauth2.googleapis.com/token') && String(init.body).includes('authorization_code')) {
+      const params = new URLSearchParams(String(init.body));
+      oauthRequests.push({
+        clientId: params.get('client_id'),
+        redirectUri: params.get('redirect_uri')
+      });
+      const suffix = params.get('client_id').split('.')[0];
+      return new Response(JSON.stringify({
+        access_token: `access_${suffix}`,
+        refresh_token: `refresh_${suffix}`
+      }), { status: 200 });
+    }
+    if (target.includes('oauth2.googleapis.com/userinfo')) {
+      const access = String(init.headers?.Authorization || '').replace('Bearer ', '');
+      return new Response(JSON.stringify({ email: `${access}@hospital-drive.test` }), { status: 200 });
+    }
+    if (target.includes('oauth2.googleapis.com/token') && String(init.body).includes('refresh_token')) {
+      return new Response(JSON.stringify({ access_token: 'refreshed_access' }), { status: 200 });
+    }
+    if (target.includes('drive/v3/files') && (!init.method || init.method === 'GET')) {
+      return new Response(JSON.stringify({ files: [] }), { status: 200 });
+    }
+    if (target.includes('drive/v3/files') && init.method === 'POST') {
+      const folder = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ id: `folder_${folder.name}` }), { status: 200 });
+    }
+    return new Response('{}', { status: 200 });
+  };
+
+  const hospitalA = setupTestEnv({ fetchImpl: isolatedGoogleFetch });
+  const hospitalB = setupTestEnv({ fetchImpl: isolatedGoogleFetch });
+
+  // Each deployed Worker has its own environment and its own D1 binding.
+  Object.assign(hospitalA.env, {
+    GOOGLE_OAUTH_CLIENT_ID: 'hospital-a.apps.googleusercontent.com',
+    GOOGLE_OAUTH_CLIENT_SECRET: 'hospital-a-client-secret',
+    GOOGLE_OAUTH_REDIRECT_URI: 'https://hospital-a-api.test/api/oauth/google-drive/callback',
+    SESSION_SIGNING_SECRET: 'hospital-a-session-signing-secret-32-bytes',
+    DRIVE_TOKEN_ENCRYPTION_KEY: 'hospital-a-drive-encryption-key-32bytes'
+  });
+  Object.assign(hospitalB.env, {
+    GOOGLE_OAUTH_CLIENT_ID: 'hospital-b.apps.googleusercontent.com',
+    GOOGLE_OAUTH_CLIENT_SECRET: 'hospital-b-client-secret',
+    GOOGLE_OAUTH_REDIRECT_URI: 'https://hospital-b-api.test/api/oauth/google-drive/callback',
+    SESSION_SIGNING_SECRET: 'hospital-b-session-signing-secret-32-bytes',
+    DRIVE_TOKEN_ENCRYPTION_KEY: 'hospital-b-drive-encryption-key-32bytes'
+  });
+
+  async function connectOwnDrive(env, label) {
+    const claim = await env.callApi('POST', '/api/auth/bootstrap-admin', {
+      body: {
+        hospitalId: 'hosp_vijayapura_01',
+        username: `admin_${label}`,
+        fullName: `Admin ${label}`,
+        password: 'StrongPassword#2026'
+      }
+    });
+    assert.equal(claim.status, 201);
+
+    const connect = await env.callApi('GET', '/api/admin/drive/connect-url', { token: claim.json.token });
+    assert.equal(connect.status, 200);
+    assert.equal(connect.json.configured, true);
+    const authUrl = new URL(connect.json.authUrl);
+    const state = authUrl.searchParams.get('state');
+    assert.ok(state);
+
+    const callback = await env.callApi(
+      'GET',
+      `/api/oauth/google-drive/callback?code=auth_code_${label}&state=${encodeURIComponent(state)}`
+    );
+    assert.equal(callback.status, 200);
+    return env.sqlite.prepare(
+      'SELECT google_email, encrypted_refresh_token FROM hospital_drive_connections WHERE hospital_id = ?'
+    ).get('hosp_vijayapura_01');
+  }
+
+  const driveA = await connectOwnDrive(hospitalA, 'a');
+  const driveB = await connectOwnDrive(hospitalB, 'b');
+
+  assert.equal(driveA.google_email, 'access_hospital-a@hospital-drive.test');
+  assert.equal(driveB.google_email, 'access_hospital-b@hospital-drive.test');
+  assert.notEqual(driveA.encrypted_refresh_token, driveB.encrypted_refresh_token);
+  assert.deepEqual(
+    oauthRequests.map((request) => request.clientId).sort(),
+    ['hospital-a.apps.googleusercontent.com', 'hospital-b.apps.googleusercontent.com']
+  );
+  assert.deepEqual(
+    oauthRequests.map((request) => request.redirectUri).sort(),
+    [
+      'https://hospital-a-api.test/api/oauth/google-drive/callback',
+      'https://hospital-b-api.test/api/oauth/google-drive/callback'
+    ]
+  );
+
+  // A signed OAuth state from one Worker must not be accepted by the other Worker.
+  const connectA = await hospitalA.callApi('GET', '/api/admin/drive/connect-url', {
+    token: (await hospitalA.callApi('POST', '/api/auth/login', {
+      body: {
+        hospitalId: 'hosp_vijayapura_01',
+        username: 'admin_a',
+        password: 'StrongPassword#2026'
+      }
+    })).json.token
+  });
+  const stateFromA = new URL(connectA.json.authUrl).searchParams.get('state');
+  const crossWorkerCallback = await hospitalB.callApi(
+    'GET',
+    `/api/oauth/google-drive/callback?code=cross_worker_code&state=${encodeURIComponent(stateFromA)}`
+  );
+  assert.equal(crossWorkerCallback.status, 400);
+});
