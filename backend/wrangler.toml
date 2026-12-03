@@ -1,15 +1,15 @@
-name = "doctor-appointments-api"
+name = "doctor-appointment-hospital-api"
 main = "src/worker.mjs"
 compatibility_date = "2025-10-01"
 
 [vars]
-# Non-secret runtime configuration. Set sensitive secrets via `wrangler secret put`.
 APP_BASE_URL = "https://doctor-appointments-pwa.pages.dev"
 ALLOWED_ORIGINS = "https://doctor-appointments-pwa.pages.dev"
+SINGLE_HOSPITAL_MODE = "true"
 D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "doctor-appointments-db"
-database_id = "248d8412-18cd-4ec5-83de-5da686450ed9"
+database_name = "doctor-appointment-hospital-db"
+database_id = "854a7332-c1ee-403a-b1d5-dab992508fbc"
 migrations_dir = "migrations"
