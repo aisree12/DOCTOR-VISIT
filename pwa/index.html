@@ -544,6 +544,8 @@
     }
     function dateIsBlocked(date, doctorId, hospitalId) {
       const a = availabilityForDate(date, doctorId, hospitalId);
+      const isSunday = new Date(date + 'T00:00:00Z').getUTCDay() === 0;
+      if (isSunday && (!a || !a.scheduleVisible || a.isHolidayOrLeave || a.locationStatus === 'OUT_OF_STATION')) return true;
       return !!a && (a.locationStatus === 'OUT_OF_STATION' || a.isHolidayOrLeave || !a.scheduleVisible);
     }
     function nextOpenDates(doctorId, hospitalId, fromDate, limit=3) {
@@ -585,7 +587,20 @@
         grid.appendChild(b);
       }
       document.getElementById('operatingDate').value=selectedOperatingDate;
-      if(!document.getElementById('dateAvailabilityMessage').textContent) document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: '+selectedOperatingDate;
+      const selectedBlocked = dateIsBlocked(selectedOperatingDate, doctorId, hospitalId);
+      const bookButton = document.getElementById('bookBtn');
+      if (bookButton) {
+        bookButton.disabled = selectedBlocked;
+        bookButton.title = selectedBlocked ? 'Appointments are closed for this date.' : '';
+      }
+      if (selectedBlocked) {
+        const sunday = new Date(selectedOperatingDate + 'T00:00:00Z').getUTCDay() === 0;
+        document.getElementById('dateAvailabilityMessage').textContent = sunday
+          ? 'Clinic holiday — Sundays are closed unless the receptionist marks this date as a working day.'
+          : 'Doctor is unavailable on ' + selectedOperatingDate + '. Please choose another date.';
+      } else if(!document.getElementById('dateAvailabilityMessage').textContent) {
+        document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: '+selectedOperatingDate;
+      }
     }
     async function renderClinicQr() {
       const hospitalId=document.getElementById('hospitalSelect').value;
