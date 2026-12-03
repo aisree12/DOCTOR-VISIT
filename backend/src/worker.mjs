@@ -361,7 +361,7 @@ async function handleCreateRegistrationCode(request, db, env) {
   }
   const body = await parseJson(request);
   const expiresInDays = Math.min(30, Math.max(1, Number(body.expiresInDays || 7)));
-  const code = `DAP-${randomToken(9).replace(/[-_]/g, '').toUpperCase()}`;
+  const code = `DAP-${randomHex(8).toUpperCase()}`;
   const codeHash = await sha256Hex(code);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
