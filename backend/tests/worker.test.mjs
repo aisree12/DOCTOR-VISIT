@@ -844,7 +844,7 @@ test('Two independent hospital Workers use separate Google OAuth clients and Dri
         refresh_token: `refresh_${suffix}`
       }), { status: 200 });
     }
-    if (target.includes('oauth2.googleapis.com/userinfo')) {
+    if (target.includes('googleapis.com/oauth2/v2/userinfo')) {
       const access = String(init.headers?.Authorization || '').replace('Bearer ', '');
       return new Response(JSON.stringify({ email: `${access}@hospital-drive.test` }), { status: 200 });
     }
