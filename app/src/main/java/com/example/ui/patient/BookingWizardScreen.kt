@@ -142,7 +142,7 @@ fun BookingWizardScreen(
         }.getOrDefault(false)
     }
     val sundayDateOverride = selectedDateAvailability?.let {
-        it.scheduleVisible && !it.isHolidayOrLeave && it.locationStatus != DoctorLocationStatus.OUT_OF_STATION
+        it.scheduleVisible && !it.isHolidayOrLeave && (it.locationStatus != DoctorLocationStatus.OUT_OF_STATION || it.blockedReason.contains("Receptionist marked Sunday as working", ignoreCase = true))
     } == true
     val clinicClosedForSelectedDate = (isSelectedDateSunday &&
         selectedDoctor?.sundayWorking != true && !sundayDateOverride) ||
