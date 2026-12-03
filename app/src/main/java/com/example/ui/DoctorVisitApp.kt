@@ -597,7 +597,10 @@ fun DoctorVisitApp(
                                                             state.activeDateIso,
                                                             true,
                                                             false,
-                                                            DoctorLocationStatus.IN_TOWN,
+                                                            state.activeDoctor?.futureLocationOverrides
+                                                                ?.firstOrNull { it.dateIso == state.activeDateIso }?.locationStatus
+                                                                ?: state.activeDoctor?.locationStatus
+                                                                ?: DoctorLocationStatus.NOT_CONFIRMED,
                                                             "Receptionist marked Sunday as working",
                                                             UserRole.RECEPTIONIST
                                                         )
