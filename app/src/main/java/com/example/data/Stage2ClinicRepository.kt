@@ -1446,7 +1446,8 @@ class Stage2ClinicRepository(
                 breakMinutes = item.optInt("breakMinutes", 0).coerceAtLeast(0),
                 delayMinutes = item.optInt("delayMinutes", 0).coerceAtLeast(0),
                 visibilityRanges = rangesByDoctor[id].orEmpty(),
-                sundayWorking = item.optBoolean("sundayWorking", false)
+                sundayWorking = item.optBoolean("sundayWorking", false),
+                currentlyConsulting = item.optBoolean("currentlyConsulting", false)
             )
         }
         localRepo.replacePublicDirectory(parsedHospitals, parsedDoctors)
