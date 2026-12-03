@@ -52,15 +52,15 @@ function createD1Adapter(sqliteDb) {
 
 function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true } = {}) {
   const sqlite = new DatabaseSync(':memory:');
-  const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
-  const rolesMigration = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
-  const testSeedSql = fs.readFileSync(path.resolve('backend/tests/fixtures/seed_test_clinics.sql'), 'utf8');
-  const chamberStatusMigration = fs.readFileSync(path.resolve('backend/migrations/0003_explicit_unconfirmed_chamber_status.sql'), 'utf8');
-  const consultationSessionsMigration = fs.readFileSync(path.resolve('backend/migrations/0004_clinic_consultation_sessions.sql'), 'utf8');
-  const hospitalUpiQrMigration = fs.readFileSync(path.resolve('backend/migrations/0005_hospital_upi_qr.sql'), 'utf8');
-  const timerAlertsMigration = fs.readFileSync(path.resolve('backend/migrations/0006_appointments_timer_alerts.sql'), 'utf8');
-  const registrationCodesMigration = fs.readFileSync(path.resolve('backend/migrations/0007_clinic_registration_codes.sql'), 'utf8');
-  const priorityReturnMigration = fs.readFileSync(path.resolve('backend/migrations/0008_priority_return_queue.sql'), 'utf8');
+  const schemaSql = fs.readFileSync(path.resolve('migrations/0001_initial_schema.sql'), 'utf8');
+  const rolesMigration = fs.readFileSync(path.resolve('migrations/0002_seed_pilot_clinic.sql'), 'utf8');
+  const testSeedSql = fs.readFileSync(path.resolve('tests/fixtures/seed_test_clinics.sql'), 'utf8');
+  const chamberStatusMigration = fs.readFileSync(path.resolve('migrations/0003_explicit_unconfirmed_chamber_status.sql'), 'utf8');
+  const consultationSessionsMigration = fs.readFileSync(path.resolve('migrations/0004_clinic_consultation_sessions.sql'), 'utf8');
+  const hospitalUpiQrMigration = fs.readFileSync(path.resolve('migrations/0005_hospital_upi_qr.sql'), 'utf8');
+  const timerAlertsMigration = fs.readFileSync(path.resolve('migrations/0006_appointments_timer_alerts.sql'), 'utf8');
+  const registrationCodesMigration = fs.readFileSync(path.resolve('migrations/0007_clinic_registration_codes.sql'), 'utf8');
+  const priorityReturnMigration = fs.readFileSync(path.resolve('migrations/0008_priority_return_queue.sql'), 'utf8');
   sqlite.exec(schemaSql);
   sqlite.exec(rolesMigration);
   sqlite.exec(chamberStatusMigration);
