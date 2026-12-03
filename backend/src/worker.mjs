@@ -910,9 +910,12 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     Number(doctor.avg_consult_minutes || 12)
   );
   if (!selectedSession) {
+    const sundayHoliday = operatingDayOfWeek(operatingDate) === 0;
     return jsonResponse({
-      error: 'NO_SESSIONS_AVAILABLE',
-      message: 'The clinic has no configured consultation session remaining for this date.'
+      error: sundayHoliday ? 'CLINIC_SUNDAY_HOLIDAY' : 'NO_SESSIONS_AVAILABLE',
+      message: sundayHoliday
+        ? 'The clinic is closed on Sundays unless the receptionist marks this date as a working day.'
+        : 'The clinic has no configured consultation session remaining for this date.'
     }, 409, request, env);
   }
   const sessionId = String(selectedSession.id);
