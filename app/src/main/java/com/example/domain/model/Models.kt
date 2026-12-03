@@ -107,7 +107,10 @@ data class ScheduleVisibilityRange(
     val endDateIso: String,
     val scheduleVisible: Boolean,
     val isHolidayOrLeave: Boolean = false,
-    val blockedReason: String = ""
+    val blockedReason: String = "",
+    val locationStatus: DoctorLocationStatus = DoctorLocationStatus.NOT_CONFIRMED,
+    val chamberStatus: ChamberStatus = ChamberStatus.NOT_CONFIRMED,
+    val delayMinutes: Int = 0
 )
 
 data class Hospital(
@@ -153,7 +156,8 @@ data class Doctor(
     val isHolidayOrLeave: Boolean = false,
     val blockedReason: String = "",
     val futureLocationOverrides: List<FutureDateStatus> = emptyList(),
-    val visibilityRanges: List<ScheduleVisibilityRange> = emptyList()
+    val visibilityRanges: List<ScheduleVisibilityRange> = emptyList(),
+    val sundayWorking: Boolean = false
 )
 
 data class StaffMember(
