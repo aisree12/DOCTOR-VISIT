@@ -773,6 +773,44 @@ class Stage2ClinicRepository(
         }
     }
 
+    override suspend fun saveHospitalConfig(hospital: Hospital): Result<Unit> {
+        val session = activeSessionOrNull()
+            ?: return Result.failure(IllegalStateException("Please sign in to the clinic administrator account again."))
+        if (!apiClient.isConfigured) return Result.failure(IllegalStateException("Hospital server is not configured on this device."))
+        if (!isOnline.value) return Result.failure(IllegalStateException("Internet connection is unavailable. Settings were not synced."))
+        if (session.role != UserRole.ADMIN) return Result.failure(IllegalStateException("Only the clinic administrator can save hospital payment settings."))
+
+        return apiClient.updateHospitalSettings(
+            token = session.token,
+            name = hospital.name,
+            branchPlace = hospital.branchPlace,
+            address = hospital.address,
+            contactNumber = hospital.contactNumber,
+            upiId = hospital.upiId,
+            upiRecipientName = hospital.upiRecipientName,
+            upiQrPayload = hospital.upiQrPayload,
+            consultationFeeRupees = hospital.consultationFee,
+            defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
+            retentionPolicyDays = hospital.retentionPolicyDays
+        ).fold(
+            onSuccess = {
+                apiClient.fetchStaffDashboard(session.token, activeDateIso.value).fold(
+                    onSuccess = { saved ->
+                        applyHospitalDashboardJson(saved)
+                        val synced = hospitals.value.firstOrNull { it.id == hospital.id }
+                        if (synced == null || synced.upiId != hospital.upiId ||
+                            synced.upiRecipientName != hospital.upiRecipientName ||
+                            synced.upiQrPayload != hospital.upiQrPayload
+                        ) Result.failure(IllegalStateException("Server accepted the update, but verification did not match. Please refresh and try again."))
+                        else Result.success(Unit)
+                    },
+                    onFailure = { error -> Result.failure(IllegalStateException("Settings were sent, but the server could not confirm them: " + error.message, error)) }
+                )
+            },
+            onFailure = { error -> Result.failure(error) }
+        )
+    }
+
     override fun updateDoctorProfile(doctor: Doctor) {
         localRepo.updateDoctorProfile(doctor)
         val sess = activeSessionOrNull() ?: return
