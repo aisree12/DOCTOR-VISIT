@@ -134,6 +134,7 @@ fun AdminScreen(
 ) {
     if (hospital == null || doctor == null) return
     val context = LocalContext.current
+    val patientBookingLink = "https://doctor-appointments-pwa-bd4.pages.dev/?hospital=${Uri.encode(hospital.id)}"
     var upiQrPayload by remember(hospital.id) { mutableStateOf(hospital.upiQrPayload) }
     var qrUploadMessage by remember(hospital.id) { mutableStateOf("") }
     // Keep this clinic payment QR upload screen in the current live-connected APK build.
@@ -604,8 +605,8 @@ fun AdminScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                             QrCodeCard(
-                                payload = hospital.qrPayload,
-                                caption = hospital.bookingLink,
+                                payload = patientBookingLink,
+                                caption = patientBookingLink,
                                 qrSizeDp = 160
                             )
                         }
@@ -614,7 +615,7 @@ fun AdminScreen(
                             onClick = {
                                 DailyRegisterPdfGenerator.sharePlainText(
                                     context,
-                                    "${hospital.name}\n${hospital.bookingLink}",
+                                    "${hospital.name}\n${patientBookingLink}",
                                     strings.shareHospitalLinkBtn
                                 )
                             },
