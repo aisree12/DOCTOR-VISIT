@@ -557,6 +557,16 @@ class MainViewModel(
         }
     }
 
+    fun confirmStaffQrArrivalAsync(payload: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.confirmStaffQrArrival(payload)
+            result.onSuccess {
+                refreshLiveQueue()
+            }
+            onResult(result)
+        }
+    }
+
     fun resolveQrPayload(payload: String): QrResolutionResult {
         val trimmed = payload.trim()
         if (trimmed.isBlank()) return QrResolutionResult.Invalid
