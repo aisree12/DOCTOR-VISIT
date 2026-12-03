@@ -39,12 +39,28 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler whoami
 
-      - name: Diagnose D1 database access before migration
+      - name: Verify Cloudflare token and D1 API access
         working-directory: backend
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler d1 list
+        run: |
+          node --input-type=module <<'NODE'
+          const headers = { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}` };
+          const checks = [
+            ['Token verification', 'https://api.cloudflare.com/client/v4/user/tokens/verify'],
+            ['D1 account access', `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/d1/database`],
+          ];
+          let failed = false;
+          for (const [label, url] of checks) {
+            const response = await fetch(url, { headers });
+            const body = await response.json();
+            console.log(`\n${label}: HTTP ${response.status}`);
+            console.log(JSON.stringify({ success: body.success, errors: body.errors, result: label === 'Token verification' ? body.result : (Array.isArray(body.result) ? body.result.map(({ name, uuid }) => ({ name, uuid })) : body.result) }, null, 2));
+            if (!response.ok || !body.success) failed = true;
+          }
+          if (failed) process.exit(1);
+          NODE
 
       - name: Verify dedicated hospital database and migration files
         working-directory: backend
