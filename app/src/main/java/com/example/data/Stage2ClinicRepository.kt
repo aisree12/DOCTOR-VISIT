@@ -59,6 +59,7 @@ class Stage2ClinicRepository(
 ) : ClinicRepository {
 
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sessionVault = StaffSessionVault(context.applicationContext)
 
     override val hospitals: StateFlow<List<Hospital>> = localRepo.hospitals
     override val doctors: StateFlow<List<Doctor>> = localRepo.doctors
@@ -72,7 +73,7 @@ class Stage2ClinicRepository(
     override val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
     override val backendConfigured: Boolean get() = apiClient.isConfigured
 
-    private val _staffSession = MutableStateFlow<StaffSession?>(null)
+    private val _staffSession = MutableStateFlow<StaffSession?>(sessionVault.load())
     override val staffSession: StateFlow<StaffSession?> = _staffSession.asStateFlow()
 
     private val _adminClaimRequired = MutableStateFlow(true)
@@ -90,6 +91,14 @@ class Stage2ClinicRepository(
     override val queueAlertLogs: StateFlow<List<QueueAlertLog>> = localRepo.queueAlertLogs
 
     init {
+        _staffSession.value?.let { restored ->
+            if (System.currentTimeMillis() >= restored.expiresAtMs) {
+                _staffSession.value = null
+                sessionVault.clear()
+            } else {
+                localRepo.selectHospital(restored.hospitalId)
+            }
+        }
         // Never show hard-coded demonstration clinics while a real backend is configured.
         if (apiClient.isConfigured) localRepo.clearDemoDirectoryForLiveMode()
         refreshLocalAdminClaimFlag(activeHospitalId.value)
@@ -108,6 +117,7 @@ class Stage2ClinicRepository(
         val current = _staffSession.value ?: return null
         if (System.currentTimeMillis() > current.expiresAtMs) {
             _staffSession.value = null
+            sessionVault.clear()
             return null
         }
         return current
@@ -126,6 +136,7 @@ class Stage2ClinicRepository(
             val sess = _staffSession.value
             if (sess != null && sess.hospitalId != hospitalId) {
                 _staffSession.value = null
+                sessionVault.clear()
             }
             refreshLocalAdminClaimFlag(hospitalId)
             repoScope.launch { checkBootstrapStatus(hospitalId) }
@@ -860,6 +871,7 @@ class Stage2ClinicRepository(
                 canVerifyUpi = updated.canVerifyUpi || isOwner,
                 canCloseRegister = updated.canCloseRegister || isOwner
             )
+            _staffSession.value?.let(sessionVault::save)
         }
 
         val sess = activeSessionOrNull() ?: return
@@ -998,6 +1010,7 @@ class Stage2ClinicRepository(
             localRepo.updateHospitalConfig(registration.hospital)
             localRepo.selectHospital(registration.hospital.id)
             _staffSession.value = registration.session
+            sessionVault.save(registration.session)
             _adminClaimRequired.value = false
             refreshFromBackend()
             registration.session
@@ -1021,6 +1034,7 @@ class Stage2ClinicRepository(
             val res = apiClient.bootstrapAdmin(hospitalId, cleanUser, cleanName, password, setupSecret)
             res.onSuccess { session ->
                 _staffSession.value = session
+                sessionVault.save(session)
                 _adminClaimRequired.value = false
                 refreshFromBackend()
                 return Result.success(session)
@@ -1057,7 +1071,7 @@ class Stage2ClinicRepository(
             username = cleanUser,
             fullName = cleanName,
             role = UserRole.ADMIN,
-            expiresAtMs = System.currentTimeMillis() + 12 * 60 * 60 * 1000L,
+            expiresAtMs = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000,
             canUpdateDoctorStatus = true,
             canVerifyUpi = true,
             canCloseRegister = true,
@@ -1065,6 +1079,7 @@ class Stage2ClinicRepository(
             canManageDrive = true
         )
         _staffSession.value = session
+        sessionVault.save(session)
         return Result.success(session)
     }
 
@@ -1078,6 +1093,7 @@ class Stage2ClinicRepository(
             val res = apiClient.login(hospitalId, cleanUser, password)
             res.onSuccess { session ->
                 _staffSession.value = session
+                sessionVault.save(session)
                 refreshFromBackend()
                 return Result.success(session)
             }
@@ -1107,6 +1123,7 @@ class Stage2ClinicRepository(
             canManageDrive = isOwner
         )
         _staffSession.value = session
+        sessionVault.save(session)
         return Result.success(session)
     }
 
@@ -1116,6 +1133,7 @@ class Stage2ClinicRepository(
             apiClient.logout(sess.token)
         }
         _staffSession.value = null
+        sessionVault.clear()
     }
 
     override suspend fun requestPasswordReset(username: String): Result<String> {
