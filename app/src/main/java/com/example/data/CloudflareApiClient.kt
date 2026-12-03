@@ -182,6 +182,9 @@ class CloudflareApiClient(
     suspend fun verifyStaffQr(token: String, qrToken: String): Result<JSONObject> =
         getJson("/api/staff/qr/verify?token=${enc(qrToken)}", token)
 
+    suspend fun checkInStaffQr(token: String, qrToken: String): Result<JSONObject> =
+        postJson("/api/staff/qr/check-in", JSONObject().put("token", qrToken), token)
+
     suspend fun performQueueAction(token: String, appointmentId: String, action: String): Result<JSONObject> =
         postJson("/api/staff/queue/${enc(appointmentId)}/status", JSONObject().apply { put("action", action) }, token)
 
