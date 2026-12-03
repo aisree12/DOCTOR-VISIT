@@ -2,6 +2,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="registers" path="registers/" />
     <cache-path name="receipts" path="receipts/" />
-    <files-path name="clinic_registers" path="clinic_servers/" />
-    <cache-path name="clinic_receipts" path="clinic_servers/" />
+    <files-path name="clinic_registers" path="clinic_servers/registers/" />
+    <cache-path name="clinic_receipts" path="clinic_servers/receipts/" />
 </paths>
