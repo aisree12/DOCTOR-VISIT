@@ -72,7 +72,7 @@ fun BookingConfirmationScreen(
     val context = LocalContext.current
     BackHandler(onBack = onBackToHome)
 
-    val qrPayload = BookingValidator.buildBookingQrPayload(appointment.bookingRef, hospital.id)
+    val qrPayload = appointment.qrVerificationToken.ifBlank { appointment.bookingRef }
     val etaDisplay = "~${QueueCalculator.formatMinutesToClock(appointment.estimatedConsultMinutes)}"
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
