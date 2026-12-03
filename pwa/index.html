@@ -77,13 +77,13 @@
     .calendar-day.selected { outline:3px solid #183B43; outline-offset:1px; }
     .calendar-day.blocked { background:#7F1D1D; color:#fff; border-color:#7F1D1D; }
     .calendar-day.today { border:2px solid #4C887B; }
+    .calendar-day.outside-window { background:#EEF0EF; color:#667174; border-style:dashed; }
     .status-chip { display:inline-flex; align-items:center; border-radius:999px; padding:8px 12px; font-weight:700; color:white; margin:6px 0; }
     .status-green { background:#14532D; animation:statusPulse 1.3s infinite; }
     .status-orange { background:#9A3412; animation:statusPulse 1.3s infinite; }
     .status-red { background:#7F1D1D; animation:statusPulse 1.3s infinite; }
     @keyframes statusPulse { 50% { opacity:.48; } }
     @media (prefers-reduced-motion: reduce) { .status-green,.status-orange,.status-red { animation:none; } }
-    #clinicQrCanvas { width:190px; height:190px; max-width:100%; background:#fff; padding:8px; border:1px solid var(--border); border-radius:12px; }
     footer {
       border-top: 1px solid var(--border);
       padding: 12px 20px;
@@ -520,9 +520,15 @@
     let trackedRef = '';
     let pollTimer = null;
     let selectedOperatingDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    function refreshSelectedOperatingDate() {
+    function indiaTodayAndTomorrow() {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-      if (!selectedOperatingDate || selectedOperatingDate < today) {
+      const tomorrowDate = new Date(today + 'T00:00:00Z');
+      tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+      return [today, tomorrowDate.toISOString().slice(0, 10)];
+    }
+    function refreshSelectedOperatingDate() {
+      const [today, tomorrow] = indiaTodayAndTomorrow();
+      if (!indiaTodayAndTomorrow().includes(selectedOperatingDate)) {
         selectedOperatingDate = today;
         document.getElementById('operatingDate').value = today;
         document.getElementById('dateAvailabilityMessage').textContent = 'Selected appointment date: ' + today;
@@ -567,15 +573,14 @@
         const iso=d.toISOString().slice(0,10);
         const blocked=dateIsBlocked(iso,doctorId,hospitalId);
         const b=document.createElement('button');
-        b.type='button'; b.className='calendar-day'+(blocked?' blocked':'')+(iso===selectedOperatingDate?' selected':'')+(iso===today?' today':'');
+        b.type='button'; b.className='calendar-day'+(blocked?' blocked':'')+(![today, new Date(today+'T00:00:00Z').setUTCDate(new Date(today+'T00:00:00Z').getUTCDate()+1) && new Date(new Date(today+'T00:00:00Z').setUTCDate(new Date(today+'T00:00:00Z').getUTCDate()+1)).toISOString().slice(0,10)].includes(iso)?' outside-window':'')+(iso===selectedOperatingDate?' selected':'')+(iso===today?' today':'');
         b.innerHTML='<b>'+d.getUTCDate()+'</b><small>'+d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'})+'</small>';
         b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':' available'));
         b.addEventListener('click',()=>{
-          const tomorrowDate = new Date(today+'T00:00:00Z');
-          tomorrowDate.setUTCDate(tomorrowDate.getUTCDate()+1);
-          const tomorrowIso = tomorrowDate.toISOString().slice(0,10);
-          if (iso !== today && iso !== tomorrowIso) {
-            document.getElementById('dateAvailabilityMessage').textContent='Booking is for today and tomorrow only, sir.';
+          const [allowedToday, allowedTomorrow] = indiaTodayAndTomorrow();
+          if (iso !== allowedToday && iso !== allowedTomorrow) {
+            window.alert('Booking is for today and tomorrow only, sir.');
+            document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: ' + selectedOperatingDate;
             return;
           }
           if(blocked){
@@ -886,9 +891,11 @@
         const data = await res.json();
         if (!res.ok) {
           const opens = data.blocked ? nextOpenDates(doctor.id, hospitalId, selectedOperatingDate, 3) : [];
-          const message = data.blocked
-            ? (data.error || 'Doctor is unavailable on this date.') + ' Next available dates: ' + (opens.length ? opens.join(', ') : 'Please contact the clinic.')
-            : (data.error || t('failed'));
+          const message = data.error === 'BOOKING_WINDOW_LIMIT'
+            ? (data.message || 'Booking is for today and tomorrow only, sir.')
+            : data.blocked
+              ? (data.message || data.error || 'Doctor is unavailable on this date.') + ' Next available dates: ' + (opens.length ? opens.join(', ') : 'Please contact the clinic.')
+              : (data.message || data.error || t('failed'));
           resultBox.innerHTML = `<div class="banner offline">${message}</div>`;
           return;
         }
@@ -896,10 +903,40 @@
         const issued = b.issuedTimingDisplay || b.sessionName || (hosp && hosp.activeSessionName) || 'Morning OPD';
         trackedRef = b.bookingRef;
         document.getElementById('lookupRef').value = b.bookingRef;
-        resultBox.innerHTML = `<div class="banner online"><b>${t('confirmedPrefix')}</b> ${t('refLabel')}: ${b.bookingRef} | ${t('queueLabel')}: <b>Q-${b.queueNumber}</b><br/>${t('issuedTimingLabel')}: <b>${issued}</b> ${t('approxNote')}</div><div class="card" style="text-align:center;margin-top:12px;"><b>Patient Appointment QR Code</b><p style="font-size:13px;color:var(--muted);">Show this unique code to the receptionist when you arrive.</p><canvas id="patientAppointmentQr" width="220" height="220" aria-label="Patient appointment verification QR code"></canvas><div>${b.bookingRef}</div></div>`;
-        if (b.qrVerificationToken && window.QRCode) {
-          QRCode.toCanvas(document.getElementById('patientAppointmentQr'), b.qrVerificationToken, {width:220,margin:2,errorCorrectionLevel:'H'}).catch(()=>{});
+        resultBox.innerHTML = `<div class="banner online"><b>${t('confirmedPrefix')}</b> ${t('refLabel')}: ${b.bookingRef} | ${t('queueLabel')}: <b>Q-${b.queueNumber}</b><br/>${t('issuedTimingLabel')}: <b>${issued}</b> ${t('approxNote')}</div><div class="card" style="text-align:center;margin-top:12px;"><b>Patient Appointment QR Code</b><p style="font-size:13px;color:var(--muted);">Show this unique code to the receptionist when you arrive. This is your appointment verification QR, not the clinic payment QR.</p><canvas id="patientAppointmentQr" width="220" height="220" aria-label="Patient appointment verification QR code"></canvas><div style="font-weight:700;margin-top:6px;">${b.bookingRef}</div><div id="appointmentQrPaymentStatus" style="font-size:13px;color:var(--muted);margin-top:5px;">Payment: ${b.verificationState === 'VERIFIED' ? 'Verified' : 'Pending clinic verification'}</div><div class="row" style="margin-top:10px;"><button id="saveAppointmentQrBtn" type="button" class="outline" hidden>Save Appointment QR</button><button id="shareAppointmentQrBtn" type="button" class="outline" hidden>Share Appointment QR</button></div><div id="appointmentQrMessage" role="status" style="font-size:12px;color:var(--muted);margin-top:6px;"></div></div>`;
+        const appointmentQrCanvas = document.getElementById('patientAppointmentQr');
+        const appointmentQrToken = String(b.qrVerificationToken || '').trim();
+        if (appointmentQrToken && window.QRCode) {
+          QRCode.toCanvas(appointmentQrCanvas, appointmentQrToken, {width:220,margin:2,errorCorrectionLevel:'H'}).then(() => {
+            document.getElementById('saveAppointmentQrBtn').hidden = false;
+            document.getElementById('shareAppointmentQrBtn').hidden = false;
+          }).catch(() => {
+            document.getElementById('appointmentQrMessage').textContent = 'Appointment QR could not be generated. Please keep your booking reference.';
+          });
+        } else {
+          document.getElementById('appointmentQrMessage').textContent = 'Appointment QR is unavailable. Please keep your booking reference.';
         }
+        document.getElementById('saveAppointmentQrBtn').addEventListener('click', () => {
+          const link = document.createElement('a');
+          link.href = appointmentQrCanvas.toDataURL('image/png');
+          link.download = 'DOCTOR-APPOINTMENT-' + String(b.bookingRef).replace(/[^A-Za-z0-9_-]/g, '') + '.png';
+          link.click();
+        });
+        document.getElementById('shareAppointmentQrBtn').addEventListener('click', async () => {
+          try {
+            appointmentQrCanvas.toBlob(async blob => {
+              if (!blob) return;
+              const file = new File([blob], 'DOCTOR-APPOINTMENT-' + String(b.bookingRef).replace(/[^A-Za-z0-9_-]/g, '') + '.png', {type:'image/png'});
+              if (navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))) {
+                await navigator.share({title:'DOCTOR APPOINTMENT QR', files:[file]});
+              } else {
+                document.getElementById('saveAppointmentQrBtn').click();
+              }
+            }, 'image/png');
+          } catch {
+            document.getElementById('appointmentQrMessage').textContent = 'Use Save Appointment QR to keep a copy.';
+          }
+        });
         fetchLiveStatus();
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = setInterval(fetchLiveStatus, 15000);
