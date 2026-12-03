@@ -467,6 +467,10 @@ test('A future leave announcement does not block tomorrow and reopens on the dec
 
   const publicSchedule = await callApi('GET', '/api/public/hospitals?date=2026-12-05');
   assert.equal(publicSchedule.status, 200);
+  assert.equal(
+    publicSchedule.json.doctors.find((doctor) => doctor.id === 'doc_kulkarni_01')?.chamberStatus,
+    'IN_CHAMBER_ACTIVE'
+  );
   assert.ok(publicSchedule.json.availabilityRanges.some((range) =>
     range.doctorId === 'doc_kulkarni_01' &&
     range.operatingDate === '2026-12-08' &&
