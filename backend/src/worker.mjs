@@ -213,7 +213,7 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
 export default createWorkerHandler();
 
 function indiaOperatingDate(env = {}) {
-  if (env.NODE_ENV === 'test' && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(env.TEST_OPERATING_DATE || ''))) {
+  if (env.NODE_ENV === 'test' && /^\d{4}-\d{2}-\d{2}$/.test(String(env.TEST_OPERATING_DATE || ''))) {
     return String(env.TEST_OPERATING_DATE);
   }
   return new Intl.DateTimeFormat('en-CA', {
