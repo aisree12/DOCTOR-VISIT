@@ -1134,6 +1134,7 @@ class DemoClinicRepository(
         )
     }
     override suspend fun refreshFromBackend() {}
+    override suspend fun resolveStaffQr(payload: String): Result<Appointment> = Result.failure(IllegalStateException("Server QR verification is unavailable in demo mode."))
 
     private fun recalculateForDoctor(list: List<Appointment>, doctor: Doctor): List<Appointment> {
         val activeDate = _activeDateIso.value
