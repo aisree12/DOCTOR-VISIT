@@ -23,6 +23,7 @@
 <main>
   <h1>Clinic invitation codes</h1>
   <p>Owner-only tool for creating a one-time registration code for a new clinic in DOCTOR APPOINTMENT.</p>
+  <p class="notice">Target Worker: <code id="apiTarget"></code></p>
   <div class="notice">Keep the owner authorization secret private. It is sent securely to the Worker only when you generate a code and is not saved in this page. Never give this secret to a doctor.</div>
   <label for="ownerSecret">Private owner authorization secret</label>
   <input id="ownerSecret" type="password" autocomplete="off" placeholder="Enter the Cloudflare Worker secret">
@@ -54,6 +55,7 @@
     }
     return (window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '').replace(/\/$/, '');
   })();
+  document.getElementById('apiTarget').textContent = apiBase || 'No valid Worker selected';
   const secret = document.getElementById('ownerSecret');
   const status = document.getElementById('status');
   const result = document.getElementById('result');
