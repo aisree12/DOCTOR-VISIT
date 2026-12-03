@@ -30,13 +30,22 @@ data class LocalStaffCredential(
     val canCloseRegister: Boolean
 )
 
-class OfflineDraftStore(private val context: Context) {
+class OfflineDraftStore(
+    private val context: Context,
+    partitionKey: String = "legacy"
+) {
 
-    private val draftsFile: File get() = File(context.filesDir, "pending_booking_drafts.json")
-    private val driveQueueFile: File get() = File(context.filesDir, "pending_drive_uploads.json")
-    private val localStaffFile: File get() = File(context.filesDir, "local_staff_credentials.json")
-    private val alertLogsFile: File get() = File(context.filesDir, "queue_alert_logs.json")
-    private val dispatchedAlertKeysFile: File get() = File(context.filesDir, "dispatched_alert_keys.json")
+    private val storageDirectory: File = if (partitionKey == "legacy") {
+        context.filesDir
+    } else {
+        File(context.filesDir, "clinic_servers/$partitionKey").apply { mkdirs() }
+    }
+
+    private val draftsFile: File get() = File(storageDirectory, "pending_booking_drafts.json")
+    private val driveQueueFile: File get() = File(storageDirectory, "pending_drive_uploads.json")
+    private val localStaffFile: File get() = File(storageDirectory, "local_staff_credentials.json")
+    private val alertLogsFile: File get() = File(storageDirectory, "queue_alert_logs.json")
+    private val dispatchedAlertKeysFile: File get() = File(storageDirectory, "dispatched_alert_keys.json")
 
     fun loadPendingDrafts(): List<PendingBookingDraft> {
         if (!draftsFile.exists()) return emptyList()
