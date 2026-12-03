@@ -237,10 +237,7 @@ object BookingValidator {
         val dateLocation = matchingRange?.locationStatus
             ?: doctor.futureLocationOverrides.firstOrNull { it.dateIso == dateIso }?.locationStatus
             ?: doctor.locationStatus
-        if (dateLocation == DoctorLocationStatus.OUT_OF_STATION &&
-            !hospital.hospitalArrangementForOutOfStation &&
-            !isStaffOverride
-        ) {
+        if (dateLocation == DoctorLocationStatus.OUT_OF_STATION && !isStaffOverride) {
             return ValidationIssue.DOCTOR_OUT_OF_STATION
         }
 
