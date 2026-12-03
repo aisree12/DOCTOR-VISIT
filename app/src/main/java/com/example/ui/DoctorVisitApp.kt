@@ -603,6 +603,23 @@ fun DoctorVisitApp(
                                                         )
                                                     }
                                                 } else null,
+                                                clinicClosedToday = state.activeDoctor?.blockedReason
+                                                    ?.contains("Clinic closed by receptionist", ignoreCase = true) == true,
+                                                onToggleClinicOpen = if (canUpdateStatus) {
+                                                    {
+                                                        val closed = state.activeDoctor?.blockedReason
+                                                            ?.contains("Clinic closed by receptionist", ignoreCase = true) == true
+                                                        viewModel.setScheduleVisibility(
+                                                            state.activeDateIso,
+                                                            state.activeDateIso,
+                                                            closed,
+                                                            !closed,
+                                                            state.activeDoctor?.locationStatus ?: DoctorLocationStatus.IN_TOWN,
+                                                            if (closed) "" else "Clinic closed by receptionist",
+                                                            UserRole.RECEPTIONIST
+                                                        )
+                                                    }
+                                                } else null,
                                                 onOpenClinicSettings = if (hasFullAuthority) {
                                                     {
                                                         viewModel.refreshUsageMetrics()
