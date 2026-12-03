@@ -11,6 +11,8 @@ import com.example.domain.model.PaymentMode
 import com.example.domain.model.PaymentState
 import com.example.domain.model.QueueStatus
 import java.util.Locale
+import java.util.Calendar
+import java.util.TimeZone
 
 object QueueCalculator {
 
@@ -176,7 +178,8 @@ object BookingValidator {
         CHAMBER_PAUSED,
         CHAMBER_NOT_CONFIRMED,
         SCHEDULE_VISIBILITY_OFF,
-        DOCTOR_ON_LEAVE
+        DOCTOR_ON_LEAVE,
+        CLINIC_CLOSED
     }
 
     fun validatePatientForm(
@@ -198,14 +201,31 @@ object BookingValidator {
         dateIso: String,
         isStaffOverride: Boolean = false
     ): ValidationIssue? {
-        if (!doctor.scheduleVisible && !isStaffOverride) {
-            return ValidationIssue.SCHEDULE_VISIBILITY_OFF
-        }
-        if (doctor.isHolidayOrLeave && !isStaffOverride) {
-            return ValidationIssue.DOCTOR_ON_LEAVE
-        }
         val matchingRange = doctor.visibilityRanges.firstOrNull {
             dateIso >= it.startDateIso && dateIso <= it.endDateIso
+        }
+        val isSunday = runCatching {
+            val parts = dateIso.split("-").map { it.toInt() }
+            if (parts.size != 3) false else {
+                Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                    set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY
+            }
+        }.getOrDefault(false)
+        val sundayDateOverride = matchingRange != null &&
+            matchingRange.scheduleVisible &&
+            !matchingRange.isHolidayOrLeave &&
+            matchingRange.locationStatus != DoctorLocationStatus.OUT_OF_STATION
+
+        if (isSunday && !doctor.sundayWorking && !sundayDateOverride && !isStaffOverride) {
+            return ValidationIssue.CLINIC_CLOSED
+        }
+        if (matchingRange == null && !doctor.scheduleVisible && !isStaffOverride) {
+            return ValidationIssue.SCHEDULE_VISIBILITY_OFF
+        }
+        if (matchingRange == null && doctor.isHolidayOrLeave && !isStaffOverride) {
+            return ValidationIssue.DOCTOR_ON_LEAVE
         }
         if (matchingRange != null && !matchingRange.scheduleVisible && !isStaffOverride) {
             return ValidationIssue.SCHEDULE_VISIBILITY_OFF
@@ -214,10 +234,9 @@ object BookingValidator {
             return ValidationIssue.DOCTOR_ON_LEAVE
         }
 
-        val dateLocation = doctor.futureLocationOverrides
-            .firstOrNull { it.dateIso == dateIso }
-            ?.locationStatus ?: doctor.locationStatus
-
+        val dateLocation = matchingRange?.locationStatus
+            ?: doctor.futureLocationOverrides.firstOrNull { it.dateIso == dateIso }?.locationStatus
+            ?: doctor.locationStatus
         if (dateLocation == DoctorLocationStatus.OUT_OF_STATION &&
             !hospital.hospitalArrangementForOutOfStation &&
             !isStaffOverride
@@ -225,10 +244,11 @@ object BookingValidator {
             return ValidationIssue.DOCTOR_OUT_OF_STATION
         }
 
-        if (doctor.chamberStatus == ChamberStatus.NOT_CONFIRMED && !isStaffOverride) {
+        val dateChamberStatus = matchingRange?.chamberStatus ?: doctor.chamberStatus
+        if (dateChamberStatus == ChamberStatus.NOT_CONFIRMED && !isStaffOverride) {
             return ValidationIssue.CHAMBER_NOT_CONFIRMED
         }
-        if (doctor.chamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER && !isStaffOverride) {
+        if (dateChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER && !isStaffOverride) {
             return ValidationIssue.CHAMBER_PAUSED
         }
 
