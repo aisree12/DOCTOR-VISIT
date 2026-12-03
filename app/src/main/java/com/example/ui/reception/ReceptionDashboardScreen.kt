@@ -118,6 +118,8 @@ fun ReceptionDashboardScreen(
     hasFullClinicAuthority: Boolean = false,
     onOpenClinicSettings: (() -> Unit)? = null,
     onMarkSundayWorkingDay: (() -> Unit)? = null,
+    clinicClosedToday: Boolean = false,
+    onToggleClinicOpen: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
     onRegisterPatient: (
         bookingType: BookingType,
@@ -249,6 +251,16 @@ fun ReceptionDashboardScreen(
                                     if (isSunday && onMarkSundayWorkingDay != null) {
                                         OutlinedButton(onClick = onMarkSundayWorkingDay, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                                             Text("Open clinic this Sunday")
+                                        }
+                                    }
+                                    if (onToggleClinicOpen != null) {
+                                        OutlinedButton(onClick = onToggleClinicOpen, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text(if (clinicClosedToday) "Reopen clinic today" else "Close clinic today")
+                                        }
+                                    }
+                                    if (onToggleClinicOpen != null) {
+                                        OutlinedButton(onClick = onToggleClinicOpen, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                                            Text(if (clinicClosedToday) "Reopen clinic today" else "Close clinic today")
                                         }
                                     }
                                     OutlinedButton(
