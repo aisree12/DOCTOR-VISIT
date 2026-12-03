@@ -126,6 +126,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           }
           return handleStaffQrVerify(request, url, db, runtimeEnv, session);
         }
+        if (url.pathname === '/api/staff/qr/check-in' && method === 'POST') {
+          if (session.role_code !== 'RECEPTIONIST' && session.role_code !== 'ADMIN') {
+            return jsonResponse({ error: 'Receptionist or administrator access required' }, 403, request, runtimeEnv);
+          }
+          return handleStaffQrCheckIn(request, db, runtimeEnv, session);
+        }
         // Staff Dashboard (Hospital-isolated)
         if (url.pathname === '/api/staff/dashboard' && method === 'GET') {
           return handleStaffDashboard(request, url, db, runtimeEnv, session);
@@ -1288,6 +1294,74 @@ async function handleStaffQrVerify(request, url, db, env, session) {
     balanceDueRupees: Math.round(Number(row.balance_due_paise || 0) / 100),
     paymentMode: row.payment_mode,
     verificationState: row.verification_state
+  }, 200, request, env);
+}
+
+async function handleStaffQrCheckIn(request, db, env, session) {
+  const body = await parseJson(request);
+  const token = String(body.token || '').trim();
+  if (!token) return jsonResponse({ error: 'QR token required' }, 400, request, env);
+
+  const row = await db.prepare(
+    'SELECT a.id, a.hospital_id, a.booking_ref, a.operating_date, q.queue_number, q.status, p.verification_state ' +
+    'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
+    'JOIN payment_records p ON p.appointment_id = a.id ' +
+    'WHERE a.hospital_id = ? AND (a.qr_verification_token = ? OR UPPER(a.booking_ref) = UPPER(?)) LIMIT 1'
+  ).bind(session.hospital_id, token, token).first();
+  if (!row) return jsonResponse({ error: 'Appointment not found in your hospital' }, 404, request, env);
+
+  // Only staff-verified UPI or collected cash payments can be checked in.
+  if (row.verification_state !== 'VERIFIED' && row.verification_state !== 'COLLECTED') {
+    return jsonResponse({
+      error: 'PAYMENT_NOT_VERIFIED',
+      message: 'Verify the payment in the clinic account before confirming arrival.',
+      verificationState: row.verification_state
+    }, 409, request, env);
+  }
+
+  const existing = await db.prepare(
+    'SELECT appointment_id, arrived_at, arrived_by_staff_id FROM patient_arrival_checkins WHERE appointment_id = ? AND hospital_id = ?'
+  ).bind(row.id, session.hospital_id).first();
+  if (existing) {
+    return jsonResponse({
+      ok: true,
+      alreadyCheckedIn: true,
+      appointmentId: row.id,
+      bookingRef: row.booking_ref,
+      queueNumber: Number(row.queue_number),
+      queueStatus: row.status,
+      arrivedAt: existing.arrived_at
+    }, 200, request, env);
+  }
+
+  const now = new Date().toISOString();
+  await db.prepare(
+    'INSERT OR IGNORE INTO patient_arrival_checkins (appointment_id, hospital_id, arrived_at, arrived_by_staff_id) VALUES (?, ?, ?, ?)'
+  ).bind(row.id, session.hospital_id, now, session.staff_user_id).run();
+
+  const saved = await db.prepare(
+    'SELECT appointment_id, arrived_at, arrived_by_staff_id FROM patient_arrival_checkins WHERE appointment_id = ? AND hospital_id = ?'
+  ).bind(row.id, session.hospital_id).first();
+
+  await writeAuditLog(db, {
+    hospitalId: session.hospital_id,
+    actorStaffId: session.staff_user_id,
+    actorName: session.full_name,
+    actorRole: session.role_code,
+    actionType: 'PATIENT_ARRIVAL_CONFIRMED',
+    entityType: 'patient_arrival_checkins',
+    entityId: row.id,
+    summary: `Arrival confirmed for ${row.booking_ref} (Q-${row.queue_number})`
+  });
+
+  return jsonResponse({
+    ok: true,
+    alreadyCheckedIn: false,
+    appointmentId: row.id,
+    bookingRef: row.booking_ref,
+    queueNumber: Number(row.queue_number),
+    queueStatus: row.status,
+    arrivedAt: saved?.arrived_at || now
   }, 200, request, env);
 }
 
