@@ -16,9 +16,9 @@ export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, i
       ? { allowed: true, reason: null }
       : { allowed: false, reason: 'CHAMBER_NOT_CONFIRMED' };
   }
-  if (Number(availabilityRow.schedule_visible) === 0 && !isStaffOverride) {
-    return { allowed: false, reason: 'SCHEDULE_VISIBILITY_OFF' };
-  }
+  // Patient booking is governed by location and explicit leave/holiday.
+  // "In Town" is sufficient; chamber confirmation and schedule visibility
+  // must not independently prevent a patient from requesting an appointment.
   if (Number(availabilityRow.is_holiday_or_leave) === 1 && !isStaffOverride) {
     return { allowed: false, reason: 'DOCTOR_ON_LEAVE_OR_HOLIDAY' };
   }
@@ -27,12 +27,6 @@ export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, i
     !isStaffOverride
   ) {
     return { allowed: false, reason: 'DOCTOR_OUT_OF_STATION' };
-  }
-  if (availabilityRow.chamber_status === 'NOT_CONFIRMED' && !isStaffOverride) {
-    return { allowed: false, reason: 'CHAMBER_NOT_CONFIRMED' };
-  }
-  if (availabilityRow.chamber_status === 'PAUSED_NOT_IN_CHAMBER' && !isStaffOverride) {
-    return { allowed: false, reason: 'CHAMBER_PAUSED' };
   }
   return { allowed: true, reason: null };
 }
