@@ -748,7 +748,7 @@
         // Offline fallback notice without inventing confirmed queue numbers
       }
     }
-    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderClinicQr(); renderPaymentQr(); });
+    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderClinicQr(); renderPaymentQr(); loadHospitals(); });
     loadHospitals();
     setInterval(loadHospitals, 15000);
 
