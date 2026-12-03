@@ -50,7 +50,7 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
-function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true } = {}) {
+function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true, testOperatingDate = '2026-12-01' } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
   const rolesMigration = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
@@ -77,6 +77,8 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
 
   const env = {
     DB: createD1Adapter(sqlite),
+    NODE_ENV: 'test',
+    TEST_OPERATING_DATE: testOperatingDate,
     SESSION_SIGNING_SECRET: 'test-session-signing-secret-32-bytes-minimum',
     DRIVE_TOKEN_ENCRYPTION_KEY: 'test-drive-aes-encryption-key-32bytes',
     ...(withBootstrapSecret ? { BOOTSTRAP_SETUP_SECRET: 'test-bootstrap-secret-with-32-characters' } : {}),
@@ -295,8 +297,34 @@ test('Patient booking is blocked when no doctor availability row exists', () => 
   assert.equal(checkAvailabilityForBooking(null, {}, true).allowed, true);
 });
 
+
+test('Public patient booking accepts today and tomorrow but rejects later dates', async () => {
+  const { callApi } = setupTestEnv({ testOperatingDate: '2026-12-01' });
+  const base = {
+    hospitalId: 'hosp_vijayapura_01',
+    doctorId: 'doc_kulkarni_01',
+    patientName: 'Window Test Patient',
+    mobileNumber: '9876543210',
+    villagePlace: 'Vijayapura'
+  };
+  const today = await callApi('POST', '/api/public/bookings', {
+    body: { ...base, operatingDate: '2026-12-01', idempotencyKey: 'window-today' }
+  });
+  assert.equal(today.status, 201);
+  const tomorrow = await callApi('POST', '/api/public/bookings', {
+    body: { ...base, operatingDate: '2026-12-02', idempotencyKey: 'window-tomorrow' }
+  });
+  assert.equal(tomorrow.status, 201);
+  const later = await callApi('POST', '/api/public/bookings', {
+    body: { ...base, operatingDate: '2026-12-03', idempotencyKey: 'window-later' }
+  });
+  assert.equal(later.status, 409);
+  assert.equal(later.json.error, 'BOOKING_WINDOW_LIMIT');
+  assert.equal(later.json.message, 'Booking is for today and tomorrow only, sir.');
+});
+
 test('Sunday clinic holiday blocks bookings unless receptionist explicitly opens that date', async () => {
-  const { callApi } = setupTestEnv();
+  const { callApi } = setupTestEnv({ testOperatingDate: '2026-12-05' });
   const sunday = '2026-12-06';
   const bookingBody = {
     hospitalId: 'hosp_vijayapura_01',
@@ -341,7 +369,7 @@ test('Sunday clinic holiday blocks bookings unless receptionist explicitly opens
 });
 
 test('Doctor-declared return date automatically reopens patient booking after unavailable days', async () => {
-  const { callApi } = setupTestEnv();
+  const { callApi } = setupTestEnv({ testOperatingDate: '2026-12-04' });
   const admin = await callApi('POST', '/api/auth/bootstrap-admin', {
     body: {
       hospitalId: 'hosp_vijayapura_01',
@@ -400,7 +428,8 @@ test('Doctor-declared return date automatically reopens patient booking after un
   const laterWeekday = await callApi('POST', '/api/public/bookings', {
     body: { ...bookingBody, operatingDate: '2026-12-07', idempotencyKey: 'return-date-later-weekday' }
   });
-  assert.equal(laterWeekday.status, 201);
+  assert.equal(laterWeekday.status, 409);
+  assert.equal(laterWeekday.json.error, 'BOOKING_WINDOW_LIMIT');
 
   const sundayAfterReturn = await callApi('POST', '/api/public/bookings', {
     body: { ...bookingBody, operatingDate: '2026-12-06', idempotencyKey: 'return-date-sunday' }
