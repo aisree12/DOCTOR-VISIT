@@ -68,3 +68,18 @@ The Worker uses the OAuth credentials configured in its own Cloudflare account a
 ## Patient booking links across hospital Workers
 
 The shared patient PWA accepts a validated `?api=https://...` parameter. When a clinic is registered, its Worker creates a booking link containing that Worker URL and the clinic ID. The PWA and the clinic QR code preserve those values, so a patient opening Clinic A's link calls Clinic A's Worker, while Clinic B's link calls Clinic B's Worker. Do not remove the `api` parameter from clinic booking links or QR codes.
+
+
+## Permanent Android signing key — final APK requirement
+
+The automatic CI APK is a debug build and uses a temporary CI signing key. It is useful for build verification only; it is not the final distributable APK and must not be used for updates because the temporary key changes between runs.
+
+The repository now has a manual signed-release workflow at `.github/workflows/build-signed-release.yml`. It creates both a signed APK and AAB after these three GitHub Actions repository secrets are configured:
+
+- `ANDROID_KEYSTORE_BASE64` — the base64-encoded permanent `.jks` keystore file
+- `ANDROID_KEYSTORE_PASSWORD` — keystore password
+- `ANDROID_KEY_PASSWORD` — private-key password
+
+The key alias must be `upload`. Add secrets in the repository's **Settings → Secrets and variables → Actions** page, then run **Actions → DOCTOR APPOINTMENT - Signed Release APK → Run workflow**.
+
+Use the original signing keystore if it exists; that is the only safe way to update an already-installed copy signed with that key. If the original key cannot be recovered, a new permanent key can be created only after the owner accepts that Android may refuse to install it over the existing app. Do not uninstall the current app or clear its data to work around a signature mismatch before preserving clinic records. Never commit the keystore or its passwords to the repository.
