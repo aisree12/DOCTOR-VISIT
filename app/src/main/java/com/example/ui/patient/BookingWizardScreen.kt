@@ -1,5 +1,7 @@
 package com.example.ui.patient
 
+import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -89,6 +91,7 @@ import com.example.ui.theme.SubtleDivider
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -127,8 +130,9 @@ fun BookingWizardScreen(
     val selectedHospital = hospitals.firstOrNull { it.id == selectedHospitalId } ?: hospitals.firstOrNull()
     val selectedDoctor = doctors.firstOrNull { it.hospitalId == selectedHospital?.id } ?: doctors.firstOrNull()
 
-    val dateOptions = remember(activeDateIso) { buildUpcomingDates(activeDateIso) }
-    var selectedDateIso by remember(activeDateIso) { mutableStateOf(activeDateIso) }
+    val context = LocalContext.current
+    val dateOptions = remember { buildUpcomingDates() }
+    var selectedDateIso by remember { mutableStateOf(todayIndiaDateIso()) }
     val selectedDateAvailability = selectedDoctor?.visibilityRanges?.firstOrNull {
         selectedDateIso >= it.startDateIso && selectedDateIso <= it.endDateIso
     }
@@ -421,6 +425,40 @@ fun BookingWizardScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            val initial = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
+                                            val parts = selectedDateIso.split("-").mapNotNull { it.toIntOrNull() }
+                                            val year = parts.getOrNull(0) ?: initial.get(Calendar.YEAR)
+                                            val month = (parts.getOrNull(1) ?: (initial.get(Calendar.MONTH) + 1)) - 1
+                                            val day = parts.getOrNull(2) ?: initial.get(Calendar.DAY_OF_MONTH)
+                                            DatePickerDialog(
+                                                context,
+                                                { _, chosenYear, chosenMonth, chosenDay ->
+                                                    val chosen = String.format(Locale.US, "%04d-%02d-%02d", chosenYear, chosenMonth + 1, chosenDay)
+                                                    if (chosen !in dateOptions) {
+                                                        AlertDialog.Builder(context)
+                                                            .setTitle("Booking date limit")
+                                                            .setMessage("Booking is for today and tomorrow only, sir.")
+                                                            .setPositiveButton("OK", null)
+                                                            .show()
+                                                    } else {
+                                                        selectedDateIso = chosen
+                                                        validationError = null
+                                                    }
+                                                },
+                                                year,
+                                                month,
+                                                day
+                                            ).apply {
+                                                datePicker.minDate = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).timeInMillis
+                                            }.show()
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Choose another date")
                                     }
 
                                     val dateLocation = displayedLocationStatus
@@ -869,19 +907,19 @@ private fun ReviewRow(label: String, value: String) {
     }
 }
 
-private fun buildUpcomingDates(startDateIso: String): List<String> {
-    return try {
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val base = sdf.parse(startDateIso) ?: return listOf(startDateIso)
-        (0..1).map { offset ->
-            val cal = Calendar.getInstance().apply {
-                time = base
-                add(Calendar.DAY_OF_MONTH, offset)
-            }
-            sdf.format(cal.time)
-        }
-    } catch (_: Exception) {
-        listOf(startDateIso)
+private fun todayIndiaDateIso(): String {
+    val zone = TimeZone.getTimeZone("Asia/Kolkata")
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
+        .format(Calendar.getInstance(zone).time)
+}
+
+private fun buildUpcomingDates(): List<String> {
+    val zone = TimeZone.getTimeZone("Asia/Kolkata")
+    val calendar = Calendar.getInstance(zone)
+    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
+    return (0..1).map { offset ->
+        (calendar.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
+            .let { formatter.format(it.time) }
     }
 }
 
