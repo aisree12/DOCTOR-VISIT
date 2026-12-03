@@ -110,6 +110,23 @@ fun ClinicServerSetupScreen(
                                     check(health.optBoolean("bootstrapSetupReady", false)) {
                                         "The hospital server invitation setup is incomplete. Ask its administrator to finish setup."
                                     }
+                                    val directoryConnection = (URL("${normalized.getOrThrow()}/api/public/hospitals")
+                                        .openConnection() as HttpURLConnection).apply {
+                                        requestMethod = "GET"
+                                        connectTimeout = 10000
+                                        readTimeout = 10000
+                                    }
+                                    try {
+                                        check(directoryConnection.responseCode in 200..299) {
+                                            "The hospital database is not ready. Ask its administrator to apply the database setup."
+                                        }
+                                        val directoryBody = directoryConnection.inputStream.bufferedReader().use { it.readText() }
+                                        check(JSONObject(directoryBody).optJSONArray("hospitals") != null) {
+                                            "The hospital database setup is incomplete."
+                                        }
+                                    } finally {
+                                        directoryConnection.disconnect()
+                                    }
                                     normalized.getOrThrow()
                                 } finally {
                                     connection.disconnect()
