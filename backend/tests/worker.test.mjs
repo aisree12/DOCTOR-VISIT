@@ -231,14 +231,19 @@ test('Dedicated hospital Worker allows only one active invitation and one clinic
   assert.equal(secondInvite.status, 409);
 });
 
-test('Public directory does not infer location or chamber status when no status has been published', async () => {
+test('Public directory inherits an earlier published status but does not invent one', async () => {
   const { callApi } = setupTestEnv();
   const result = await callApi('GET', '/api/public/hospitals');
   assert.equal(result.status, 200);
-  const doctor = result.json.doctors.find(item => item.id === 'doc_kulkarni_01');
-  assert.ok(doctor);
-  assert.equal(doctor.locationStatus, 'NOT_CONFIRMED');
-  assert.equal(doctor.chamberStatus, 'NOT_CONFIRMED');
+  const previouslyPublished = result.json.doctors.find(item => item.id === 'doc_kulkarni_01');
+  assert.ok(previouslyPublished);
+  assert.equal(previouslyPublished.locationStatus, 'IN_TOWN');
+  assert.equal(previouslyPublished.chamberStatus, 'IN_CHAMBER_ACTIVE');
+
+  const neverPublished = result.json.doctors.find(item => item.id === 'doc_patil_02');
+  assert.ok(neverPublished);
+  assert.equal(neverPublished.locationStatus, 'NOT_CONFIRMED');
+  assert.equal(neverPublished.chamberStatus, 'NOT_CONFIRMED');
 });
 
 test('Hospital administrator can replace UPI details and payment QR without changing booking QR', async () => {
