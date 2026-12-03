@@ -396,6 +396,17 @@ test('Doctor-declared return date automatically reopens patient booking after un
   });
   assert.equal(reopened.status, 201);
   assert.equal(reopened.json.booking.operatingDate, '2026-12-05');
+
+  const laterWeekday = await callApi('POST', '/api/public/bookings', {
+    body: { ...bookingBody, operatingDate: '2026-12-07', idempotencyKey: 'return-date-later-weekday' }
+  });
+  assert.equal(laterWeekday.status, 201);
+
+  const sundayAfterReturn = await callApi('POST', '/api/public/bookings', {
+    body: { ...bookingBody, operatingDate: '2026-12-06', idempotencyKey: 'return-date-sunday' }
+  });
+  assert.equal(sundayAfterReturn.status, 409);
+  assert.equal(sundayAfterReturn.json.error, 'CLINIC_SUNDAY_HOLIDAY');
 });
 
 test('Public patient queue lookup is rate limited per client IP', async () => {
