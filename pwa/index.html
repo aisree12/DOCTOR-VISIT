@@ -278,10 +278,12 @@
       });
       document.getElementById('ownerBackBtn').addEventListener('click', () => { location.href = '/'; });
     }
-    const DRAFT_KEY = 'doctor_appointments_offline_drafts';
+    const API_PARTITION = encodeURIComponent(API_BASE || 'default');
+    const DRAFT_KEY = 'doctor_appointments_offline_drafts:' + API_PARTITION;
+    const STAFF_SESSION_KEY = 'doctor_appointments_staff_session:' + API_PARTITION;
     const LANG_KEY = 'doctor_appointments_lang';
     const VOICE_KEY = 'doctor_appointments_voice_alerts';
-    const SPOKEN_TURN_KEY = 'doctor_appointments_last_spoken_turn';
+    const SPOKEN_TURN_KEY = 'doctor_appointments_last_spoken_turn:' + API_PARTITION;
     const KANNADA_ALERT_TEXT = 'ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.';
 
     const I18N = {
@@ -437,7 +439,7 @@
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || data.message || 'Clinic registration failed.');
         if (!data.token || !data.clinic || !data.staff) throw new Error('The server response was incomplete. Please contact support before trying again.');
-        localStorage.setItem('doctor_appointments_staff_session', JSON.stringify({
+        localStorage.setItem(STAFF_SESSION_KEY, JSON.stringify({
           token: data.token, expiresAt: data.expiresAt, staff: data.staff, clinic: data.clinic
         }));
         result.innerHTML = '<div class="banner online"><b>Clinic registered successfully.</b><br/>' +
