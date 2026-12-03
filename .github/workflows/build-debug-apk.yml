@@ -11,12 +11,6 @@ on:
       - 'gradle.properties'
       - '.github/workflows/build-debug-apk.yml'
   workflow_dispatch:
-    inputs:
-      build_signed_release:
-        description: "Also build a permanent-key signed release APK/AAB (requires signing secrets)"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -70,7 +64,7 @@ jobs:
           retention-days: 7
   build-signed-release:
     name: Build permanent-key signed release
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.build_signed_release == 'true'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       DOCTOR_VISIT_API_BASE_URL: https://doctor-appointments-api.shrishailpujeri369.workers.dev
