@@ -36,8 +36,12 @@ object DailyRegisterPdfGenerator {
 
     private fun scopedDirectory(root: File, context: Context, name: String): File {
         val partition = ClinicServerPreferences.localPartitionKey(context)
-        val parent = if (partition == "legacy") root else File(File(root, "clinic_servers"), partition)
-        return File(parent, name).apply { mkdirs() }
+        val directory = if (partition == "legacy") {
+            File(root, name)
+        } else {
+            File(File(File(root, "clinic_servers"), name), partition)
+        }
+        return directory.apply { mkdirs() }
     }
 
     // A4 Landscape in PostScript points (72 dpi): 842 x 595
