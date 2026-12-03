@@ -478,6 +478,29 @@ test('A future leave announcement does not block tomorrow and reopens on the dec
     range.operatingDate === '2026-12-11' &&
     range.scheduleVisible
   ));
+
+  const reset = await callApi('POST', '/api/staff/doctor/availability', {
+    token: admin.json.token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      startDate: '2026-12-08',
+      endDate: '2026-12-10',
+      scheduleVisible: true,
+      isHolidayOrLeave: false,
+      locationStatus: 'IN_TOWN',
+      blockedReason: 'Schedule reset by hospital'
+    }
+  });
+  assert.equal(reset.status, 200);
+  const resetSchedule = await callApi('GET', '/api/public/hospitals?date=2026-12-09');
+  assert.equal(resetSchedule.status, 200);
+  assert.ok(resetSchedule.json.availabilityRanges.some((range) =>
+    range.doctorId === 'doc_kulkarni_01' &&
+    range.operatingDate === '2026-12-08' &&
+    range.endDate === '2026-12-10' &&
+    range.scheduleVisible &&
+    !range.isHolidayOrLeave
+  ));
 });
 
 test('Public patient queue lookup is rate limited per client IP', async () => {
