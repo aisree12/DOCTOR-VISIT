@@ -179,6 +179,9 @@ class CloudflareApiClient(
     suspend fun fetchStaffDashboard(token: String, dateIso: String): Result<JSONObject> =
         getJson("/api/staff/dashboard?date=${enc(dateIso)}", token)
 
+    suspend fun verifyStaffQr(token: String, qrToken: String): Result<JSONObject> =
+        getJson("/api/staff/qr/verify?token=${enc(qrToken)}", token)
+
     suspend fun performQueueAction(token: String, appointmentId: String, action: String): Result<JSONObject> =
         postJson("/api/staff/queue/${enc(appointmentId)}/status", JSONObject().apply { put("action", action) }, token)
 
