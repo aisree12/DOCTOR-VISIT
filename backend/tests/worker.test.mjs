@@ -412,6 +412,74 @@ test('Doctor-declared return date automatically reopens patient booking after un
   assert.equal(sundayAfterReturn.json.error, 'CLINIC_SUNDAY_HOLIDAY');
 });
 
+test('A future leave announcement does not block tomorrow and reopens on the declared return date', async () => {
+  const { callApi } = setupTestEnv({ testOperatingDate: '2026-12-04' });
+  const admin = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'future_range_admin',
+      fullName: 'Future Range Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(admin.status, 201);
+
+  const unavailable = await callApi('POST', '/api/staff/doctor/availability', {
+    token: admin.json.token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      startDate: '2026-12-08',
+      endDate: '2026-12-10',
+      scheduleVisible: false,
+      isHolidayOrLeave: true,
+      locationStatus: 'OUT_OF_STATION',
+      blockedReason: 'Doctor unavailable'
+    }
+  });
+  assert.equal(unavailable.status, 200);
+
+  const returnDate = await callApi('POST', '/api/staff/doctor/availability', {
+    token: admin.json.token,
+    body: {
+      doctorId: 'doc_kulkarni_01',
+      startDate: '2026-12-11',
+      endDate: '2027-12-11',
+      scheduleVisible: true,
+      isHolidayOrLeave: false,
+      locationStatus: 'IN_TOWN',
+      blockedReason: 'Doctor available from this date'
+    }
+  });
+  assert.equal(returnDate.status, 200);
+
+  const tomorrow = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-05',
+      patientName: 'Tomorrow Patient',
+      mobileNumber: '9876543210',
+      villagePlace: 'Vijayapura'
+    }
+  });
+  assert.equal(tomorrow.status, 201);
+  assert.equal(tomorrow.json.booking.operatingDate, '2026-12-05');
+
+  const publicSchedule = await callApi('GET', '/api/public/hospitals?date=2026-12-05');
+  assert.equal(publicSchedule.status, 200);
+  assert.ok(publicSchedule.json.availabilityRanges.some((range) =>
+    range.doctorId === 'doc_kulkarni_01' &&
+    range.operatingDate === '2026-12-08' &&
+    range.endDate === '2026-12-10' &&
+    !range.scheduleVisible
+  ));
+  assert.ok(publicSchedule.json.availabilityRanges.some((range) =>
+    range.doctorId === 'doc_kulkarni_01' &&
+    range.operatingDate === '2026-12-11' &&
+    range.scheduleVisible
+  ));
+});
+
 test('Public patient queue lookup is rate limited per client IP', async () => {
   const { callApi } = setupTestEnv();
   let last;
