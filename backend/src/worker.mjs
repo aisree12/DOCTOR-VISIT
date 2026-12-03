@@ -126,6 +126,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           }
           return handleStaffQrVerify(request, url, db, runtimeEnv, session);
         }
+        if (url.pathname === '/api/staff/qr/check-in' && method === 'POST') {
+          if (session.role_code !== 'RECEPTIONIST' && session.role_code !== 'ADMIN') {
+            return jsonResponse({ error: 'Receptionist or administrator access required' }, 403, request, runtimeEnv);
+          }
+          return handleStaffQrCheckIn(request, db, runtimeEnv, session);
+        }
 
         // Staff Dashboard (Hospital-isolated)
         if (url.pathname === '/api/staff/dashboard' && method === 'GET') {
@@ -1256,15 +1262,40 @@ async function handlePublicQrVerify(request, url, db, env) {
   }, 200, request, env);
 }
 
+async function handleStaffQrCheckIn(request, db, env, session) {
+  const body = await parseJson(request);
+  const token = String(body.token || '').trim();
+  if (!token) return jsonResponse({ error: 'Appointment QR token required' }, 400, request, env);
+  const appointment = await db.prepare(
+    'SELECT id FROM appointments WHERE hospital_id = ? AND (qr_verification_token = ? OR UPPER(booking_ref) = UPPER(?)) LIMIT 1'
+  ).bind(session.hospital_id, token, token).first();
+  if (!appointment) return jsonResponse({ error: 'Appointment not found in your hospital' }, 404, request, env);
+  const existing = await db.prepare(
+    'SELECT arrived_at FROM patient_arrival_checkins WHERE appointment_id = ? AND hospital_id = ?'
+  ).bind(appointment.id, session.hospital_id).first();
+  if (existing) {
+    return jsonResponse({ ok: true, alreadyCheckedIn: true, appointmentId: appointment.id, arrivedAt: existing.arrived_at }, 200, request, env);
+  }
+  const now = new Date().toISOString();
+  await db.prepare(
+    'INSERT OR IGNORE INTO patient_arrival_checkins (appointment_id, hospital_id, arrived_at, arrived_by_staff_id) VALUES (?, ?, ?, ?)'
+  ).bind(appointment.id, session.hospital_id, now, session.staff_user_id).run();
+  const saved = await db.prepare(
+    'SELECT arrived_at FROM patient_arrival_checkins WHERE appointment_id = ? AND hospital_id = ?'
+  ).bind(appointment.id, session.hospital_id).first();
+  return jsonResponse({ ok: true, alreadyCheckedIn: saved?.arrived_at !== now, appointmentId: appointment.id, arrivedAt: saved?.arrived_at || now }, 200, request, env);
+}
+
 async function handleStaffQrVerify(request, url, db, env, session) {
   const token = String(url.searchParams.get('token') || '').trim();
   if (!token) return jsonResponse({ error: 'QR token required' }, 400, request, env);
   const row = await db.prepare(
     'SELECT a.id, a.hospital_id, a.doctor_id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.session_name, a.booking_type, ' +
     'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, d.name AS doctor_name, ' +
-    'q.queue_number, q.status, p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
+    'q.queue_number, q.status, ac.arrived_at, p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
     'FROM appointments a JOIN patients pat ON pat.id = a.patient_id JOIN doctors d ON d.id = a.doctor_id ' +
     'JOIN queue_entries q ON q.appointment_id = a.id JOIN payment_records p ON p.appointment_id = a.id ' +
+    'LEFT JOIN patient_arrival_checkins ac ON ac.appointment_id = a.id AND ac.hospital_id = a.hospital_id ' +
     'WHERE a.hospital_id = ? AND (a.qr_verification_token = ? OR UPPER(a.booking_ref) = UPPER(?)) LIMIT 1'
   ).bind(session.hospital_id, token, token).first();
   if (!row) return jsonResponse({ valid: false, error: 'Appointment not found in your hospital' }, 404, request, env);
@@ -1283,6 +1314,8 @@ async function handleStaffQrVerify(request, url, db, env, session) {
     villagePlace: row.village_place,
     queueNumber: Number(row.queue_number),
     status: row.status,
+    arrivedAt: row.arrived_at || null,
+    alreadyCheckedIn: Boolean(row.arrived_at),
     feeRupees: Math.round(Number(row.fee_paise || 0) / 100),
     advancePaidRupees: Math.round(Number(row.advance_paise || 0) / 100),
     collectedRupees: Math.round(Number(row.collected_paise || 0) / 100),
