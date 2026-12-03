@@ -1381,6 +1381,26 @@ class Stage2ClinicRepository(
         )
     }
 
+    override suspend fun confirmStaffQrArrival(payload: String): Result<String> {
+        val session = activeSessionOrNull()
+            ?: return Result.failure(IllegalStateException("Please sign in as clinic staff before confirming arrival."))
+        if (session.role != UserRole.RECEPTIONIST && session.role != UserRole.ADMIN && session.role != UserRole.DOCTOR) {
+            return Result.failure(IllegalStateException("Your account is not allowed to confirm patient arrival."))
+        }
+        if (!apiClient.isConfigured || !isOnline.value) {
+            return Result.failure(IllegalStateException("Connect to the hospital server before confirming arrival."))
+        }
+        val cleanPayload = payload.trim()
+        val token = if (cleanPayload.startsWith("DOCTORAPPOINTMENTS:BOOKING:") || cleanPayload.startsWith("DOCTORVISIT:BOOKING:")) cleanPayload.substringAfterLast(':') else cleanPayload
+        return apiClient.checkInStaffQr(session.token, token).map { response ->
+            if (response.optBoolean("alreadyCheckedIn", false)) {
+                "Already checked in — no duplicate queue entry. Queue number: Q-${response.optInt("queueNumber")}"
+            } else {
+                "Arrival confirmed. Existing queue number: Q-${response.optInt("queueNumber")}"
+            }
+        }
+    }
+
     override suspend fun refreshFromBackend() {
         if (!apiClient.isConfigured || !isOnline.value) return
         val sess = activeSessionOrNull()
