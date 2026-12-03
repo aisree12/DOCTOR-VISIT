@@ -53,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +90,7 @@ import com.example.ui.theme.SecondaryInk
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TealTint
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
@@ -510,23 +512,28 @@ fun QrScannerScreen(
     var manualInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var resolvingQr by remember { mutableStateOf(false) }
+    val scannerScope = rememberCoroutineScope()
 
     fun handleScanned(code: String) {
-        if (resolvingQr) return
-        resolvingQr = true
-        onResolveQr(code) { result, serverError ->
-            resolvingQr = false
-            when (result) {
-                is MainViewModel.QrResolutionResult.HospitalFound -> {
-                    errorMessage = null
-                    onHospitalMatched(result.hospital)
-                }
-                is MainViewModel.QrResolutionResult.BookingFound -> {
-                    errorMessage = null
-                    onBookingMatched(result.appointment)
-                }
-                MainViewModel.QrResolutionResult.Invalid -> {
-                    errorMessage = serverError ?: strings.invalidQrMessage
+        scannerScope.launch {
+            if (resolvingQr) return@launch
+            resolvingQr = true
+            onResolveQr(code) { result, serverError ->
+                scannerScope.launch {
+                    resolvingQr = false
+                    when (result) {
+                        is MainViewModel.QrResolutionResult.HospitalFound -> {
+                            errorMessage = null
+                            onHospitalMatched(result.hospital)
+                        }
+                        is MainViewModel.QrResolutionResult.BookingFound -> {
+                            errorMessage = null
+                            onBookingMatched(result.appointment)
+                        }
+                        MainViewModel.QrResolutionResult.Invalid -> {
+                            errorMessage = serverError ?: strings.invalidQrMessage
+                        }
+                    }
                 }
             }
         }
