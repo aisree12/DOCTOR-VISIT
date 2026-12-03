@@ -47,9 +47,14 @@ import java.util.UUID
 
 class Stage2ClinicRepository(
     context: Context,
-    private val apiClient: CloudflareApiClient = CloudflareApiClient(BuildConfig.DOCTOR_VISIT_API_BASE_URL),
+    private val apiClient: CloudflareApiClient = CloudflareApiClient(
+        ClinicServerPreferences.selectedBaseUrl(context.applicationContext)
+    ),
     private val networkMonitor: NetworkMonitor = NetworkMonitor(context.applicationContext),
-    private val draftStore: OfflineDraftStore = OfflineDraftStore(context.applicationContext),
+    private val draftStore: OfflineDraftStore = OfflineDraftStore(
+        context.applicationContext,
+        ClinicServerPreferences.localPartitionKey(context.applicationContext)
+    ),
     private val localRepo: DemoClinicRepository = DemoClinicRepository(draftStore)
 ) : ClinicRepository {
 
