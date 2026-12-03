@@ -569,9 +569,8 @@
       grid.innerHTML='';
       const [today, tomorrow]=indiaTodayAndTomorrow();
       const allowedDates=[today,tomorrow];
-      for(let n=0;n<35;n++){
-        const d=new Date(today+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n);
-        const iso=d.toISOString().slice(0,10);
+      for(const iso of allowedDates){
+        const d=new Date(iso+'T00:00:00Z');
         const blocked=dateIsBlocked(iso,doctorId,hospitalId);
         const b=document.createElement('button');
         b.type='button'; b.className='calendar-day'+(blocked?' blocked':'')+(!allowedDates.includes(iso)?' outside-window':'')+(iso===selectedOperatingDate?' selected':'')+(iso===today?' today':'');
