@@ -607,22 +607,6 @@
         document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: '+selectedOperatingDate;
       }
     }
-    async function renderClinicQr() {
-      const hospitalId=document.getElementById('hospitalSelect').value;
-      const hospital=hospitalsCache.find(h=>h.id===hospitalId);
-      const canvas=document.getElementById('clinicQrCanvas');
-      if(!hospital || !canvas || !window.QRCode) return;
-      const url=new URL(location.href); url.searchParams.set('hospital',hospital.id); url.searchParams.delete('owner');
-      try {
-        await QRCode.toCanvas(canvas,url.toString(),{width:220,margin:2,errorCorrectionLevel:'H'});
-        document.getElementById('clinicQrLabel').textContent=hospital.name+' — '+url.toString();
-      } catch(error) { document.getElementById('clinicQrLabel').textContent='QR code could not be generated. Please reload.'; }
-    }
-    document.getElementById('downloadClinicQrBtn').addEventListener('click',()=>{
-      const canvas=document.getElementById('clinicQrCanvas');
-      const a=document.createElement('a'); a.download='doctor-visit-clinic-qr.png'; a.href=canvas.toDataURL('image/png'); a.click();
-    });
-
     function updateSessionNotice() {
       const hospitalId = document.getElementById('hospitalSelect').value;
       const hosp = hospitalsCache.find((h) => h.id === hospitalId);
@@ -720,7 +704,6 @@
         if (hospitalsCache.some(h => h.id === preferredHospitalId)) sel.value = preferredHospitalId;
         updateSessionNotice();
         renderBookingCalendar();
-        renderClinicQr();
         renderPaymentQr();
         const doc=doctorsCache.find(d=>d.hospitalId===sel.value);
         const status=document.getElementById('doctorLiveStatus');
@@ -744,7 +727,7 @@
         // Offline fallback notice without inventing confirmed queue numbers
       }
     }
-    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderClinicQr(); renderPaymentQr(); loadHospitals(); });
+    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderPaymentQr(); loadHospitals(); });
     loadHospitals();
     setInterval(loadHospitals, 15000);
 
