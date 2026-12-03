@@ -465,7 +465,7 @@ fun DoctorVisitApp(
                                                 showClinicSettings = false
                                                 viewModel.logoutStaff()
                                             },
-                                            onUpdateHospital = viewModel::updateHospitalConfig,
+                                            onSaveHospital = viewModel::saveHospitalConfig,
                                             onUpdateDoctor = viewModel::updateDoctorProfile,
                                             onToggleStaffPermission = viewModel::toggleStaffPermission,
                                             onGrantFullAuthority = viewModel::grantReceptionFullAuthority,
@@ -594,7 +594,7 @@ fun DoctorVisitApp(
                                                     showClinicSettings = false
                                                     viewModel.logoutStaff()
                                                 },
-                                                onUpdateHospital = viewModel::updateHospitalConfig,
+                                                onSaveHospital = viewModel::saveHospitalConfig,
                                                 onUpdateDoctor = viewModel::updateDoctorProfile,
                                                 onToggleStaffPermission = viewModel::toggleStaffPermission,
                                                 onGrantFullAuthority = viewModel::grantReceptionFullAuthority,
