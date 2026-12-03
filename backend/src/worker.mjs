@@ -253,6 +253,7 @@ async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fall
       const sundayOverride = await db.prepare(
         'SELECT schedule_visible, is_holiday_or_leave FROM doctor_availability ' +
         'WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date >= ? ' +
+        "AND blocked_reason = 'Receptionist marked Sunday as working' " +
         'ORDER BY updated_at DESC LIMIT 1'
       ).bind(hospitalId, doctorId, operatingDate, operatingDate).first();
       if (!sundayOverride ||
@@ -1782,6 +1783,11 @@ async function handleSetDoctorAvailability(request, db, env, session) {
   const isHolidayOrLeave = Boolean(body.isHolidayOrLeave) ? 1 : 0;
   const locationStatus = String(body.locationStatus || 'NOT_CONFIRMED');
   const blockedReason = String(body.blockedReason || '').trim();
+  if (blockedReason === 'Doctor available from this date') {
+    await db.prepare(
+      "DELETE FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND blocked_reason = 'Doctor available from this date'"
+    ).bind(session.hospital_id, doctorId).run();
+  }
   const todayIso = indiaOperatingDate();
   const latestAvailability = await db.prepare(
     'SELECT chamber_status FROM doctor_availability ' +
