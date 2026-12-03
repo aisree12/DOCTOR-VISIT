@@ -547,9 +547,14 @@
       const doctor = doctorsCache.find(d => d.id === doctorId && d.hospitalId === hospitalId);
       const isSunday = new Date(date + 'T00:00:00Z').getUTCDay() === 0;
       const hasWeeklySundaySession = Boolean(doctor && doctor.sundayWorking);
-      if (isSunday && !hasWeeklySundaySession &&
-          (!a || !a.scheduleVisible || a.isHolidayOrLeave || a.locationStatus === 'OUT_OF_STATION')) return true;
-      return !!a && (a.locationStatus === 'OUT_OF_STATION' || a.isHolidayOrLeave || !a.scheduleVisible);
+      const sundayDateOverride = Boolean(a && a.scheduleVisible && !a.isHolidayOrLeave && a.locationStatus !== 'OUT_OF_STATION');
+      if (isSunday && !hasWeeklySundaySession && !sundayDateOverride) return true;
+      const location = a?.locationStatus || doctor?.locationStatus || 'NOT_CONFIRMED';
+      const chamber = a?.chamberStatus || doctor?.chamberStatus || 'NOT_CONFIRMED';
+      return location === 'OUT_OF_STATION' ||
+        Boolean(a && (a.isHolidayOrLeave || !a.scheduleVisible)) ||
+        chamber === 'NOT_CONFIRMED' ||
+        chamber === 'PAUSED_NOT_IN_CHAMBER';
     }
     function nextOpenDates(doctorId, hospitalId, fromDate, limit=3) {
       const dates=[];
@@ -586,6 +591,7 @@
           document.getElementById('operatingDate').value=iso;
           document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: '+iso;
           renderBookingCalendar();
+          loadHospitals();
         });
         grid.appendChild(b);
       }
@@ -701,7 +707,7 @@
 
     async function loadHospitals() {
       try {
-        const res = await fetch(`${API_BASE}/api/public/hospitals`);
+        const res = await fetch(`${API_BASE}/api/public/hospitals?date=${encodeURIComponent(selectedOperatingDate)}`);
         const data = await res.json();
         hospitalsCache = data.hospitals || [];
         doctorsCache = data.doctors || [];
@@ -723,12 +729,20 @@
         const doc=doctorsCache.find(d=>d.hospitalId===sel.value);
         const status=document.getElementById('doctorLiveStatus');
         if(status && doc){
-          const out=doc.locationStatus==='OUT_OF_STATION';
-          const delayed=doc.chamberStatus==='DELAYED';
-          const active=doc.chamberStatus==='IN_CHAMBER_ACTIVE';
-          status.className='status-chip '+(out?'status-red':delayed?'status-orange':active?'status-green':'');
-          status.textContent=out?'Out of Station':delayed?'Delayed':active?'In Chamber':'Status not confirmed';
-          status.hidden=!(out||delayed||active);
+          const availability=availabilityForDate(selectedOperatingDate,doc.id,sel.value);
+          const location=availability?.locationStatus || doc.locationStatus || 'NOT_CONFIRMED';
+          const chamber=availability?.chamberStatus || doc.chamberStatus || 'NOT_CONFIRMED';
+          const isSunday=new Date(selectedOperatingDate+'T00:00:00Z').getUTCDay()===0;
+          const sundayOverride=Boolean(availability && availability.scheduleVisible && !availability.isHolidayOrLeave && availability.locationStatus!=='OUT_OF_STATION');
+          const hospitalClosed=isSunday && !doc.sundayWorking && !sundayOverride;
+          const consultation=chamber==='IN_CHAMBER_ACTIVE'?'Available':chamber==='IN_CONSULTATION'?'In Consultation':chamber==='DELAYED'?'Delayed':chamber==='PAUSED_NOT_IN_CHAMBER'?'Not Available':'Not confirmed';
+          const out=location==='OUT_OF_STATION';
+          status.className='status-chip '+(hospitalClosed||out?'status-red':chamber==='DELAYED'?'status-orange':'status-green');
+          status.textContent='Hospital: '+(hospitalClosed?'Closed':'Open')+' · Doctor: '+(out?'Out of Town':location==='IN_TOWN'?'In Town':'Not confirmed')+' · Consultation: '+consultation;
+          status.hidden=false;
+        } else if(status) {
+          status.textContent='Doctor and hospital status are not available yet.';
+          status.hidden=false;
         }
       } catch {
         // Offline fallback notice without inventing confirmed queue numbers
