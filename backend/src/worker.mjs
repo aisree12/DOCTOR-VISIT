@@ -780,6 +780,11 @@ async function handleListPublicHospitals(request, url, db, env) {
   ).all();
   const sundayWorkingDoctors = new Set((sundayScheduleRes.results || []).map(row => row.doctor_id));
 
+  const consultingRes = await db.prepare(
+    "SELECT DISTINCT doctor_id FROM queue_entries WHERE operating_date = ? AND status = 'IN_CONSULTATION'"
+  ).bind(date).all();
+  const consultingDoctors = new Set((consultingRes.results || []).map(row => row.doctor_id));
+
   const availRes = await db
     .prepare(
       'SELECT * FROM doctor_availability WHERE operating_date <= ? AND end_date >= ? ORDER BY updated_at DESC'
@@ -830,6 +835,7 @@ async function handleListPublicHospitals(request, url, db, env) {
       publishedContactNumber: Number(doc.publish_contact_to_patients) === 1 ? doc.published_contact_number : '',
       publishContactToPatients: Number(doc.publish_contact_to_patients) === 1,
       sundayWorking: sundayWorkingDoctors.has(doc.id),
+      currentlyConsulting: consultingDoctors.has(doc.id),
       avgConsultMinutes: Number(doc.avg_consult_minutes),
       locationStatus: avail?.location_status || 'NOT_CONFIRMED',
       chamberStatus: avail?.chamber_status || 'NOT_CONFIRMED',
