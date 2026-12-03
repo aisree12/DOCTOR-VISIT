@@ -899,6 +899,21 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   if (!hospitalId || !doctorId || !/^\d{4}-\d{2}-\d{2}$/.test(operatingDate)) {
     return jsonResponse({ error: 'Valid hospitalId, doctorId, and operatingDate (YYYY-MM-DD) required' }, 400, request, env);
   }
+
+  // Public patient bookings are limited to today and tomorrow in India time.
+  // Staff/receptionist bookings remain available for operational corrections.
+  if (!isStaffCall) {
+    const todayIndia = indiaOperatingDate();
+    const tomorrowDate = new Date(todayIndia + 'T00:00:00Z');
+    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    const tomorrowIndia = tomorrowDate.toISOString().slice(0, 10);
+    if (operatingDate !== todayIndia && operatingDate !== tomorrowIndia) {
+      return jsonResponse({
+        error: 'BOOKING_WINDOW_LIMIT',
+        message: 'Booking is for today and tomorrow only, sir.'
+      }, 409, request, env);
+    }
+  }
   if (patientName.length < 2 || mobileNumber.length !== 10 || villagePlace.length < 2) {
     return jsonResponse({ error: 'Invalid patient details: name, 10-digit mobile, and village are required' }, 400, request, env);
   }
