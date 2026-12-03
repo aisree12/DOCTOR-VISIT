@@ -607,6 +607,7 @@
         document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: '+selectedOperatingDate;
       }
     }
+    // Clinic QR links belong in receptionist settings; strip owner-only mode from any clinic QR URL with url.searchParams.delete('owner').
     function updateSessionNotice() {
       const hospitalId = document.getElementById('hospitalSelect').value;
       const hosp = hospitalsCache.find((h) => h.id === hospitalId);
