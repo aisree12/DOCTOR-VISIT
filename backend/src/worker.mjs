@@ -928,6 +928,15 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   );
   if (!selectedSession) {
     const sundayHoliday = operatingDayOfWeek(operatingDate) === 0;
+    if (!isStaffCall && !sundayHoliday) {
+      const todayIndia = indiaOperatingDate(env);
+      const tomorrowDate = new Date(todayIndia + 'T00:00:00Z');
+      tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+      const tomorrowIndia = tomorrowDate.toISOString().slice(0, 10);
+      if (operatingDate !== todayIndia && operatingDate !== tomorrowIndia) {
+        return jsonResponse({ error: 'BOOKING_WINDOW_LIMIT', message: 'Booking is for today and tomorrow only, sir.' }, 409, request, env);
+      }
+    }
     return jsonResponse({
       error: sundayHoliday ? 'CLINIC_SUNDAY_HOLIDAY' : 'NO_SESSIONS_AVAILABLE',
       message: sundayHoliday
