@@ -763,7 +763,12 @@ class Stage2ClinicRepository(
                     consultationFeeRupees = hospital.consultationFee,
                     defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
                     retentionPolicyDays = hospital.retentionPolicyDays
-                )
+                ).onSuccess {
+                    // Re-read the saved server record so APK and PWA use the same settings.
+                    apiClient.fetchStaffDashboard(sess.token, activeDateIso.value).onSuccess { saved ->
+                        applyHospitalDashboardJson(saved)
+                    }
+                }
             }
         }
     }
