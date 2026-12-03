@@ -247,6 +247,20 @@ async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fall
   ).bind(hospitalId, doctorId, dayOfWeek).all();
   const sessions = result.results || [];
   if (!sessions.length) {
+    // Sunday is a clinic holiday by default. A receptionist/doctor may explicitly
+    // mark one Sunday as a working day using a visible, non-holiday date override.
+    if (dayOfWeek === 0) {
+      const sundayOverride = await db.prepare(
+        'SELECT schedule_visible, is_holiday_or_leave FROM doctor_availability ' +
+        'WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date >= ? ' +
+        'ORDER BY updated_at DESC LIMIT 1'
+      ).bind(hospitalId, doctorId, operatingDate, operatingDate).first();
+      if (!sundayOverride ||
+          Number(sundayOverride.schedule_visible) !== 1 ||
+          Number(sundayOverride.is_holiday_or_leave) === 1) {
+        return null;
+      }
+    }
     const fallback = { id: `legacy-${dayOfWeek}`, session_name: fallbackSessionName, start_minutes: 540, end_minutes: 780 };
     const now = operatingDate === indiaOperatingDate() ? indiaClockMinutes() : -1;
     return Number(fallback.end_minutes) > now ? fallback : null;
