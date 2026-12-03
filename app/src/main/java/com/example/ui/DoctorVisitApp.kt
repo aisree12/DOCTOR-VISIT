@@ -673,6 +673,8 @@ fun DoctorVisitApp(
                                                     viewModel.updateDoctorChamberStatus(ch, 15, UserRole.RECEPTIONIST)
                                                 },
                                                 onOpenQrVerifier = {
+                                                    // Pull the latest server appointments before the receptionist scans a patient QR.
+                                                    viewModel.refreshLiveQueue()
                                                     viewModel.setActiveRole(UserRole.PATIENT)
                                                     navController.navigate(PatientRoutes.QR_SCANNER)
                                                 },
