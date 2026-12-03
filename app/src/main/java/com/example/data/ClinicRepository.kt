@@ -142,6 +142,7 @@ interface ClinicRepository {
     )
 
     fun updateHospitalConfig(hospital: Hospital)
+    suspend fun saveHospitalConfig(hospital: Hospital): Result<Unit>
     fun updateDoctorProfile(doctor: Doctor)
     fun toggleStaffPermission(
         staffId: String,
