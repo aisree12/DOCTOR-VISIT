@@ -56,6 +56,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.model.BookingType
 import com.example.domain.model.UserRole
+import com.example.domain.model.DoctorLocationStatus
 import com.example.ui.admin.AdminScreen
 import com.example.ui.auth.StaffAuthGateScreen
 import com.example.ui.components.ClinicSurfaceCard
@@ -623,6 +624,19 @@ fun DoctorVisitApp(
                                                 canVerifyUpi = canVerify,
                                                 canCloseRegister = canClose,
                                                 hasFullClinicAuthority = hasFullAuthority,
+                                                onMarkSundayWorkingDay = if (canUpdateStatus) {
+                                                    {
+                                                        viewModel.setScheduleVisibility(
+                                                            state.activeDateIso,
+                                                            state.activeDateIso,
+                                                            true,
+                                                            false,
+                                                            DoctorLocationStatus.IN_TOWN,
+                                                            "Receptionist marked Sunday as working",
+                                                            UserRole.RECEPTIONIST
+                                                        )
+                                                    }
+                                                } else null,
                                                 onOpenClinicSettings = if (hasFullAuthority) {
                                                     {
                                                         viewModel.refreshUsageMetrics()
