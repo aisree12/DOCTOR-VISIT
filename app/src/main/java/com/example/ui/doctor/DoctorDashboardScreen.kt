@@ -362,6 +362,16 @@ fun DoctorDashboardScreen(
                                         }
                                     },
                                     onAvailableFromDateSelected = { availableAgainFromDate = it },
+                                    onResetRange = { start, end ->
+                                        onSetScheduleVisibility(
+                                            start,
+                                            end,
+                                            true,
+                                            false,
+                                            DoctorLocationStatus.IN_TOWN,
+                                            "Schedule reset by hospital"
+                                        )
+                                    },
                                     onPublish = {
                                         availableAgainFromDate?.let { date ->
                                             onSetScheduleVisibility(
@@ -1204,6 +1214,7 @@ private fun FutureAvailabilityCard(
     availableFromDate: String?,
     onDateSelected: (String) -> Unit,
     onAvailableFromDateSelected: (String?) -> Unit,
+    onResetRange: (String, String) -> Unit,
     onPublish: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1286,11 +1297,26 @@ private fun FutureAvailabilityCard(
         if (doctor.visibilityRanges.isNotEmpty() || doctor.futureLocationOverrides.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
             doctor.visibilityRanges.forEach { range ->
-                Text(
-                    text = "${range.startDateIso}–${range.endDateIso}: ${if (range.isHolidayOrLeave || !range.scheduleVisible) "Unavailable" else "Available"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SecondaryInk
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${range.startDateIso}–${range.endDateIso}: ${if (range.isHolidayOrLeave || !range.scheduleVisible) "Unavailable" else "Available"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (range.isHolidayOrLeave || !range.scheduleVisible) {
+                        OutlinedButton(
+                            onClick = { onResetRange(range.startDateIso, range.endDateIso) },
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("doc_reset_schedule_${range.startDateIso}")
+                        ) {
+                            Text("Reset")
+                        }
+                    }
+                }
             }
             doctor.futureLocationOverrides.forEach { override ->
                 Text(
