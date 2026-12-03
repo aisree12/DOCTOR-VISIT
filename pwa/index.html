@@ -120,7 +120,7 @@
 
 
     <div id="netStatus" class="banner online">Checking connection...</div>
-    <div class="card" id="clinicRegistrationCard">
+    <div class="card" id="clinicRegistrationCard" hidden>
       <h2 style="margin:0 0 8px;color:var(--teal);">Register a Clinic</h2>
       <p style="margin:0 0 12px;color:var(--muted);font-size:14px;">For doctors and clinic owners with a one-time invitation code from the app owner.</p>
       <div class="row">
@@ -651,13 +651,16 @@
       const hospitalId = document.getElementById('hospitalSelect').value;
       const hosp = hospitalsCache.find(h => h.id === hospitalId);
       const upiId = String(hosp?.upiId || '').trim();
-      if (!hosp || !upiId) { panel.hidden = true; return; }
+      if (!hosp || !upiId) { panel.hidden = true; panel.dataset.signature = ''; return; }
       const recipient = String(hosp.upiRecipientName || hosp.name || 'Clinic').trim();
       const amount = Math.max(0, Number(hosp.defaultTokenAdvanceRupees || hosp.consultationFeeRupees || 0));
       const upiUri = 'upi://pay?pa=' + encodeURIComponent(upiId) +
         '&pn=' + encodeURIComponent(recipient) +
         (amount > 0 ? '&am=' + encodeURIComponent(amount.toFixed(2)) : '') +
         '&cu=INR&tn=' + encodeURIComponent('Clinic consultation');
+      const signature = [hospitalId, upiId, recipient, amount, hosp.upiQrPayload || ''].join('|');
+      if (panel.dataset.signature === signature && !panel.hidden) return;
+      panel.dataset.signature = signature;
       const link = document.getElementById('paymentUpiLink');
       link.href = upiUri;
       const image = document.getElementById('paymentQrImage');
