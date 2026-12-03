@@ -61,7 +61,7 @@ data class DoctorVisitUiState(
     val showLanguagePicker: Boolean = false,
     val strings: AppStrings = StringsRepository.get(AppLanguage.ENGLISH),
     val activeRole: UserRole = UserRole.PATIENT,
-    val activeDateIso: String = "2026-12-01",
+    val activeDateIso: String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
     val hospitals: List<Hospital> = emptyList(),
     val doctors: List<Doctor> = emptyList(),
     val activeHospital: Hospital? = null,
