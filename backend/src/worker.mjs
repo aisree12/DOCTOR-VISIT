@@ -971,12 +971,20 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const issuedTimingLabel = staffIssuedTiming || sessionName;
 
   const settings = await db.prepare('SELECT * FROM hospital_settings WHERE hospital_id = ?').bind(hospitalId).first();
-  const avail = await db
+  let avail = await db
     .prepare(
       'SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date >= ? ORDER BY CASE WHEN operating_date = ? AND end_date = ? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1'
     )
     .bind(hospitalId, doctorId, operatingDate, operatingDate, operatingDate, operatingDate)
     .first();
+
+  // If the selected day is outside all published ranges, inherit the latest
+  // earlier status; a later leave announcement must never block an earlier day.
+  if (!avail) {
+    avail = await db.prepare(
+      'SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND end_date < ? ORDER BY end_date DESC, updated_at DESC LIMIT 1'
+    ).bind(hospitalId, doctorId, operatingDate).first();
+  }
 
   const staffOverride = isStaffCall && Boolean(body.staffOverride);
   const availabilityCheck = checkAvailabilityForBooking(avail, settings, staffOverride);
