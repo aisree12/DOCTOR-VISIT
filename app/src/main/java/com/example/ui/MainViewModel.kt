@@ -766,6 +766,10 @@ class MainViewModel(
 
     // Admin Updates & Cloud Drive
     fun updateHospitalConfig(hospital: Hospital) = repository.updateHospitalConfig(hospital)
+
+    fun saveHospitalConfig(hospital: Hospital, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(repository.saveHospitalConfig(hospital)) }
+    }
     fun updateDoctorProfile(doctor: Doctor) = repository.updateDoctorProfile(doctor)
     fun toggleStaffPermission(
         staffId: String,
