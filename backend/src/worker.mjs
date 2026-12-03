@@ -323,6 +323,18 @@ async function enforceRateLimit(db, bucketKey, maxRequests, windowMs) {
 }
 
 async function handleCreateRegistrationCode(request, db, env) {
+  if (env.SINGLE_HOSPITAL_MODE === 'true') {
+    const existing = await db.prepare('SELECT COUNT(*) AS cnt FROM hospitals').first();
+    if (Number(existing?.cnt || 0) > 0) {
+      return jsonResponse({ error: 'This Worker is already assigned to a hospital. Use a separate Worker and database for another hospital.' }, 409, request, env);
+    }
+    const activeCode = await db.prepare(
+      'SELECT COUNT(*) AS cnt FROM clinic_registration_codes WHERE used_at IS NULL AND expires_at > ?'
+    ).bind(new Date().toISOString()).first();
+    if (Number(activeCode?.cnt || 0) > 0) {
+      return jsonResponse({ error: 'An active invitation code already exists for this hospital setup.' }, 409, request, env);
+    }
+  }
   const ip = getClientIp(request);
   if (!(await enforceRateLimit(db, `registration-code-owner:${ip}`, 5, 60_000))) {
     return jsonResponse({ error: 'Too many code-generation requests. Try again shortly.' }, 429, request, env);
@@ -370,6 +382,13 @@ async function handleRegisterClinic(request, db, env) {
     return jsonResponse({ error: 'Enter a valid invitation code, clinic name, place, mobile number, username, doctor name, and password (at least 8 characters).' }, 400, request, env);
   }
 
+  if (env.SINGLE_HOSPITAL_MODE === 'true') {
+    const existing = await db.prepare('SELECT COUNT(*) AS cnt FROM hospitals').first();
+    if (Number(existing?.cnt || 0) > 0) {
+      return jsonResponse({ error: 'This Worker is already assigned to a hospital. Use a separate Worker and database for another hospital.' }, 409, request, env);
+    }
+  }
+
   const codeHash = await sha256Hex(code);
   const invite = await db.prepare(
     'SELECT id FROM clinic_registration_codes WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?'
@@ -393,8 +412,8 @@ async function handleRegisterClinic(request, db, env) {
       .bind(now, hospitalId, invite.id, now),
     db.prepare(
       'INSERT INTO hospitals (id, name, branch_place, address, contact_number, booking_link, qr_payload, upi_id, upi_recipient_name, consultation_fee_paise, default_token_advance_paise, active_session_name, created_at, updated_at) ' +
-      'SELECT ?, ?, ?, ?, ?, ?, ?, \'\', \'\', 0, 0, \'Not configured\', ?, ? WHERE EXISTS (SELECT 1 FROM clinic_registration_codes WHERE id = ? AND used_by_hospital_id = ?)'
-    ).bind(hospitalId, clinicName, branchPlace, branchPlace, contactNumber, bookingLink, qrPayload, now, now, invite.id, hospitalId),
+      'SELECT ?, ?, ?, ?, ?, ?, ?, \'\', \'\', 0, 0, \'Not configured\', ?, ? WHERE EXISTS (SELECT 1 FROM clinic_registration_codes WHERE id = ? AND used_by_hospital_id = ?) AND (? = 0 OR NOT EXISTS (SELECT 1 FROM hospitals))'
+    ).bind(hospitalId, clinicName, branchPlace, branchPlace, contactNumber, bookingLink, qrPayload, now, now, invite.id, hospitalId, env.SINGLE_HOSPITAL_MODE === 'true' ? 1 : 0),
     db.prepare('INSERT INTO hospital_branches (id, hospital_id, branch_name, place, address, contact_number, is_primary, created_at) SELECT ?, ?, ?, ?, ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM hospitals WHERE id = ?)')
       .bind(branchId, hospitalId, clinicName, branchPlace, branchPlace, contactNumber, now, hospitalId),
     db.prepare('INSERT INTO doctors (id, hospital_id, name, speciality, qualification, registration_number, published_contact_number, publish_contact_to_patients, avg_consult_minutes, active, created_at, updated_at) SELECT ?, ?, ?, \'Not configured\', \'\', \'\', \'\', 0, 12, 1, ?, ? WHERE EXISTS (SELECT 1 FROM hospitals WHERE id = ?)')
