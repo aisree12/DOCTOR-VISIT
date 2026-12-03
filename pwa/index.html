@@ -688,8 +688,12 @@
         refreshSelectedOperatingDate();
         const sel = document.getElementById('hospitalSelect');
         const params = new URLSearchParams(location.search);
-        const preferredHospitalId = sel.value || params.get('hospital') || '';
-        sel.innerHTML = hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('');
+        const requestedHospitalId = params.get('hospital') || '';
+        const yenkanchiHospital = hospitalsCache.find(h => String(h.name || '').toLowerCase().includes('yenkanchi') || String(h.branchPlace || '').toLowerCase().includes('yenkanchi'));
+        const preferredHospitalId = requestedHospitalId || (yenkanchiHospital && yenkanchiHospital.id) || (hospitalsCache.length === 1 ? hospitalsCache[0].id : sel.value);
+        sel.innerHTML = hospitalsCache.length
+          ? hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('')
+          : '<option value="">No registered hospital available</option>';
         if (hospitalsCache.some(h => h.id === preferredHospitalId)) sel.value = preferredHospitalId;
         updateSessionNotice();
         renderBookingCalendar();
