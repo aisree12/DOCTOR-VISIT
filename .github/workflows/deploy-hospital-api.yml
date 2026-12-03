@@ -2,6 +2,12 @@ name: DOCTOR APPOINTMENT - Deploy Hospital API
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - deploy/hospital-api
+    paths:
+      - "backend/**"
+      - "backend/wrangler.toml"
 
 permissions:
   contents: read
