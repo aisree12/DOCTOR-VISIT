@@ -119,6 +119,11 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           return jsonResponse({ error: 'Authentication required or session expired' }, 401, request, runtimeEnv);
         }
 
+        // Receptionist-only QR verification returns patient details only inside the authenticated hospital session.
+        if (url.pathname === '/api/staff/qr/verify' && method === 'GET') {
+          return handleStaffQrVerify(request, url, db, runtimeEnv, session);
+        }
+
         // Staff Dashboard (Hospital-isolated)
         if (url.pathname === '/api/staff/dashboard' && method === 'GET') {
           return handleStaffDashboard(request, url, db, runtimeEnv, session);
@@ -1245,6 +1250,41 @@ async function handlePublicQrVerify(request, url, db, env) {
     sessionName: row.session_name || '',
     queueNumber: Number(row.queue_number),
     status: row.status
+  }, 200, request, env);
+}
+
+async function handleStaffQrVerify(request, url, db, env, session) {
+  const token = String(url.searchParams.get('token') || '').trim();
+  if (!token) return jsonResponse({ error: 'QR token required' }, 400, request, env);
+  const row = await db.prepare(
+    'SELECT a.id, a.hospital_id, a.doctor_id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.session_name, a.booking_type, ' +
+    'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, ' +
+    'q.queue_number, q.status, p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
+    'FROM appointments a JOIN patients pat ON pat.id = a.patient_id ' +
+    'JOIN queue_entries q ON q.appointment_id = a.id JOIN payment_records p ON p.appointment_id = a.id ' +
+    'WHERE a.hospital_id = ? AND (a.qr_verification_token = ? OR UPPER(a.booking_ref) = UPPER(?)) LIMIT 1'
+  ).bind(session.hospital_id, token, token).first();
+  if (!row) return jsonResponse({ valid: false, error: 'Appointment not found in your hospital' }, 404, request, env);
+  return jsonResponse({
+    valid: true,
+    appointmentId: row.id,
+    bookingRef: row.booking_ref,
+    operatingDate: row.operating_date,
+    arrivalWindow: row.arrival_window,
+    sessionName: row.session_name || '',
+    bookingType: row.booking_type,
+    patientName: row.full_name,
+    mobileNumber: row.mobile_number,
+    phoneOwner: row.phone_owner,
+    villagePlace: row.village_place,
+    queueNumber: Number(row.queue_number),
+    status: row.status,
+    feeRupees: Math.round(Number(row.fee_paise || 0) / 100),
+    advancePaidRupees: Math.round(Number(row.advance_paise || 0) / 100),
+    collectedRupees: Math.round(Number(row.collected_paise || 0) / 100),
+    balanceDueRupees: Math.round(Number(row.balance_due_paise || 0) / 100),
+    paymentMode: row.payment_mode,
+    verificationState: row.verification_state
   }, 200, request, env);
 }
 
