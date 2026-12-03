@@ -157,7 +157,8 @@ data class Doctor(
     val blockedReason: String = "",
     val futureLocationOverrides: List<FutureDateStatus> = emptyList(),
     val visibilityRanges: List<ScheduleVisibilityRange> = emptyList(),
-    val sundayWorking: Boolean = false
+    val sundayWorking: Boolean = false,
+    val currentlyConsulting: Boolean = false
 )
 
 data class StaffMember(
