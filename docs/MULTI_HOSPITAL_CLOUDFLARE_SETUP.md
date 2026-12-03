@@ -22,6 +22,19 @@ Perform these steps while signed in to that hospital's own Cloudflare account.
 5. From the `backend` directory, apply the schema to this database:
    `npx wrangler d1 migrations apply doctor-appointment-<hospital-slug>-db --remote`
    Use the exact database name configured in that hospital's Wrangler file.
+5a. The hospital Wrangler template enables `SINGLE_HOSPITAL_MODE = "true"`. This Worker can register exactly one clinic. It will refuse a second active invitation and refuse additional clinic registrations after the first clinic is created.
+
+5b. Generate the clinic's one-time invitation code using the Worker URL and the `BOOTSTRAP_SETUP_SECRET` that was set for this hospital. Run this from a trusted owner computer; the secret must not be embedded in the APK or committed to GitHub:
+
+```bash
+curl --fail --silent --show-error -X POST "https://YOUR-HOSPITAL-WORKER.workers.dev/api/owner/registration-codes" \
+  -H "X-Bootstrap-Secret: YOUR_HOSPITAL_BOOTSTRAP_SETUP_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"expiresInDays":7}'
+```
+
+Share only the returned `DAP-...` invitation code with the clinic's doctor/owner. It is shown once and expires after the selected period. The Worker permits only one active code at a time. The hospital's doctor and receptionist devices then use the same Worker URL in the APK.
+
 6. Set independent random secrets for this Worker. Never reuse secrets between hospitals:
    - `npx wrangler secret put SESSION_SIGNING_SECRET`
    - `npx wrangler secret put DRIVE_TOKEN_ENCRYPTION_KEY`
