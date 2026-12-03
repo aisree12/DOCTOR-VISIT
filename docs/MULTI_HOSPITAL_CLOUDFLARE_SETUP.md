@@ -9,7 +9,7 @@
 - A hospital's database must never be shared with another hospital.
 - The existing production Worker and D1 database are not changed by this template.
 
-**Implementation status:** this document and the Wrangler template establish the deployment pattern. The Android app still uses its current build-time API URL; the in-app first-run server-address setup and safe per-server local-data partitioning are not implemented yet. Do not distribute this build as the completed multi-hospital APK.
+**Android milestone status:** the app now asks for a hospital Worker URL on first launch, verifies `/api/health` and required security/bootstrap configuration, saves the selected URL, and uses it to construct the API client. Offline drafts, Drive upload queues, local staff credentials, and alert logs are stored in a server-specific private directory. The existing build-time server keeps the legacy directory so an existing clinic's local files are not silently moved. The app intentionally has no server-switch control after setup; a device is bound to one hospital. This milestone still requires automated build/test validation and end-to-end tests against two independently deployed Workers before it can be called production-ready.
 
 ## Create one hospital's backend
 
@@ -42,3 +42,14 @@ Perform these steps while signed in to that hospital's own Cloudflare account.
 ## Current production protection
 
 The existing `backend/wrangler.toml` remains the configuration for the currently deployed service. Do not replace its database ID or deploy a hospital template over it. The current app continues to use its existing configured API URL until the dynamic server-selection milestone is completed and tested.
+
+
+## Google Drive configuration per hospital
+
+Google Drive OAuth is configured on the Worker, never inside the APK. Each hospital must own or authorize its own Google Cloud OAuth client and set these Worker secrets/variables for its deployment:
+
+- `GOOGLE_OAUTH_CLIENT_ID`
+- `GOOGLE_OAUTH_CLIENT_SECRET` (secret)
+- `GOOGLE_OAUTH_REDIRECT_URI` (must point to that hospital Worker's `/api/oauth/google-drive/callback` endpoint)
+
+The Worker uses the OAuth credentials configured in its own Cloudflare account and stores each clinic's encrypted refresh token in that Worker’s own D1 database. A successful `/api/health` response may still show `driveOAuthConfigured: false`; complete the Drive OAuth setup before promising automatic Drive backup for that hospital. Do not reuse another hospital's OAuth client secret or token.
