@@ -14,3 +14,5 @@ binding = "DB"
 database_name = "doctor-appointment-hospital-db"
 database_id = "854a7332-c1ee-403a-b1d5-dab992508fbc"
 migrations_dir = "migrations"
+
+# Trigger API deployment after the Sunday-holiday and session-lifetime updates.
