@@ -544,6 +544,10 @@ class MainViewModel(
     fun resolveQrPayload(payload: String): QrResolutionResult {
         val trimmed = payload.trim()
         if (trimmed.isBlank()) return QrResolutionResult.Invalid
+        val tokenMatch = uiState.value.activeAppointments.firstOrNull {
+            it.qrVerificationToken.equals(trimmed, ignoreCase = true)
+        }
+        if (tokenMatch != null) return QrResolutionResult.BookingFound(tokenMatch)
         if (trimmed.startsWith("DOCTORAPPOINTMENTS:BOOKING:") || trimmed.startsWith("DOCTORVISIT:BOOKING:")) {
             val parts = trimmed.split(":")
             val ref = parts.getOrNull(2).orEmpty()
