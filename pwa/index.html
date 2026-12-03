@@ -544,8 +544,11 @@
     }
     function dateIsBlocked(date, doctorId, hospitalId) {
       const a = availabilityForDate(date, doctorId, hospitalId);
+      const doctor = doctorsCache.find(d => d.id === doctorId && d.hospitalId === hospitalId);
       const isSunday = new Date(date + 'T00:00:00Z').getUTCDay() === 0;
-      if (isSunday && (!a || !a.scheduleVisible || a.isHolidayOrLeave || a.locationStatus === 'OUT_OF_STATION')) return true;
+      const hasWeeklySundaySession = Boolean(doctor && doctor.sundayWorking);
+      if (isSunday && !hasWeeklySundaySession &&
+          (!a || !a.scheduleVisible || a.isHolidayOrLeave || a.locationStatus === 'OUT_OF_STATION')) return true;
       return !!a && (a.locationStatus === 'OUT_OF_STATION' || a.isHolidayOrLeave || !a.scheduleVisible);
     }
     function nextOpenDates(doctorId, hospitalId, fromDate, limit=3) {
