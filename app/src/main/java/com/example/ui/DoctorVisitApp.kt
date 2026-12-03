@@ -448,36 +448,6 @@ fun DoctorVisitApp(
                                                 viewModel.logoutStaff()
                                             }
                                         )
-                                    } else if (showClinicSettings) {
-                                        AdminScreen(
-                                            strings = strings,
-                                            currentLanguage = state.language,
-                                            hospital = state.activeHospital,
-                                            doctor = state.activeDoctor,
-                                            staffMembers = state.staffMembers,
-                                            savedRegisters = state.savedRegisters,
-                                            signedInStaffName = sameHospitalSession.fullName,
-                                            usageMetrics = state.usageMetrics,
-                                            pendingDriveUploads = state.pendingDriveUploads,
-                                            issuedResetCode = state.issuedResetCode,
-                                            driveConnectInfo = state.driveConnectInfo,
-                                            onBack = { showClinicSettings = false },
-                                            onLogout = {
-                                                showClinicSettings = false
-                                                viewModel.logoutStaff()
-                                            },
-                                            onSaveHospital = viewModel::saveHospitalConfig,
-                                            onUpdateDoctor = viewModel::updateDoctorProfile,
-                                            onToggleStaffPermission = viewModel::toggleStaffPermission,
-                                            onGrantFullAuthority = viewModel::grantReceptionFullAuthority,
-                                            onCreateStaffAccount = viewModel::createStaffAccount,
-                                            onRequestPasswordReset = viewModel::requestPasswordReset,
-                                            onConnectGoogleDrive = viewModel::loadDriveConnectInfo,
-                                            onDisconnectDrive = viewModel::disconnectDrive,
-                                            onRetryDriveBackups = viewModel::retryPendingDriveUploads,
-                                            onRefreshUsage = viewModel::refreshUsageMetrics,
-                                            onOpenLanguagePicker = viewModel::openLanguagePicker
-                                        )
                                     } else {
                                         DoctorDashboardScreen(
                                             strings = strings,
@@ -492,10 +462,6 @@ fun DoctorVisitApp(
                                             onLogout = {
                                                 showClinicSettings = false
                                                 viewModel.logoutStaff()
-                                            },
-                                            onOpenClinicSettings = {
-                                                viewModel.refreshUsageMetrics()
-                                                showClinicSettings = true
                                             },
                                             onQuickAddPatient = { type, name, mobile, village, owner, window, override ->
                                                 val hosp = state.activeHospital
