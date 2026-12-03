@@ -295,30 +295,6 @@ fun DoctorDashboardScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         DoctorStatusSummaryRow(doctor.locationStatus, doctor.chamberStatus, strings)
                         Spacer(modifier = Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { showAddPatientDialog = true },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_add_patient_btn"),
-                                colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
-                            ) {
-                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.registerWalkInBtn)
-                            }
-                            if (onOpenClinicSettings != null) {
-                                OutlinedButton(
-                                    onClick = onOpenClinicSettings,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_clinic_settings_btn")
-                                ) {
-                                    Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(strings.clinicSettingsBtn)
-                                }
-                            }
-                        }
                     }
 
                     if (isWide) {
