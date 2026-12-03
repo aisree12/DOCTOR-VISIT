@@ -216,8 +216,7 @@ object BookingValidator {
         val sundayDateOverride = matchingRange != null &&
             matchingRange.scheduleVisible &&
             !matchingRange.isHolidayOrLeave &&
-            (matchingRange.locationStatus != DoctorLocationStatus.OUT_OF_STATION ||
-                matchingRange.blockedReason.contains("Receptionist marked Sunday as working", ignoreCase = true))
+            matchingRange.blockedReason.contains("Receptionist marked Sunday as working", ignoreCase = true)
 
         if (isSunday && !doctor.sundayWorking && !sundayDateOverride && !isStaffOverride) {
             return ValidationIssue.CLINIC_CLOSED
