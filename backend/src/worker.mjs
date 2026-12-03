@@ -1335,7 +1335,7 @@ async function handleStaffQrCheckIn(request, db, env, session) {
   }
 
   const now = new Date().toISOString();
-  await db.prepare(
+  const inserted = await db.prepare(
     'INSERT OR IGNORE INTO patient_arrival_checkins (appointment_id, hospital_id, arrived_at, arrived_by_staff_id) VALUES (?, ?, ?, ?)'
   ).bind(row.id, session.hospital_id, now, session.staff_user_id).run();
 
@@ -1343,20 +1343,24 @@ async function handleStaffQrCheckIn(request, db, env, session) {
     'SELECT appointment_id, arrived_at, arrived_by_staff_id FROM patient_arrival_checkins WHERE appointment_id = ? AND hospital_id = ?'
   ).bind(row.id, session.hospital_id).first();
 
-  await writeAuditLog(db, {
-    hospitalId: session.hospital_id,
-    actorStaffId: session.staff_user_id,
-    actorName: session.full_name,
-    actorRole: session.role_code,
-    actionType: 'PATIENT_ARRIVAL_CONFIRMED',
-    entityType: 'patient_arrival_checkins',
-    entityId: row.id,
-    summary: `Arrival confirmed for ${row.booking_ref} (Q-${row.queue_number})`
-  });
+  // The primary key makes simultaneous scans idempotent; only the winning insert is audited as a new arrival.
+  const newlyInserted = Number(inserted?.meta?.changes || 0) > 0;
+  if (newlyInserted) {
+    await writeAuditLog(db, {
+      hospitalId: session.hospital_id,
+      actorStaffId: session.staff_user_id,
+      actorName: session.full_name,
+      actorRole: session.role_code,
+      actionType: 'PATIENT_ARRIVAL_CONFIRMED',
+      entityType: 'patient_arrival_checkins',
+      entityId: row.id,
+      summary: `Arrival confirmed for ${row.booking_ref} (Q-${row.queue_number})`
+    });
+  }
 
   return jsonResponse({
     ok: true,
-    alreadyCheckedIn: false,
+    alreadyCheckedIn: !newlyInserted,
     appointmentId: row.id,
     bookingRef: row.booking_ref,
     queueNumber: Number(row.queue_number),
