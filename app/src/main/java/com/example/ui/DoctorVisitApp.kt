@@ -72,6 +72,7 @@ import com.example.ui.patient.LiveQueueScreen
 import com.example.ui.patient.PatientHomeScreen
 import com.example.ui.patient.QrScannerScreen
 import com.example.ui.reception.ReceptionDashboardScreen
+import com.example.ui.reception.ReceptionQrArrivalScreen
 import com.example.ui.theme.DeepTeal
 import com.example.ui.theme.DoctorVisitTheme
 import com.example.ui.theme.PureWhite
@@ -106,6 +107,7 @@ fun DoctorVisitApp(
     val strings = state.strings
 
     var showClinicSettings by remember { mutableStateOf(false) }
+    var showReceptionQrVerifier by remember { mutableStateOf(false) }
 
     BackHandler(enabled = showClinicSettings && state.activeRole != UserRole.PATIENT) {
         showClinicSettings = false
@@ -543,7 +545,15 @@ fun DoctorVisitApp(
                                         val canClose = isOwnerRole || (liveStaff?.canCloseRegister ?: sameHospitalSession.canCloseRegister)
                                         val hasFullAuthority = isOwnerRole || (canUpdateStatus && canVerify && canClose)
 
-                                        if (showClinicSettings && hasFullAuthority) {
+                                        if (showReceptionQrVerifier) {
+                                            ReceptionQrArrivalScreen(
+                                                strings = strings,
+                                                pilotHospitalQrPayload = state.activeHospital?.qrPayload.orEmpty(),
+                                                onResolveQr = viewModel::resolveQrPayloadAsync,
+                                                onConfirmArrival = viewModel::confirmStaffQrArrivalAsync,
+                                                onBack = { showReceptionQrVerifier = false }
+                                            )
+                                        } else if (showClinicSettings && hasFullAuthority) {
                                             AdminScreen(
                                                 strings = strings,
                                                 currentLanguage = state.language,
@@ -673,10 +683,9 @@ fun DoctorVisitApp(
                                                     viewModel.updateDoctorChamberStatus(ch, 15, UserRole.RECEPTIONIST)
                                                 },
                                                 onOpenQrVerifier = {
-                                                    // Pull the latest server appointments before the receptionist scans a patient QR.
+                                                    // Keep the receptionist session active while verifying and checking in the patient.
                                                     viewModel.refreshLiveQueue()
-                                                    viewModel.setActiveRole(UserRole.PATIENT)
-                                                    navController.navigate(PatientRoutes.QR_SCANNER)
+                                                    showReceptionQrVerifier = true
                                                 },
                                                 onViewReceipt = { appt ->
                                                     viewModel.selectAppointmentForReceipt(appt)
