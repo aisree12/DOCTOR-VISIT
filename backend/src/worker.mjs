@@ -1292,10 +1292,9 @@ async function handleStaffQrVerify(request, url, db, env, session) {
   const row = await db.prepare(
     'SELECT a.id, a.hospital_id, a.doctor_id, a.booking_ref, a.qr_verification_token, a.operating_date, a.arrival_window, a.session_name, a.booking_type, ' +
     'pat.full_name, pat.mobile_number, pat.phone_owner, pat.village_place, d.name AS doctor_name, ' +
-    'q.queue_number, q.status, ac.arrived_at, p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
+    'q.queue_number, q.status, p.fee_paise, p.advance_paise, p.collected_paise, p.balance_due_paise, p.payment_mode, p.transaction_ref, p.verification_state ' +
     'FROM appointments a JOIN patients pat ON pat.id = a.patient_id JOIN doctors d ON d.id = a.doctor_id ' +
     'JOIN queue_entries q ON q.appointment_id = a.id JOIN payment_records p ON p.appointment_id = a.id ' +
-    'LEFT JOIN patient_arrival_checkins ac ON ac.appointment_id = a.id AND ac.hospital_id = a.hospital_id ' +
     'WHERE a.hospital_id = ? AND (a.qr_verification_token = ? OR UPPER(a.booking_ref) = UPPER(?)) LIMIT 1'
   ).bind(session.hospital_id, token, token).first();
   if (!row) return jsonResponse({ valid: false, error: 'Appointment not found in your hospital' }, 404, request, env);
@@ -1314,8 +1313,6 @@ async function handleStaffQrVerify(request, url, db, env, session) {
     villagePlace: row.village_place,
     queueNumber: Number(row.queue_number),
     status: row.status,
-    arrivedAt: row.arrived_at || null,
-    alreadyCheckedIn: Boolean(row.arrived_at),
     feeRupees: Math.round(Number(row.fee_paise || 0) / 100),
     advancePaidRupees: Math.round(Number(row.advance_paise || 0) / 100),
     collectedRupees: Math.round(Number(row.collected_paise || 0) / 100),
