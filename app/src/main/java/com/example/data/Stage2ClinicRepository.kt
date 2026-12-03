@@ -1389,6 +1389,38 @@ class Stage2ClinicRepository(
                 activeSessionName = item.optString("activeSessionName", "")
             )
         }
+        val rangesByDoctor = mutableMapOf<String, MutableList<ScheduleVisibilityRange>>()
+        val rangeArray = json.optJSONArray("availabilityRanges")
+        if (rangeArray != null) {
+            for (index in 0 until rangeArray.length()) {
+                val item = rangeArray.optJSONObject(index) ?: continue
+                val doctorId = item.optString("doctorId").trim()
+                val startDate = item.optString("operatingDate").trim()
+                val endDate = item.optString("endDate", startDate).trim()
+                if (doctorId.isBlank() || startDate.isBlank() || endDate.isBlank()) continue
+                rangesByDoctor.getOrPut(doctorId) { mutableListOf() }.add(
+                    ScheduleVisibilityRange(
+                        id = "public_${doctorId}_${startDate}_${endDate}",
+                        doctorId = doctorId,
+                        startDateIso = startDate,
+                        endDateIso = endDate,
+                        scheduleVisible = item.optBoolean("scheduleVisible", true),
+                        isHolidayOrLeave = item.optBoolean("isHolidayOrLeave", false),
+                        blockedReason = item.optString("blockedReason", ""),
+                        locationStatus = enumOrDefault(
+                            item.optString("locationStatus"),
+                            DoctorLocationStatus.NOT_CONFIRMED
+                        ),
+                        chamberStatus = enumOrDefault(
+                            item.optString("chamberStatus"),
+                            ChamberStatus.NOT_CONFIRMED
+                        ),
+                        delayMinutes = item.optInt("delayMinutes", 0).coerceAtLeast(0)
+                    )
+                )
+            }
+        }
+
         val parsedDoctors = mutableListOf<Doctor>()
         for (index in 0 until doctorArray.length()) {
             val item = doctorArray.optJSONObject(index) ?: continue
@@ -1412,7 +1444,9 @@ class Stage2ClinicRepository(
                 isHolidayOrLeave = item.optBoolean("isHolidayOrLeave", false),
                 breakActive = item.optBoolean("breakActive", false),
                 breakMinutes = item.optInt("breakMinutes", 0).coerceAtLeast(0),
-                delayMinutes = item.optInt("delayMinutes", 0).coerceAtLeast(0)
+                delayMinutes = item.optInt("delayMinutes", 0).coerceAtLeast(0),
+                visibilityRanges = rangesByDoctor[id].orEmpty(),
+                sundayWorking = item.optBoolean("sundayWorking", false)
             )
         }
         localRepo.replacePublicDirectory(parsedHospitals, parsedDoctors)
