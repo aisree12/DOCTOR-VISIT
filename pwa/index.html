@@ -161,18 +161,7 @@
         <div id="dateAvailabilityMessage" role="status" aria-live="polite" style="margin-top:10px;font-size:14px;"></div>
         <input id="operatingDate" type="hidden" />
       </div>
-      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
-        <b>Clinic patient QR code</b>
-        <p style="font-size:13px;color:var(--muted);margin:6px 0;">Scan to open this clinic’s appointment page.</p>
-        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-          <canvas id="clinicQrCanvas" width="220" height="220" aria-label="Clinic appointment QR code"></canvas>
-          <div style="flex:1;min-width:180px;">
-            <div id="clinicQrLabel" style="font-size:13px;color:var(--muted);"></div>
-            <button id="downloadClinicQrBtn" class="outline" type="button">Download clinic QR code</button>
-          </div>
-        </div>
-      </div>
-      <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
+            <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
         <b>Pay directly to the clinic (optional)</b>
         <p id="paymentQrHelp" style="font-size:13px;color:var(--muted);margin:6px 0;">Tap the QR code to open a UPI app available on your phone. You can also scan it from another device.</p>
         <a id="paymentUpiLink" href="#" style="display:inline-block;max-width:100%;" aria-label="Open UPI payment app">
@@ -573,7 +562,7 @@
       if(!grid) return;
       grid.innerHTML='';
       const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-      for(let n=0;n<35;n++){
+      for(let n=0;n<2;n++){
         const d=new Date(today+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n);
         const iso=d.toISOString().slice(0,10);
         const blocked=dateIsBlocked(iso,doctorId,hospitalId);
@@ -582,9 +571,14 @@
         b.innerHTML='<b>'+d.getUTCDate()+'</b><small>'+d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'})+'</small>';
         b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':' available'));
         b.addEventListener('click',()=>{
+          if (iso > new Date(today+'T00:00:00Z').toISOString().slice(0,10) && n > 1) return;
           if(blocked){
             const opens=nextOpenDates(doctorId,hospitalId,iso,3);
             document.getElementById('dateAvailabilityMessage').innerHTML='<div class="banner offline"><b>Doctor is Out of Station / unavailable on '+iso+'.</b><br/>Next available dates: '+(opens.length?opens.join(', '):'Please contact the clinic.')+'</div>';
+            return;
+          }
+          if (iso !== today && iso !== (() => { const x=new Date(today+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+1); return x.toISOString().slice(0,10); })()) {
+            document.getElementById('dateAvailabilityMessage').textContent='Booking is for today and tomorrow only, sir.';
             return;
           }
           selectedOperatingDate=iso;
@@ -909,7 +903,10 @@
         const issued = b.issuedTimingDisplay || b.sessionName || (hosp && hosp.activeSessionName) || 'Morning OPD';
         trackedRef = b.bookingRef;
         document.getElementById('lookupRef').value = b.bookingRef;
-        resultBox.innerHTML = `<div class="banner online"><b>${t('confirmedPrefix')}</b> ${t('refLabel')}: ${b.bookingRef} | ${t('queueLabel')}: <b>Q-${b.queueNumber}</b><br/>${t('issuedTimingLabel')}: <b>${issued}</b> ${t('approxNote')}</div>`;
+        resultBox.innerHTML = `<div class="banner online"><b>${t('confirmedPrefix')}</b> ${t('refLabel')}: ${b.bookingRef} | ${t('queueLabel')}: <b>Q-${b.queueNumber}</b><br/>${t('issuedTimingLabel')}: <b>${issued}</b> ${t('approxNote')}</div><div class="card" style="text-align:center;margin-top:12px;"><b>Patient Appointment QR Code</b><p style="font-size:13px;color:var(--muted);">Show this unique code to the receptionist when you arrive.</p><canvas id="patientAppointmentQr" width="220" height="220" aria-label="Patient appointment verification QR code"></canvas><div>${b.bookingRef}</div></div>`;
+        if (b.qrVerificationToken && window.QRCode) {
+          QRCode.toCanvas(document.getElementById('patientAppointmentQr'), b.qrVerificationToken, {width:220,margin:2,errorCorrectionLevel:'H'}).catch(()=>{});
+        }
         fetchLiveStatus();
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = setInterval(fetchLiveStatus, 15000);
