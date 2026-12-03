@@ -788,9 +788,9 @@ async function handleListPublicHospitals(request, url, db, env) {
 
   const availRes = await db
     .prepare(
-      'SELECT * FROM doctor_availability WHERE operating_date <= ? AND end_date >= ? ORDER BY updated_at DESC'
+      'SELECT * FROM doctor_availability WHERE operating_date <= ? AND end_date >= ? ORDER BY CASE WHEN operating_date = ? AND end_date = ? THEN 0 ELSE 1 END, updated_at DESC'
     )
-    .bind(date, date)
+    .bind(date, date, date, date)
     .all();
   const rangeStart = date;
   const rangeEndDate = new Date(date + 'T00:00:00Z');
@@ -799,9 +799,9 @@ async function handleListPublicHospitals(request, url, db, env) {
   const rangeRes = await db
     .prepare(
       'SELECT hospital_id, doctor_id, operating_date, end_date, location_status, chamber_status, schedule_visible, is_holiday_or_leave, blocked_reason, delay_minutes ' +
-      'FROM doctor_availability WHERE operating_date <= ? AND end_date >= ? ORDER BY updated_at DESC'
+      'FROM doctor_availability WHERE operating_date <= ? AND end_date >= ? ORDER BY CASE WHEN operating_date = ? AND end_date = ? THEN 0 ELSE 1 END, updated_at DESC'
     )
-    .bind(rangeEnd, rangeStart)
+    .bind(rangeEnd, rangeStart, date, date)
     .all();
   const availabilityRanges = (rangeRes.results || []).map(row => ({
     hospitalId: row.hospital_id,
@@ -941,9 +941,9 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const settings = await db.prepare('SELECT * FROM hospital_settings WHERE hospital_id = ?').bind(hospitalId).first();
   const avail = await db
     .prepare(
-      'SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date >= ? ORDER BY updated_at DESC LIMIT 1'
+      'SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date >= ? ORDER BY CASE WHEN operating_date = ? AND end_date = ? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1'
     )
-    .bind(hospitalId, doctorId, operatingDate, operatingDate)
+    .bind(hospitalId, doctorId, operatingDate, operatingDate, operatingDate, operatingDate)
     .first();
 
   const staffOverride = isStaffCall && Boolean(body.staffOverride);
@@ -2388,8 +2388,8 @@ async function handleGetUsageMetrics(request, db, env, session) {
 async function recalculateAndPersistQueue(db, { hospitalId, doctorId, operatingDate }) {
   const doc = await db.prepare('SELECT avg_consult_minutes FROM doctors WHERE id = ? AND hospital_id = ?').bind(doctorId, hospitalId).first();
   const avail = await db
-    .prepare('SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date >= ? ORDER BY updated_at DESC LIMIT 1')
-    .bind(hospitalId, doctorId, operatingDate, operatingDate)
+    .prepare('SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND operating_date <= ? AND end_date >= ? ORDER BY CASE WHEN operating_date = ? AND end_date = ? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1')
+    .bind(hospitalId, doctorId, operatingDate, operatingDate, operatingDate, operatingDate)
     .first();
   let entriesRes;
   try {
