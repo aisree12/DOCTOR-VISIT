@@ -337,16 +337,30 @@ fun BookingWizardScreen(
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(
-                                            text = if (clinicClosedForSelectedDate) {
-                                                "Hospital: Closed — Sunday clinic holiday"
-                                            } else {
-                                                "Hospital: Open"
-                                            },
-                                            color = DeepTeal,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                                        )
+                                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                            Text(
+                                                text = if (clinicClosedForSelectedDate) {
+                                                    "Hospital: Closed — Sunday clinic holiday"
+                                                } else {
+                                                    "Hospital: Open"
+                                                },
+                                                color = DeepTeal,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            val consultationLabel = when {
+                                                selectedDoctor.currentlyConsulting -> "In Consultation"
+                                                displayedChamberStatus == ChamberStatus.IN_CHAMBER_ACTIVE -> "Available"
+                                                displayedChamberStatus == ChamberStatus.DELAYED -> "Delayed"
+                                                displayedChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER -> "Not Available"
+                                                else -> "Not Confirmed"
+                                            }
+                                            Text(
+                                                text = "Consultation: $consultationLabel",
+                                                color = SecondaryInk,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     DoctorStatusSummaryRow(
