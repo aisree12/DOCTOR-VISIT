@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
 import com.example.data.ClinicServerAddress
 import com.example.data.ClinicServerPreferences
 import kotlinx.coroutines.Dispatchers
@@ -39,9 +38,7 @@ fun ClinicServerSetupScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    var address by remember {
-        mutableStateOf(BuildConfig.DOCTOR_VISIT_API_BASE_URL.trim().trimEnd('/'))
-    }
+    var address by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
