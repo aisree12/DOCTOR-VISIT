@@ -51,7 +51,7 @@ jobs:
           if (!config.includes('database_id = "854a7332-c1ee-403a-b1d5-dab992508fbc"')) {
             throw new Error('Expected dedicated hospital D1 database ID not found.');
           }
-          const files = fs.readdirSync('migrations').filter((name) => /^\\d+_.+\\.sql$/.test(name));
+          const files = fs.readdirSync('migrations').filter((name) => /^\d+_.+\.sql$/.test(name));
           if (files.length !== 8) {
             throw new Error('Expected 8 numbered migrations; found ' + files.length);
           }
