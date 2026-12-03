@@ -948,7 +948,12 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const staffOverride = isStaffCall && Boolean(body.staffOverride);
   const availabilityCheck = checkAvailabilityForBooking(avail, settings, staffOverride);
   if (!availabilityCheck.allowed) {
-    return jsonResponse({ error: availabilityCheck.reason, blocked: true }, 409, request, env);
+    const hospitalClosed = String(avail?.blocked_reason || '').toLowerCase().includes('clinic closed by receptionist');
+    return jsonResponse({
+      error: hospitalClosed ? 'HOSPITAL_CLOSED' : availabilityCheck.reason,
+      message: hospitalClosed ? 'The clinic is closed on this date. Please choose another date.' : availabilityCheck.reason,
+      blocked: true
+    }, 409, request, env);
   }
 
   const now = new Date().toISOString();
