@@ -1,7 +1,6 @@
 package com.example.ui.patient
 
 import android.app.AlertDialog
-import android.app.DatePickerDialog
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -427,46 +426,6 @@ fun BookingWizardScreen(
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            val initial = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
-                                            val parts = selectedDateIso.split("-").mapNotNull { it.toIntOrNull() }
-                                            val year = parts.getOrNull(0) ?: initial.get(Calendar.YEAR)
-                                            val month = (parts.getOrNull(1) ?: (initial.get(Calendar.MONTH) + 1)) - 1
-                                            val day = parts.getOrNull(2) ?: initial.get(Calendar.DAY_OF_MONTH)
-                                            DatePickerDialog(
-                                                context,
-                                                { _, chosenYear, chosenMonth, chosenDay ->
-                                                    val chosen = String.format(Locale.US, "%04d-%02d-%02d", chosenYear, chosenMonth + 1, chosenDay)
-                                                    if (chosen !in dateOptions) {
-                                                        AlertDialog.Builder(context)
-                                                            .setTitle("Booking date limit")
-                                                            .setMessage("Booking is for today and tomorrow only, sir.")
-                                                            .setPositiveButton("OK", null)
-                                                            .show()
-                                                    } else {
-                                                        selectedDateIso = chosen
-                                                        validationError = null
-                                                    }
-                                                },
-                                                year,
-                                                month,
-                                                day
-                                            ).apply {
-                                                val todayStart = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).apply {
-                                                    set(Calendar.HOUR_OF_DAY, 0)
-                                                    set(Calendar.MINUTE, 0)
-                                                    set(Calendar.SECOND, 0)
-                                                    set(Calendar.MILLISECOND, 0)
-                                                }
-                                                datePicker.minDate = todayStart.timeInMillis
-                                            }.show()
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Choose another date")
-                                    }
-
                                     val dateLocation = displayedLocationStatus
 
                                     if (dateLocation == DoctorLocationStatus.OUT_OF_STATION) {
