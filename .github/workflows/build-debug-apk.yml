@@ -61,10 +61,10 @@ jobs:
       - name: Run Android unit tests and build live-connected debug APK
         run: gradle :app:testDebugUnitTest :app:assembleDebug
 
-      - name: Upload live-connected DOCTOR APPOINTMENTS APK
+      - name: Upload live-connected DOCTOR APPOINTMENT APK
         uses: actions/upload-artifact@v4
         with:
-          name: doctor-appointments-live-apk
+          name: doctor-appointment-live-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
