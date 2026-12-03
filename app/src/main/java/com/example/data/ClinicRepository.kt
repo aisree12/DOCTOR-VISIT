@@ -183,5 +183,6 @@ interface ClinicRepository {
     suspend fun disconnectDrive()
     suspend fun refreshUsageMetrics()
     suspend fun refreshFromBackend()
+    suspend fun resolveStaffQr(payload: String): Result<Appointment>
 }
 
