@@ -41,7 +41,19 @@
 </main>
 <script>
 (() => {
-  const apiBase = (window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '').replace(/\/$/, '');
+  const requestedApi = new URLSearchParams(location.search).get('api') || '';
+  const apiBase = (() => {
+    if (requestedApi) {
+      try {
+        const candidate = new URL(requestedApi);
+        if (candidate.protocol === 'https:' && candidate.hostname &&
+            !candidate.username && !candidate.password &&
+            (candidate.pathname === '/' || candidate.pathname === '') &&
+            !candidate.search && !candidate.hash) return candidate.origin;
+      } catch {}
+    }
+    return (window.DOCTOR_APPOINTMENTS_API_BASE || window.DOCTOR_VISIT_API_BASE || '').replace(/\/$/, '');
+  })();
   const secret = document.getElementById('ownerSecret');
   const status = document.getElementById('status');
   const result = document.getElementById('result');
