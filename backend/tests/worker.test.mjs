@@ -81,6 +81,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
     DRIVE_TOKEN_ENCRYPTION_KEY: 'test-drive-aes-encryption-key-32bytes',
     ...(withBootstrapSecret ? { BOOTSTRAP_SETUP_SECRET: 'test-bootstrap-secret-with-32-characters' } : {}),
     ALLOWED_ORIGINS: 'https://doctorvisit.pages.dev',
+    APP_BASE_URL: 'https://doctorvisit.pages.dev',
     D1_SOFT_ROW_WARNING_THRESHOLD: '400000',
     ...(singleHospitalMode ? { SINGLE_HOSPITAL_MODE: 'true' } : {}),
     ...(withGoogleOAuth
@@ -155,6 +156,9 @@ test('Clinic registration consumes an invitation once and creates an isolated cl
   assert.equal(registered.json.staff.role, 'ADMIN');
   assert.equal(registered.json.staff.username, 'sai_doctor');
   assert.equal(registered.json.clinic.name, 'Sri Sai Clinic');
+  const storedLink = sqlite.prepare('SELECT booking_link FROM hospitals WHERE id = ?')
+    .get(registered.json.clinic.id).booking_link;
+  assert.match(storedLink, /^https:\/\/doctorvisit\.pages\.dev\/\?api=https%3A%2F%2Fapi\.doctorvisit\.test&hospital=hosp_/);
   assert.equal(registered.json.setupRequired, true);
 
   const clinicCount = sqlite.prepare('SELECT COUNT(*) AS total FROM hospitals WHERE id = ?')
