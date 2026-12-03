@@ -212,7 +212,8 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
 
 export default createWorkerHandler();
 
-function indiaOperatingDate() {
+function indiaOperatingDate(env = {}) {
+  if (env.NODE_ENV === 'test' && /^\d{4}-\d{2}-\d{2}$/.test(String(env.TEST_OPERATING_DATE || ''))) return String(env.TEST_OPERATING_DATE);
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
@@ -925,7 +926,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   if (!selectedSession) {
     const sundayHoliday = operatingDayOfWeek(operatingDate) === 0;
     if (!isStaffCall && !sundayHoliday) {
-      const todayIndia = indiaOperatingDate();
+      const todayIndia = indiaOperatingDate(env);
       const tomorrowDate = new Date(todayIndia + 'T00:00:00Z');
       tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
       const tomorrowIndia = tomorrowDate.toISOString().slice(0, 10);
@@ -941,7 +942,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     }, 409, request, env);
   }
   if (!isStaffCall) {
-    const todayIndia = indiaOperatingDate();
+    const todayIndia = indiaOperatingDate(env);
     const tomorrowDate = new Date(todayIndia + 'T00:00:00Z');
     tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
     const tomorrowIndia = tomorrowDate.toISOString().slice(0, 10);
