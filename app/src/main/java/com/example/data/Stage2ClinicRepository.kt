@@ -1115,7 +1115,7 @@ class Stage2ClinicRepository(
             username = match.username,
             fullName = match.fullName,
             role = match.role,
-            expiresAtMs = System.currentTimeMillis() + 12 * 60 * 60 * 1000L,
+            expiresAtMs = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000,
             canUpdateDoctorStatus = match.canUpdateDoctorStatus || isOwner,
             canVerifyUpi = match.canVerifyUpi || isOwner,
             canCloseRegister = match.canCloseRegister || isOwner,
