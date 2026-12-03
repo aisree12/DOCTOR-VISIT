@@ -735,7 +735,7 @@
           const isSunday=new Date(selectedOperatingDate+'T00:00:00Z').getUTCDay()===0;
           const sundayOverride=Boolean(availability && availability.scheduleVisible && !availability.isHolidayOrLeave && availability.locationStatus!=='OUT_OF_STATION');
           const hospitalClosed=isSunday && !doc.sundayWorking && !sundayOverride;
-          const consultation=chamber==='IN_CHAMBER_ACTIVE'?'Available':chamber==='IN_CONSULTATION'?'In Consultation':chamber==='DELAYED'?'Delayed':chamber==='PAUSED_NOT_IN_CHAMBER'?'Not Available':'Not confirmed';
+          const consultation=doc.currentlyConsulting?'In Consultation':chamber==='IN_CHAMBER_ACTIVE'?'Available':chamber==='DELAYED'?'Delayed':chamber==='PAUSED_NOT_IN_CHAMBER'?'Not Available':'Not confirmed';
           const out=location==='OUT_OF_STATION';
           status.className='status-chip '+(hospitalClosed||out?'status-red':chamber==='DELAYED'?'status-orange':'status-green');
           status.textContent='Hospital: '+(hospitalClosed?'Closed':'Open')+' · Doctor: '+(out?'Out of Town':location==='IN_TOWN'?'In Town':'Not confirmed')+' · Consultation: '+consultation;
