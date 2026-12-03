@@ -168,11 +168,7 @@ fun DoctorDashboardScreen(
     val completedCount = completedHistory.size
     val absentPatients = appointments.filter { it.status == QueueStatus.ABSENT }.sortedBy { it.queueNumber }
 
-    var futureDate by remember(activeDateIso) { mutableStateOf(activeDateIso) }
-    var futureEndDate by remember(activeDateIso) { mutableStateOf(activeDateIso) }
-    var futureStatus by remember(doctor.locationStatus) { mutableStateOf(doctor.locationStatus) }
-    var futureVisible by remember(doctor.scheduleVisible) { mutableStateOf(doctor.scheduleVisible) }
-    var futureHolidayLeave by remember(doctor.isHolidayOrLeave) { mutableStateOf(doctor.isHolidayOrLeave) }
+    var selectedUnavailableDates by remember(activeDateIso) { mutableStateOf(setOf<String>()) }
     var showAddPatientDialog by remember { mutableStateOf(false) }
     var editingTimingApptId by remember { mutableStateOf<String?>(null) }
     val editingTimingAppt = appointments.firstOrNull { it.id == editingTimingApptId }
@@ -355,27 +351,26 @@ fun DoctorDashboardScreen(
                                     strings = strings,
                                     doctor = doctor,
                                     activeDateIso = activeDateIso,
-                                    futureDate = futureDate,
-                                    futureEndDate = futureEndDate,
-                                    futureStatus = futureStatus,
-                                    scheduleVisible = futureVisible,
-                                    isHolidayOrLeave = futureHolidayLeave,
-                                    onDateRangeSelected = { s, e ->
-                                        futureDate = s
-                                        futureEndDate = e
+                                    selectedDates = selectedUnavailableDates.sorted(),
+                                    onDateSelected = { date ->
+                                        selectedUnavailableDates = if (date in selectedUnavailableDates) {
+                                            selectedUnavailableDates - date
+                                        } else {
+                                            selectedUnavailableDates + date
+                                        }
                                     },
-                                    onStatusSelected = { futureStatus = it },
-                                    onVisibilityChanged = { futureVisible = it },
-                                    onHolidayLeaveChanged = { futureHolidayLeave = it },
                                     onPublish = {
-                                        onSetScheduleVisibility(
-                                            futureDate,
-                                            futureEndDate,
-                                            futureVisible,
-                                            futureHolidayLeave,
-                                            futureStatus,
-                                            if (futureHolidayLeave) "Leave / Holiday" else ""
-                                        )
+                                        selectedUnavailableDates.sorted().forEach { date ->
+                                            onSetScheduleVisibility(
+                                                date,
+                                                date,
+                                                false,
+                                                true,
+                                                DoctorLocationStatus.OUT_OF_STATION,
+                                                "Doctor unavailable"
+                                            )
+                                        }
+                                        selectedUnavailableDates = emptySet()
                                     }
                                 )
                             }
@@ -421,32 +416,31 @@ fun DoctorDashboardScreen(
                             onTogglePublishPhone = onTogglePublishPhone
                         )
                         FutureAvailabilityCard(
-                            strings = strings,
-                            doctor = doctor,
-                            activeDateIso = activeDateIso,
-                            futureDate = futureDate,
-                            futureEndDate = futureEndDate,
-                            futureStatus = futureStatus,
-                            scheduleVisible = futureVisible,
-                            isHolidayOrLeave = futureHolidayLeave,
-                            onDateRangeSelected = { s, e ->
-                                futureDate = s
-                                futureEndDate = e
-                            },
-                            onStatusSelected = { futureStatus = it },
-                            onVisibilityChanged = { futureVisible = it },
-                            onHolidayLeaveChanged = { futureHolidayLeave = it },
-                            onPublish = {
-                                onSetScheduleVisibility(
-                                    futureDate,
-                                    futureEndDate,
-                                    futureVisible,
-                                    futureHolidayLeave,
-                                    futureStatus,
-                                    if (futureHolidayLeave) "Leave / Holiday" else ""
+                                    strings = strings,
+                                    doctor = doctor,
+                                    activeDateIso = activeDateIso,
+                                    selectedDates = selectedUnavailableDates.sorted(),
+                                    onDateSelected = { date ->
+                                        selectedUnavailableDates = if (date in selectedUnavailableDates) {
+                                            selectedUnavailableDates - date
+                                        } else {
+                                            selectedUnavailableDates + date
+                                        }
+                                    },
+                                    onPublish = {
+                                        selectedUnavailableDates.sorted().forEach { date ->
+                                            onSetScheduleVisibility(
+                                                date,
+                                                date,
+                                                false,
+                                                true,
+                                                DoctorLocationStatus.OUT_OF_STATION,
+                                                "Doctor unavailable"
+                                            )
+                                        }
+                                        selectedUnavailableDates = emptySet()
+                                    }
                                 )
-                            }
-                        )
                     }
                 }
             }
@@ -1179,32 +1173,26 @@ private fun FutureAvailabilityCard(
     strings: AppStrings,
     doctor: Doctor,
     activeDateIso: String,
-    futureDate: String,
-    futureEndDate: String,
-    futureStatus: DoctorLocationStatus,
-    scheduleVisible: Boolean,
-    isHolidayOrLeave: Boolean,
-    onDateRangeSelected: (String, String) -> Unit,
-    onStatusSelected: (DoctorLocationStatus) -> Unit,
-    onVisibilityChanged: (Boolean) -> Unit,
-    onHolidayLeaveChanged: (Boolean) -> Unit,
+    selectedDates: List<String>,
+    onDateSelected: (String) -> Unit,
     onPublish: () -> Unit
 ) {
     val context = LocalContext.current
-    fun showDatePicker(initialIso: String, onPicked: (String) -> Unit, minIso: String? = null) {
-        val parts = initialIso.split("-").mapNotNull { it.toIntOrNull() }
+
+    fun showDatePicker() {
+        val parts = activeDateIso.split("-").mapNotNull { it.toIntOrNull() }
         val year = parts.getOrNull(0) ?: Calendar.getInstance().get(Calendar.YEAR)
         val month = (parts.getOrNull(1) ?: 1) - 1
         val day = parts.getOrNull(2) ?: 1
         DatePickerDialog(context, { _, y, m, d ->
-            onPicked(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
+            onDateSelected(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
         }, year, month, day).apply {
-            minIso?.let { minDate ->
-                val p = minDate.split("-").mapNotNull { it.toIntOrNull() }
-                if (p.size == 3) {
-                    val cal = Calendar.getInstance().apply { set(p[0], p[1] - 1, p[2], 0, 0, 0); set(Calendar.MILLISECOND, 0) }
-                    datePicker.minDate = cal.timeInMillis
+            if (parts.size == 3) {
+                val minDate = Calendar.getInstance().apply {
+                    set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+                    set(Calendar.MILLISECOND, 0)
                 }
+                datePicker.minDate = minDate.timeInMillis
             }
         }.show()
     }
@@ -1212,87 +1200,57 @@ private fun FutureAvailabilityCard(
     ClinicSurfaceCard {
         Text(strings.manageFutureDatesTitle, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
         Spacer(modifier = Modifier.height(8.dp))
-        Text("Select the date or date range", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { showDatePicker(futureDate, { picked -> onDateRangeSelected(picked, if (futureEndDate < picked) picked else futureEndDate) }) },
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("doc_start_date_picker")
-            ) { Text("From: $futureDate") }
-            OutlinedButton(
-                onClick = { showDatePicker(futureEndDate, { picked -> onDateRangeSelected(futureDate, picked) }, futureDate) },
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("doc_end_date_picker")
-            ) { Text("To: $futureEndDate") }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            "Choose the dates when you will be unavailable. Booking will close only for those dates.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SecondaryInk
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
-            onClick = { onDateRangeSelected(activeDateIso, activeDateIso) },
-            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-        ) { Text("Use today") }
-        Spacer(modifier = Modifier.height(6.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            onClick = ::showDatePicker,
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("doc_unavailable_date_picker")
         ) {
-            DoctorLocationStatus.entries.forEach { st ->
-                FilterChip(
-                    selected = futureStatus == st,
-                    onClick = { onStatusSelected(st) },
-                    label = { Text(strings.locationText(st)) }
-                )
+            Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Select unavailable date")
+        }
+        if (selectedDates.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Selected dates (tap a date to remove):", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectedDates.forEach { date ->
+                    FilterChip(
+                        selected = true,
+                        onClick = { onDateSelected(date) },
+                        label = { Text(date) }
+                    )
+                }
             }
+            Spacer(modifier = Modifier.height(8.dp))
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(strings.scheduleVisibilityLabel, style = MaterialTheme.typography.bodyMedium, color = DeepTeal)
-                Text(
-                    text = if (scheduleVisible) strings.scheduleVisibleOn else strings.scheduleVisibleOff,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (scheduleVisible) MutedSage else RestrainedCoral
-                )
-            }
-            Switch(
-                checked = scheduleVisible,
-                onCheckedChange = onVisibilityChanged,
-                modifier = Modifier.testTag("doc_schedule_visibility_switch")
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(strings.markHolidayLeaveLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(
-                checked = isHolidayOrLeave,
-                onCheckedChange = onHolidayLeaveChanged,
-                modifier = Modifier.testTag("doc_holiday_leave_switch")
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
         Button(
             onClick = onPublish,
+            enabled = selectedDates.isNotEmpty(),
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("doc_publish_visibility_btn"),
             colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
         ) {
-            Text(strings.applyVisibilityRangeBtn)
+            Text("Save unavailable dates")
         }
         if (doctor.visibilityRanges.isNotEmpty() || doctor.futureLocationOverrides.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
-            doctor.visibilityRanges.forEach { rng ->
+            doctor.visibilityRanges.forEach { range ->
                 Text(
-                    text = "${rng.startDateIso}..${rng.endDateIso}: ${if (rng.scheduleVisible) strings.scheduleVisibleOn else strings.scheduleVisibleOff}${if (rng.isHolidayOrLeave) " • ${strings.markHolidayLeaveLabel}" else ""}",
+                    text = "${range.startDateIso}–${range.endDateIso}: ${if (range.isHolidayOrLeave || !range.scheduleVisible) "Unavailable" else "Available"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = SecondaryInk
                 )
             }
-            doctor.futureLocationOverrides.forEach { ov ->
+            doctor.futureLocationOverrides.forEach { override ->
                 Text(
-                    text = "${ov.dateIso}: ${strings.locationText(ov.locationStatus)}",
+                    text = "${override.dateIso}: ${strings.locationText(override.locationStatus)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = SecondaryInk
                 )
