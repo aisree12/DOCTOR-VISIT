@@ -1776,7 +1776,7 @@ async function handleSetDoctorAvailability(request, db, env, session) {
   const scheduleVisible = body.scheduleVisible !== false ? 1 : 0;
   const isHolidayOrLeave = Boolean(body.isHolidayOrLeave) ? 1 : 0;
   const locationStatus = String(body.locationStatus || 'NOT_CONFIRMED');
-  const chamberStatus = String(body.chamberStatus || 'NOT_CONFIRMED');
+  const chamberStatus = String(body.chamberStatus || (scheduleVisible === 1 && isHolidayOrLeave === 0 && locationStatus === 'IN_TOWN' ? 'IN_CHAMBER_ACTIVE' : 'NOT_CONFIRMED'));
   const blockedReason = String(body.blockedReason || '').trim();
 
   if (!doctorId || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
