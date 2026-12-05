@@ -85,3 +85,30 @@ test('owner paid activation bypasses trial expiry', async () => {
   const body = await response.json();
   assert.equal(response.status, 200); assert.equal(body.license.status, 'PAID');
 });
+
+
+test('clinic status is available only to authenticated clinic Workers', async () => {
+  const db = new MemoryD1();
+  const now = new Date().toISOString();
+  db.licenses.set('hosp_abc123', {clinic_id:'hosp_abc123',status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()+10*86400000).toISOString(),activated_at:null});
+  const env = {LICENSES:db, LICENSE_ISSUER_SECRET:'issuer-secret-long'};
+  const publicResponse = await worker.fetch(req('/v1/clinics/hosp_abc123/status'), env);
+  assert.equal(publicResponse.status, 404);
+  const unauthorized = await worker.fetch(req('/v1/internal/clinics/hosp_abc123/status'), env);
+  assert.equal(unauthorized.status, 401);
+  const authorized = await worker.fetch(req('/v1/internal/clinics/hosp_abc123/status', {
+    headers:{'x-license-issuer-key':'issuer-secret-long'}
+  }), env);
+  const body = await authorized.json();
+  assert.equal(authorized.status, 200);
+  assert.equal(body.status, 'TRIAL');
+  assert.equal(body.daysRemaining, 10);
+});
+
+test('preflight never grants wildcard browser access', async () => {
+  const response = await worker.fetch(new Request('https://licensing.test/anything', {
+    method:'OPTIONS', headers:{origin:'https://untrusted.example'}
+  }), {});
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('access-control-allow-origin'), null);
+});
