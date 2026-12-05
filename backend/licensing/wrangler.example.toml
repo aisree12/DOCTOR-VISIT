@@ -1,0 +1,15 @@
+name = "svanamsofts-clinic-licensing"
+main = "worker.mjs"
+compatibility_date = "2025-10-01"
+
+[[d1_databases]]
+binding = "LICENSES"
+database_name = "svanamsofts-clinic-licenses"
+database_id = "REPLACE_WITH_NEW_DEDICATED_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Set LICENSE_ISSUER_SECRET and OWNER_API_TOKEN with Wrangler secrets.
+# Never place secret values in this file or in Android/PWA source.
+
+[vars]
+ALLOWED_ORIGIN = "https://YOUR-LICENSE-OWNER-PORTAL-DOMAIN"
