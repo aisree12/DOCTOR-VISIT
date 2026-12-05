@@ -121,7 +121,7 @@ class CloudflareApiClient(
             val license = json.optJSONObject("license") ?: json
             ClinicLicenseStatus(
                 status = license.optString("status", "UNKNOWN"),
-                startsAt = license.optString("startsAt").takeIf { it.isNotBlank() && it != "null" },
+                startsAt = license.optString("trialStartedAt").takeIf { it.isNotBlank() && it != "null" },
                 expiresAt = license.optString("expiresAt").takeIf { it.isNotBlank() && it != "null" },
                 serverTime = license.optString("serverTime", ""),
                 daysRemaining = license.optInt("daysRemaining", 0)
