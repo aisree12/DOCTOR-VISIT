@@ -12,9 +12,7 @@ export const ARRIVAL_WINDOWS = {
 
 export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, isStaffOverride = false) {
   if (!availabilityRow) {
-    return isStaffOverride
-      ? { allowed: true, reason: null }
-      : { allowed: false, reason: 'CHAMBER_NOT_CONFIRMED' };
+    return { allowed: true, reason: null };
   }
   if (Number(availabilityRow.schedule_visible) === 0 && !isStaffOverride) {
     return { allowed: false, reason: 'SCHEDULE_VISIBILITY_OFF' };
@@ -27,12 +25,6 @@ export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, i
     !isStaffOverride
   ) {
     return { allowed: false, reason: 'DOCTOR_OUT_OF_STATION' };
-  }
-  if (availabilityRow.chamber_status === 'NOT_CONFIRMED' && !isStaffOverride) {
-    return { allowed: false, reason: 'CHAMBER_NOT_CONFIRMED' };
-  }
-  if (availabilityRow.chamber_status === 'PAUSED_NOT_IN_CHAMBER' && !isStaffOverride) {
-    return { allowed: false, reason: 'CHAMBER_PAUSED' };
   }
   return { allowed: true, reason: null };
 }
