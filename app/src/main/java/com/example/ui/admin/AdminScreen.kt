@@ -175,6 +175,7 @@ fun AdminScreen(
     var contactPhone by remember(hospital.id) { mutableStateOf(hospital.contactNumber) }
     var feeText by remember(hospital.id) { mutableStateOf(hospital.consultationFee.toString()) }
     var tokenText by remember(hospital.id) { mutableStateOf(hospital.defaultTokenAdvance.toString()) }
+    var minimumBookingText by remember(hospital.id) { mutableStateOf(hospital.minimumBookingPayment.toString()) }
     var retentionText by remember(hospital.id) { mutableStateOf(hospital.retentionPolicyDays.toString()) }
     var upiId by remember(hospital.id) { mutableStateOf(hospital.upiId) }
     var upiRecipient by remember(hospital.id) { mutableStateOf(hospital.upiRecipientName) }
@@ -308,6 +309,15 @@ fun AdminScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = minimumBookingText,
+                            onValueChange = { if (it.all(Char::isDigit)) { minimumBookingText = it; savedBanner = false } },
+                            label = { Text("Minimum booking payment (₹)") },
+                            supportingText = { Text("Patients must enter at least this amount to book online.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(strings.upiConfigSection, style = MaterialTheme.typography.titleSmall, color = DeepTeal)
                         Spacer(modifier = Modifier.height(8.dp))
@@ -350,6 +360,7 @@ fun AdminScreen(
                                         contactNumber = contactPhone.trim().ifBlank { hospital.contactNumber },
                                         consultationFee = feeText.toIntOrNull() ?: hospital.consultationFee,
                                         defaultTokenAdvance = tokenText.toIntOrNull() ?: hospital.defaultTokenAdvance,
+                                        minimumBookingPayment = (minimumBookingText.toIntOrNull() ?: hospital.minimumBookingPayment).coerceAtLeast(1),
                                         upiId = upiId.trim(),
                                         upiRecipientName = upiRecipient.trim(),
                                         upiQrPayload = upiQrPayload,
