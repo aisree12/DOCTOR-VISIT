@@ -1,6 +1,12 @@
 package com.example.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -105,8 +111,31 @@ fun DoctorVisitApp(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val licenseStatus by viewModel.licenseStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var notificationPermissionRequested by remember { mutableStateOf(false) }
+    val trialNotificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            licenseStatus?.let {
+                TrialReminderNotifier.notifyIfDue(context, state.activeHospital?.id.orEmpty(), it)
+            }
+        }
+    }
     LaunchedEffect(licenseStatus, state.activeHospital?.id) {
-        licenseStatus?.let { TrialReminderNotifier.notifyIfDue(context, state.activeHospital?.id.orEmpty(), it) }
+        val currentStatus = licenseStatus
+        val clinicId = state.activeHospital?.id.orEmpty()
+        if (currentStatus?.status == "TRIAL" && clinicId.isNotBlank()) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                if (!notificationPermissionRequested) {
+                    notificationPermissionRequested = true
+                    trialNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            } else {
+                TrialReminderNotifier.notifyIfDue(context, clinicId, currentStatus)
+            }
+        }
     }
     val navController = rememberNavController()
     val strings = state.strings
