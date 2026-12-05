@@ -102,6 +102,7 @@ fun DoctorVisitApp(
     viewModel: MainViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val licenseStatus by viewModel.licenseStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val navController = rememberNavController()
     val strings = state.strings
@@ -258,6 +259,27 @@ fun DoctorVisitApp(
                             strings = strings,
                             onRetrySync = viewModel::retryPendingBookingDrafts
                         )
+                        if (licenseStatus != null) {
+                            val license = licenseStatus!!
+                            val expiryText = license.expiresAt?.take(10) ?: "date unavailable"
+                            Surface(
+                                color = if (license.isActive) TealTint else MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = when (license.status) {
+                                        "PAID" -> "Licence active"
+                                        "TRIAL" -> "Free trial: ${license.daysRemaining} day(s) remaining · Expires $expiryText"
+                                        "EXPIRED" -> "Trial expired · Contact SVANAM SOFTS to renew"
+                                        "SUSPENDED" -> "Licence suspended · Contact SVANAM SOFTS"
+                                        else -> "Licence status: ${license.status}"
+                                    },
+                                    color = if (license.isActive) DeepTeal else MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                         if (!state.backendConfigured) {
                             Surface(
                                 color = TealTint,
