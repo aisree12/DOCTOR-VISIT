@@ -320,7 +320,7 @@ fun DoctorVisitApp(
                                                 activeDateIso = state.activeDateIso,
                                                 existingAppointments = state.activeAppointments,
                                                 onSelectHospital = viewModel::selectHospital,
-                                                onSubmitBookingAsync = { hId, dId, date, window, name, mobile, owner, village, payToken, onRes ->
+                                                onSubmitBookingAsync = { hId, dId, date, window, name, mobile, owner, village, payToken, paymentAmount, onRes ->
                                                     viewModel.submitBookingAsync(
                                                         hospitalId = hId,
                                                         doctorId = dId,
@@ -332,6 +332,7 @@ fun DoctorVisitApp(
                                                         villagePlace = village,
                                                         bookingType = BookingType.ONLINE_PATIENT,
                                                         payTokenNowViaUpi = payToken,
+                                                        bookingPaymentRupees = paymentAmount,
                                                         onResult = onRes
                                                     )
                                                 },
