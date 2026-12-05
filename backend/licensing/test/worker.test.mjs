@@ -17,8 +17,8 @@ class MemoryD1 {
       bind: (...args) => { values = args; return statement; },
       first: async () => sql.startsWith('SELECT clinic_id') ? (this.licenses.get(values[0]) || null) : null,
       all: async () => {
-        if (sql.includes("FROM clinic_licenses WHERE clinic_id LIKE")) {
-          const needle = String(values[0]).replace(/^%|%$/g, "").replace(/\\\\([%_])/g, "$1");
+        if (sql.includes("FROM clinic_licenses WHERE instr(clinic_id, ?) > 0")) {
+          const needle = String(values[0]);
           return { results: [...this.licenses.values()].filter(row => row.clinic_id.includes(needle)).slice(0, values[1]) };
         }
         if (sql.includes("FROM clinic_licenses ORDER BY")) return { results: [...this.licenses.values()].slice(0, values[0]) };
