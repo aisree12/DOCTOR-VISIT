@@ -97,7 +97,34 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
       : {})
   };
 
-  const worker = createWorkerHandler({ fetchImpl });
+  const licenseRecords = new Map();
+  const routedFetch = async (input, init = {}) => {
+    const target = new URL(String(input));
+    if (target.hostname === 'licensing.test') {
+      const statusMatch = target.pathname.match(/^\\/v1\\/internal\\/clinics\\/([A-Za-z0-9_-]+)\\/status$/);
+      if (statusMatch && (init.method || 'GET') === 'GET') {
+        const row = licenseRecords.get(statusMatch[1]);
+        if (!row) return new Response(JSON.stringify({ found: false, status: 'NOT_REGISTERED' }), { status: 200 });
+        const expired = row.status !== 'PAID' && Date.parse(row.expiresAt) <= Date.now();
+        return new Response(JSON.stringify({ found: true, clinicId: statusMatch[1], status: expired ? 'EXPIRED' : row.status, expiresAt: row.expiresAt, daysRemaining: expired ? 0 : Math.ceil((Date.parse(row.expiresAt)-Date.now())/86400000) }), { status: 200 });
+      }
+      if (target.pathname === '/v1/internal/clinics/register' && init.method === 'POST') {
+        const body = JSON.parse(String(init.body || '{}'));
+        if (!licenseRecords.has(body.clinicId)) {
+          const started = new Date().toISOString();
+          licenseRecords.set(body.clinicId, { status: 'TRIAL', trialStartedAt: started, expiresAt: new Date(Date.now()+90*86400000).toISOString() });
+        }
+        return new Response(JSON.stringify({ found: true, license: licenseRecords.get(body.clinicId) }), { status: 201 });
+      }
+      return new Response(JSON.stringify({ error: 'NOT_FOUND' }), { status: 404 });
+    }
+    return fetchImpl(input, init);
+  };
+  const worker = createWorkerHandler({ fetchImpl: routedFetch });
+  Object.assign(env, {
+    LICENSING_SERVICE_URL: 'https://licensing.test',
+    LICENSE_ISSUER_SECRET: 'test-license-issuer-secret-at-least-32'
+  });
   const callApi = async (method, urlPath, { body = null, token = null, bootstrapHeader = true } = {}) => {
     const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
     if (body !== null) headers['Content-Type'] = 'application/json';
@@ -118,7 +145,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
     return { status: res.status, json, headers: res.headers };
   };
 
-  return { sqlite, env, worker, callApi };
+  return { sqlite, env, worker, callApi, licenseRecords };
 }
 
 
@@ -1161,4 +1188,61 @@ test('Two independent hospital Workers use separate Google OAuth clients and Dri
     `/api/oauth/google-drive/callback?code=cross_worker_code&state=${encodeURIComponent(stateFromA)}`
   );
   assert.equal(crossWorkerCallback.status, 400);
+});
+
+
+test('Licensed clinic receives a server-created 90-day trial after registration', async () => {
+  const { callApi, licenseRecords } = setupTestEnv({ seedClinics: false });
+  const issued = await callApi('POST', '/api/owner/registration-codes', { body: { expiresInDays: 7 } });
+  const registered = await callApi('POST', '/api/auth/register-clinic', {
+    body: {
+      code: issued.json.code,
+      clinicName: 'Trial Clinic',
+      branchPlace: 'Vijayapura',
+      contactNumber: '+91 9876543210',
+      username: 'trial_admin',
+      fullName: 'Dr Trial',
+      password: 'TrialPassword#2026'
+    }
+  });
+  assert.equal(registered.status, 201);
+  assert.equal(registered.json.license.status, 'TRIAL');
+  assert.equal(registered.json.license.daysRemaining, 90);
+  assert.ok(licenseRecords.has(registered.json.clinic.id));
+});
+
+test('Expired licence blocks new bookings and staff changes but leaves dashboard readable', async () => {
+  const { callApi, licenseRecords } = setupTestEnv({ seedClinics: false });
+  const issued = await callApi('POST', '/api/owner/registration-codes', { body: { expiresInDays: 7 } });
+  const registered = await callApi('POST', '/api/auth/register-clinic', {
+    body: {
+      code: issued.json.code,
+      clinicName: 'Expired Trial Clinic',
+      branchPlace: 'Vijayapura',
+      contactNumber: '+91 9876543210',
+      username: 'expired_admin',
+      fullName: 'Dr Expired',
+      password: 'TrialPassword#2026'
+    }
+  });
+  const clinicId = registered.json.clinic.id;
+  licenseRecords.get(clinicId).expiresAt = new Date(Date.now() - 1000).toISOString();
+
+  const blockedBooking = await callApi('POST', '/api/public/bookings', {
+    body: { hospitalId: clinicId }
+  });
+  assert.equal(blockedBooking.status, 402);
+  assert.equal(blockedBooking.json.error, 'LICENSE_EXPIRED');
+
+  const blockedChange = await callApi('POST', '/api/staff/doctor/status', {
+    token: registered.json.token,
+    body: {}
+  });
+  assert.equal(blockedChange.status, 402);
+  assert.equal(blockedChange.json.error, 'LICENSE_EXPIRED');
+
+  const readableDashboard = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', {
+    token: registered.json.token
+  });
+  assert.equal(readableDashboard.status, 200);
 });
