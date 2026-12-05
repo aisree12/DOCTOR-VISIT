@@ -328,7 +328,8 @@ function normalizeEnv(env = {}) {
 }
 
 async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
-  const base = String(env.LICENSING_SERVICE_URL || '').trim().replace(/\\/+$/, '');
+  let base = String(env.LICENSING_SERVICE_URL || '').trim();
+  while (base.endsWith('/')) base = base.slice(0, -1);
   const issuerSecret = String(env.LICENSE_ISSUER_SECRET || '');
   if (!base.startsWith('https://') || issuerSecret.length < 32) {
     throw new Error('LICENSING_SERVICE_NOT_CONFIGURED');
