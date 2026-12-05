@@ -61,6 +61,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   const timerAlertsMigration = fs.readFileSync(path.resolve('migrations/0006_appointments_timer_alerts.sql'), 'utf8');
   const registrationCodesMigration = fs.readFileSync(path.resolve('migrations/0007_clinic_registration_codes.sql'), 'utf8');
   const priorityReturnMigration = fs.readFileSync(path.resolve('migrations/0008_priority_return_queue.sql'), 'utf8');
+  const minimumBookingPaymentMigration = fs.readFileSync(path.resolve('migrations/0009_minimum_booking_payment.sql'), 'utf8');
   sqlite.exec(schemaSql);
   sqlite.exec(rolesMigration);
   sqlite.exec(chamberStatusMigration);
@@ -69,6 +70,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   sqlite.exec(timerAlertsMigration);
   sqlite.exec(registrationCodesMigration);
   sqlite.exec(priorityReturnMigration);
+  sqlite.exec(minimumBookingPaymentMigration);
   if (seedClinics) {
     sqlite.exec(testSeedSql);
     // Booking-flow integration tests use an explicitly published active status for the pilot date.
@@ -101,10 +103,13 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
     if (body !== null) headers['Content-Type'] = 'application/json';
     if (token) headers['Authorization'] = `Bearer ${token}`;
     if (['/api/auth/bootstrap-admin', '/api/owner/registration-codes'].includes(urlPath) && bootstrapHeader) headers['X-Bootstrap-Secret'] = env.BOOTSTRAP_SETUP_SECRET;
+    const requestBody = method === 'POST' && urlPath === '/api/public/bookings' && body !== null
+      ? { ...body, bookingPaymentRupees: body.bookingPaymentRupees ?? 100 }
+      : body;
     const req = new Request(`https://api.doctorvisit.test${urlPath}`, {
       method,
       headers,
-      body: body !== null ? JSON.stringify(body) : undefined
+      body: requestBody !== null ? JSON.stringify(requestBody) : undefined
     });
     const res = await worker.fetch(req, env);
     const text = await res.text();
