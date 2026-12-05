@@ -50,7 +50,7 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
-function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true, testOperatingDate = '2026-12-01' } = {}) {
+function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true, licensingUnavailable = false, testOperatingDate = '2026-12-01' } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('migrations/0001_initial_schema.sql'), 'utf8');
   const rolesMigration = fs.readFileSync(path.resolve('migrations/0002_seed_pilot_clinic.sql'), 'utf8');
@@ -101,6 +101,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   const routedFetch = async (input, init = {}) => {
     const target = new URL(String(input));
     if (target.hostname === 'licensing.test') {
+      if (licensingUnavailable) return new Response(JSON.stringify({ error: 'SERVICE_UNAVAILABLE' }), { status: 503 });
       const statusPrefix = '/v1/internal/clinics/';
       const statusClinicId = target.pathname.startsWith(statusPrefix) && target.pathname.endsWith('/status')
         ? target.pathname.slice(statusPrefix.length, -'/status'.length)
@@ -1212,6 +1213,38 @@ test('Licensed clinic receives a server-created 90-day trial after registration'
   assert.equal(registered.json.license.status, 'TRIAL');
   assert.equal(registered.json.license.daysRemaining, 90);
   assert.ok(licenseRecords.has(registered.json.clinic.id));
+});
+
+test('Temporary central licensing outage keeps new clinic pending and fails closed without blocking registration', async () => {
+  const { callApi, licenseRecords } = setupTestEnv({ seedClinics: false, licensingUnavailable: true });
+  const issued = await callApi('POST', '/api/owner/registration-codes', { body: { expiresInDays: 7 } });
+  const registered = await callApi('POST', '/api/auth/register-clinic', {
+    body: {
+      code: issued.json.code,
+      clinicName: 'Pending Trial Clinic',
+      branchPlace: 'Vijayapura',
+      contactNumber: '+91 9876543210',
+      username: 'pending_admin',
+      fullName: 'Dr Pending',
+      password: 'TrialPassword#2026'
+    }
+  });
+
+  assert.equal(registered.status, 201);
+  assert.equal(registered.json.license, null);
+  assert.equal(registered.json.licensePending, true);
+  assert.equal(licenseRecords.size, 0);
+
+  const blockedBooking = await callApi('POST', '/api/public/bookings', {
+    body: { hospitalId: registered.json.clinic.id }
+  });
+  assert.equal(blockedBooking.status, 503);
+  assert.equal(blockedBooking.json.error, 'LICENSING_SERVICE_UNAVAILABLE');
+
+  const readableDashboard = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', {
+    token: registered.json.token
+  });
+  assert.equal(readableDashboard.status, 200);
 });
 
 test('Expired licence blocks new bookings and staff changes but leaves dashboard readable', async () => {
