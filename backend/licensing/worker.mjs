@@ -148,11 +148,10 @@ export default {
       if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
       const query = (url.searchParams.get("q") || "").trim().slice(0, 100);
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 25));
-      const pattern = `%${query.replace(/[\\%_]/g, "\\    if (path === "/v1/owner/clinics/status" && request.method === "GET") {")}%`;
       const result = query
         ? await env.LICENSES.prepare(
-            "SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at FROM clinic_licenses WHERE clinic_id LIKE ? ESCAPE '\\\\' ORDER BY updated_at DESC LIMIT ?"
-          ).bind(pattern, limit).all()
+            "SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at FROM clinic_licenses WHERE instr(clinic_id, ?) > 0 ORDER BY updated_at DESC LIMIT ?"
+          ).bind(query, limit).all()
         : await env.LICENSES.prepare(
             "SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at FROM clinic_licenses ORDER BY updated_at DESC LIMIT ?"
           ).bind(limit).all();
