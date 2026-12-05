@@ -221,8 +221,16 @@ jobs:
               password: 'Staging-Only-' + suffix + '-Pass!'
             })
           });
-          const registerBody = await registerResponse.json();
-          if (!registerResponse.ok || !registerBody.token) throw new Error('Synthetic clinic registration failed: ' + JSON.stringify(registerBody));
+          const registerText = await registerResponse.text();
+          let registerBody = {};
+          try { registerBody = JSON.parse(registerText); } catch {}
+          console.log('Synthetic clinic registration HTTP diagnostic:', JSON.stringify({
+            httpStatus: registerResponse.status,
+            contentType: registerResponse.headers.get('content-type'),
+            response: registerBody,
+            nonJsonBody: Object.keys(registerBody).length ? undefined : registerText.slice(0, 1200)
+          }));
+          if (!registerResponse.ok || !registerBody.token) throw new Error('Synthetic clinic registration failed (HTTP ' + registerResponse.status + ').');
           console.log('Hospital registration result:', JSON.stringify({ clinicId: registerBody.clinic?.id, licensePending: registerBody.licensePending, licenseReturned: Boolean(registerBody.license) }));
           if (registerBody.licensePending) console.error('STAGING_LICENCE_FAILURE_CODE:', registerBody.licenseDiagnostic || 'not supplied');
           const centralClinicId = registerBody.clinic?.id;
