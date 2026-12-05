@@ -1140,3 +1140,30 @@ test('Two independent hospital Workers use separate Google OAuth clients and Dri
   );
   assert.equal(crossWorkerCallback.status, 400);
 });
+
+
+test('Public patient booking fails closed when central licensing cannot be reached', async () => {
+  const unavailableFetch = async () => new Response(JSON.stringify({ error: 'SERVICE_UNAVAILABLE' }), { status: 503 });
+  const { callApi, env } = setupTestEnv({ fetchImpl: unavailableFetch });
+  env.LICENSING_SERVICE_URL = 'https://licensing.test';
+  env.LICENSE_ISSUER_SECRET = 'test-license-issuer-secret-with-at-least-32-bytes';
+  const result = await callApi('POST', '/api/public/bookings', {
+    body: { hospitalId: 'hosp_vijayapura_01' }
+  });
+  assert.equal(result.status, 503);
+  assert.equal(result.json.error, 'LICENSING_SERVICE_UNAVAILABLE');
+});
+
+test('Public patient booking is blocked when central service reports an expired clinic licence', async () => {
+  const expiredFetch = async () => new Response(JSON.stringify({
+    found: true, status: 'EXPIRED', expiresAt: '2026-01-01T00:00:00.000Z', daysRemaining: 0
+  }), { status: 200 });
+  const { callApi, env } = setupTestEnv({ fetchImpl: expiredFetch });
+  env.LICENSING_SERVICE_URL = 'https://licensing.test';
+  env.LICENSE_ISSUER_SECRET = 'test-license-issuer-secret-with-at-least-32-bytes';
+  const result = await callApi('POST', '/api/public/bookings', {
+    body: { hospitalId: 'hosp_vijayapura_01' }
+  });
+  assert.equal(result.status, 402);
+  assert.equal(result.json.error, 'LICENSE_EXPIRED');
+});
