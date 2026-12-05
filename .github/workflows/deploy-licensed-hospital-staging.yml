@@ -165,7 +165,7 @@ jobs:
           LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_STAGING_ISSUER_SECRET }}
         run: |
           node --input-type=module <<'NODE'
-          const base = process.env.LICENSING_STAGING_URL.replace(/\\/+$/, '');
+          const base = process.env.LICENSING_STAGING_URL;
           const headers = { 'X-License-Issuer-Key': process.env.LICENSE_ISSUER_SECRET };
           const clinicId = 'hosp_diag_' + Date.now().toString(36);
           const register = await fetch(base + '/v1/internal/clinics/register', {
