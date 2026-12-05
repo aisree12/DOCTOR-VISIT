@@ -106,7 +106,6 @@ fun AdminScreen(
     signedInStaffName: String = "",
     usageMetrics: CloudUsageMetrics = CloudUsageMetrics(),
     pendingDriveUploads: List<PendingDriveUpload> = emptyList(),
-    issuedResetCode: String? = null,
     driveConnectInfo: DriveConnectInfo? = null,
     onBack: (() -> Unit)? = null,
     onLogout: () -> Unit = {},
@@ -126,7 +125,6 @@ fun AdminScreen(
         canCloseRegister: Boolean,
         onResult: (Result<StaffMember>) -> Unit
     ) -> Unit = { _, _, _, _, _, _, _, _ -> },
-    onRequestPasswordReset: (String) -> Unit = {},
     onConnectGoogleDrive: ((DriveConnectInfo) -> Unit) -> Unit = {},
     onDisconnectDrive: () -> Unit = {},
     onRetryDriveBackups: () -> Unit = {},
@@ -409,18 +407,6 @@ fun AdminScreen(
                     // Staff Authority & Accounts (Doctor owns clinic; can delegate full authority to Receptionist)
                     ClinicSurfaceCard {
                         Text(strings.staffPermissionsSection, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
-                        if (issuedResetCode != null) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Surface(color = AmberTint, shape = RoundedCornerShape(8.dp)) {
-                                Text(
-                                    text = "${strings.resetCodeLabel}: $issuedResetCode",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = DeepTeal,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         staffMembers.forEach { staff ->
                             val hasAllAuthority = staff.canUpdateDoctorStatus && staff.canVerifyUpi && staff.canCloseRegister
@@ -441,15 +427,7 @@ fun AdminScreen(
                                             color = DeepTeal,
                                             modifier = Modifier.align(Alignment.CenterVertically)
                                         )
-                                        if (staff.username.isNotBlank()) {
-                                            OutlinedButton(
-                                                onClick = { onRequestPasswordReset(staff.username) },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .align(Alignment.CenterVertically)
-                                            ) {
-                                                Text(strings.generateResetCodeBtn, style = MaterialTheme.typography.labelMedium)
-                                            }
+                                    }
                                         }
                                     }
 
