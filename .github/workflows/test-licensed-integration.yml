@@ -37,7 +37,10 @@ jobs:
         run: npm test
 
       - name: Validate isolated staging workflow YAML syntax
-        run: ruby -e 'require "yaml"; ARGV.each { |file| YAML.load_file(file, aliases: true); puts "Valid YAML: #{file}" }' .github/workflows/deploy-licensing-staging.yml .github/workflows/deploy-licensed-hospital-staging.yml
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |file| YAML.load_file(file, aliases: true); puts "Valid YAML: #{file}" }' \\
+            .github/workflows/deploy-licensing-staging.yml \\
+            .github/workflows/deploy-licensed-hospital-staging.yml
       - name: Set up Java 17 for Android verification
         uses: actions/setup-java@v4
         with:
