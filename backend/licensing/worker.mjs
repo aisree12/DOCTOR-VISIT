@@ -53,7 +53,7 @@ async function statusFor(license, now) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\\/+$/, "") || "/";
+    const path = url.pathname.replace(/\/+$/, "") || "/";
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: {
         "access-control-allow-origin": env.ALLOWED_ORIGIN || "*",
@@ -84,7 +84,7 @@ export default {
       return json({ license: await statusFor(created, Date.now()), alreadyRegistered: false }, 201);
     }
 
-    const statusMatch = path.match(/^\\/v1\\/clinics\\/([A-Za-z0-9_-]{6,100})\\/status$/);
+    const statusMatch = path.match(/^\/v1\/clinics\/([A-Za-z0-9_-]{6,100})\/status$/);
     if (statusMatch && request.method === "GET") {
       const license = await getLicense(env, statusMatch[1]);
       return json(await statusFor(license, Date.now()));
