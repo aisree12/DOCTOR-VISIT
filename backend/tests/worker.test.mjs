@@ -100,6 +100,7 @@ function setupTestEnv({ fetchImpl = null, licenseFetchImpl = null, withGoogleOAu
   };
 
   let mockClinicLicenseCreated = false;
+  let currentLicenseFetchImpl = licenseFetchImpl;
   const defaultLicenseFetch = async (input) => {
     const target = new URL(String(input));
     if (target.pathname.endsWith('/status')) {
@@ -118,7 +119,7 @@ function setupTestEnv({ fetchImpl = null, licenseFetchImpl = null, withGoogleOAu
   };
   const routedFetch = async (input, init = {}) => {
     const target = new URL(String(input));
-    if (target.hostname === 'licensing.test') return (licenseFetchImpl || defaultLicenseFetch)(input, init);
+    if (target.hostname === 'licensing.test') return (currentLicenseFetchImpl || defaultLicenseFetch)(input, init);
     return (fetchImpl || fetch)(input, init);
   };
   const worker = createWorkerHandler({ fetchImpl: routedFetch });
@@ -142,7 +143,7 @@ function setupTestEnv({ fetchImpl = null, licenseFetchImpl = null, withGoogleOAu
     return { status: res.status, json, headers: res.headers };
   };
 
-  return { sqlite, env, worker, callApi };
+  return { sqlite, env, worker, callApi, setLicenseFetchImpl: (nextFetch) => { currentLicenseFetchImpl = nextFetch; } };
 }
 
 
@@ -1194,13 +1195,7 @@ test('Public patient booking is blocked when central service reports an expired 
 
 
 test('Expired licence keeps staff dashboard and status readable but blocks clinic writes', async () => {
-  let licenseStatus = 'TRIAL';
-  const dynamicLicenseFetch = async () => new Response(JSON.stringify({
-    found: true, status: licenseStatus, expiresAt: licenseStatus === 'TRIAL' ? '2027-03-01T00:00:00.000Z' : '2026-01-01T00:00:00.000Z',
-    trialStartedAt: '2026-12-01T00:00:00.000Z', daysRemaining: licenseStatus === 'TRIAL' ? 90 : 0,
-    serverTime: '2026-12-01T00:00:00.000Z'
-  }), { status: 200 });
-  const { callApi } = setupTestEnv({ licenseFetchImpl: dynamicLicenseFetch });
+  const { callApi, setLicenseFetchImpl } = setupTestEnv();
   const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
     body: {
       hospitalId: 'hosp_vijayapura_01',
@@ -1211,7 +1206,12 @@ test('Expired licence keeps staff dashboard and status readable but blocks clini
   });
   assert.equal(claim.status, 201);
   const token = claim.json.token;
-  licenseStatus = 'EXPIRED';
+  const expiredFetch = async () => new Response(JSON.stringify({
+    found: true, status: 'EXPIRED', expiresAt: '2026-01-01T00:00:00.000Z',
+    trialStartedAt: '2026-12-01T00:00:00.000Z', daysRemaining: 0,
+    serverTime: '2026-12-01T00:00:00.000Z'
+  }), { status: 200 });
+  setLicenseFetchImpl(expiredFetch);
 
   const status = await callApi('GET', '/api/license/status', { token });
   assert.equal(status.status, 200);
