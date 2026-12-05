@@ -50,7 +50,7 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
-function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true, testOperatingDate = '2026-12-01' } = {}) {
+function setupTestEnv({ fetchImpl = null, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true, testOperatingDate = '2026-12-01' } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
   const rolesMigration = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
@@ -87,6 +87,8 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
     ALLOWED_ORIGINS: 'https://doctorvisit.pages.dev',
     APP_BASE_URL: 'https://doctorvisit.pages.dev',
     D1_SOFT_ROW_WARNING_THRESHOLD: '400000',
+    LICENSING_SERVICE_URL: 'https://licensing.test',
+    LICENSE_ISSUER_SECRET: 'test-license-issuer-secret-with-at-least-32-bytes',
     ...(singleHospitalMode ? { SINGLE_HOSPITAL_MODE: 'true' } : {}),
     ...(withGoogleOAuth
       ? {
@@ -97,7 +99,22 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
       : {})
   };
 
-  const worker = createWorkerHandler({ fetchImpl });
+  const routedFetch = fetchImpl || (async (input, init = {}) => {
+    const target = new URL(String(input));
+    if (target.hostname === 'licensing.test') {
+      if (target.pathname.endsWith('/status')) {
+        return new Response(JSON.stringify({ found: false, status: 'NOT_REGISTERED' }), { status: 200 });
+      }
+      if (target.pathname.endsWith('/register')) {
+        return new Response(JSON.stringify({ license: {
+          found: true, status: 'TRIAL', trialStartedAt: '2026-12-01T00:00:00.000Z',
+          expiresAt: '2027-03-01T00:00:00.000Z', daysRemaining: 90, serverTime: '2026-12-01T00:00:00.000Z'
+        }}), { status: 201 });
+      }
+    }
+    return fetch(input, init);
+  });
+  const worker = createWorkerHandler({ fetchImpl: routedFetch });
   const callApi = async (method, urlPath, { body = null, token = null, bootstrapHeader = true } = {}) => {
     const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
     if (body !== null) headers['Content-Type'] = 'application/json';
