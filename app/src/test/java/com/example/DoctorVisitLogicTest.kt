@@ -113,7 +113,7 @@ class DoctorVisitLogicTest {
         val attempt = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = "2026-12-07",
+            dateIso = "2026-12-08",
             arrivalWindow = ArrivalWindow.EVENING_EARLY,
             patientName = "Annappa Gowda",
             mobileNumber = "9911223344",
