@@ -34,6 +34,28 @@ jobs:
       - name: Run Android Unit Tests
         run: gradle :app:testDebugUnitTest
 
+  deploy-pwa:
+    needs: [test-backend, test-android]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.170.0
+      - name: Verify Cloudflare authentication
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler whoami
+      - name: Deploy patient PWA to production Pages project
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler pages deploy pwa --project-name=doctor-appointments-pwa-bd4 --branch=main
+
   deploy-cloudflare:
     needs: [test-backend, test-android]
     if: false # Legacy deployment targets the retired database; use deploy-hospital-api.yml instead.
