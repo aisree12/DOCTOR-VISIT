@@ -46,8 +46,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   build-signed-release:
-    name: Build permanent-key signed release
-    if: github.event_name == 'workflow_dispatch'
+    name: Build permanent-key signed production APK
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       KEYSTORE_PATH: ${{ github.workspace }}/doctor-appointment-upload.jks
@@ -82,25 +82,28 @@ jobs:
       - name: Run Android unit tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
-      - name: Build signed release APK and Android App Bundle
-        run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
+      - name: Build signed production APK only (no AAB)
+        run: gradle :app:assembleRelease --no-daemon
 
-      - name: Create release checksums
+      - name: Verify APK signature and create checksum
+        shell: bash
         run: |
-          cd app/build/outputs/apk/release
-          sha256sum app-release.apk > app-release.apk.sha256
-          cd ../../bundle/release
-          sha256sum app-release.aab > app-release.aab.sha256
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee app/build/outputs/apk/release/signature-verification.txt
+          sha256sum "$APK" > app/build/outputs/apk/release/app-release.apk.sha256
 
-      - name: Upload signed DOCTOR APPOINTMENT release
+      - name: Upload signed DOCTOR APPOINTMENT production APK
         uses: actions/upload-artifact@v4
         with:
-          name: DOCTOR-APPOINTMENT-SIGNED-RELEASE
+          name: DOCTOR-APPOINTMENT-PRODUCTION-APK
           path: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/app-release.apk.sha256
-            app/build/outputs/bundle/release/app-release.aab
-            app/build/outputs/bundle/release/app-release.aab.sha256
+            app/build/outputs/apk/release/signature-verification.txt
           if-no-files-found: error
           retention-days: 30
 
