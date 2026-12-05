@@ -153,6 +153,7 @@ class CloudflareApiClient(
         villagePlace: String,
         bookingType: BookingType,
         payTokenNowViaUpi: Boolean,
+        bookingPaymentRupees: Int = 0,
         idempotencyKey: String,
         notes: String,
         staffOverride: Boolean
@@ -168,6 +169,7 @@ class CloudflareApiClient(
             put("villagePlace", villagePlace)
             put("bookingType", bookingType.name)
             put("payTokenNowViaUpi", payTokenNowViaUpi)
+            put("bookingPaymentRupees", bookingPaymentRupees)
             put("idempotencyKey", idempotencyKey)
             put("notes", notes)
             put("staffOverride", staffOverride)
