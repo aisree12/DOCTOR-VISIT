@@ -24,3 +24,18 @@ The hospital Worker must be integrated to:
 4. Keep legacy installations and existing clinic databases outside enforcement.
 
 The current existing hospital Worker and patient PWA have not been modified or deployed by this change. Do not treat this service as active enforcement until that integration and staging tests are complete.
+
+## Isolated staging deployment
+
+The manual workflow `.github/workflows/deploy-licensing-staging.yml` can deploy only the separate staging Worker. It never targets the live hospital Worker or its D1 database. It requires the exact manual confirmation text `DEPLOY_STAGING_ONLY` and the GitHub Actions environment `licensing-staging`.
+
+Before running it, create a **new, empty Cloudflare D1 database** named `svanamsofts-clinic-licenses-staging` in the intended Cloudflare account. Then configure these GitHub repository/environment settings (use the `licensing-staging` environment for the secrets):
+
+- Secret `CLOUDFLARE_API_TOKEN` — scoped to Workers Scripts: Edit and D1: Edit for the intended account.
+- Secret `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID.
+- Variable `LICENSE_STAGING_D1_DATABASE_ID` — ID of the newly created staging D1 database.
+- Secret `LICENSING_STAGING_ISSUER_SECRET` — a unique random value of at least 32 characters.
+- Secret `LICENSING_STAGING_OWNER_API_TOKEN` — a different unique random value of at least 32 characters.
+- Variable `CLOUDFLARE_WORKERS_SUBDOMAIN` — the account's workers.dev subdomain, used only for the final health check.
+
+Do not reuse production secrets or the live hospital database. The workflow runs tests, applies only this service's migrations to the dedicated staging D1, sets staging-only secrets, deploys the staging Worker, and checks its health endpoint. The service is not integrated with any live clinic yet. Keep the issuer secret private; it must only be configured in trusted server environments.
