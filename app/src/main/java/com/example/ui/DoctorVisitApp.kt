@@ -445,7 +445,6 @@ fun DoctorVisitApp(
                                             authError = state.authError,
                                             onRegisterClinic = viewModel::registerClinic,
                                             onLogin = viewModel::loginStaff,
-                                            onConfirmReset = viewModel::confirmPasswordReset,
                                             onLogout = {
                                                 showClinicSettings = false
                                                 viewModel.logoutStaff()
@@ -532,7 +531,6 @@ fun DoctorVisitApp(
                                             authError = state.authError,
                                             onRegisterClinic = viewModel::registerClinic,
                                             onLogin = viewModel::loginStaff,
-                                            onConfirmReset = viewModel::confirmPasswordReset,
                                             onLogout = {
                                                 showClinicSettings = false
                                                 viewModel.logoutStaff()
@@ -565,7 +563,6 @@ fun DoctorVisitApp(
                                                 signedInStaffName = sameHospitalSession.fullName,
                                                 usageMetrics = state.usageMetrics,
                                                 pendingDriveUploads = state.pendingDriveUploads,
-                                                issuedResetCode = state.issuedResetCode,
                                                 driveConnectInfo = state.driveConnectInfo,
                                                 onBack = { showClinicSettings = false },
                                                 onLogout = {
@@ -577,7 +574,6 @@ fun DoctorVisitApp(
                                                 onToggleStaffPermission = viewModel::toggleStaffPermission,
                                                 onGrantFullAuthority = viewModel::grantReceptionFullAuthority,
                                                 onCreateStaffAccount = viewModel::createStaffAccount,
-                                                onRequestPasswordReset = viewModel::requestPasswordReset,
                                                 onConnectGoogleDrive = viewModel::loadDriveConnectInfo,
                                                 onDisconnectDrive = viewModel::disconnectDrive,
                                                 onRetryDriveBackups = viewModel::retryPendingDriveUploads,
