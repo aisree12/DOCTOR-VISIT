@@ -19,7 +19,7 @@ jobs:
   deploy-hospital-staging:
     if: ${{ inputs.confirm_staging_deploy == 'DEPLOY_STAGING_ONLY' }}
     runs-on: ubuntu-latest
-    environment: licensed-hospital-staging
+    environment: licensing-staging
     steps:
       - name: Check out the reviewed licensed integration branch
         uses: actions/checkout@v4
