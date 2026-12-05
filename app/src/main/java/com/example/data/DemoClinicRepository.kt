@@ -68,6 +68,9 @@ class DemoClinicRepository(
     private val _usageMetrics = MutableStateFlow(CloudUsageMetrics())
     override val usageMetrics: StateFlow<CloudUsageMetrics> = _usageMetrics.asStateFlow()
 
+    // Demo mode has no real clinic licence; keep the status empty and never simulate a paid/trial state.
+    override val licenseStatus: StateFlow<ClinicLicenseStatus?> = MutableStateFlow<ClinicLicenseStatus?>(null).asStateFlow()
+
     private val dispatchedAlertKeys = (draftStore?.loadDispatchedAlertKeys() ?: emptySet()).toMutableSet()
     private val _queueAlertLogs = MutableStateFlow(draftStore?.loadQueueAlertLogs() ?: emptyList())
     override val queueAlertLogs: StateFlow<List<QueueAlertLog>> = _queueAlertLogs.asStateFlow()
@@ -1135,6 +1138,8 @@ class DemoClinicRepository(
         )
     }
     override suspend fun refreshFromBackend() {}
+    override suspend fun refreshLicenseStatus(): Result<ClinicLicenseStatus> =
+        Result.failure(UnsupportedOperationException("Licence status is available only for registered clinics connected to the secure backend."))
     override suspend fun resolveStaffQr(payload: String): Result<Appointment> = Result.failure(IllegalStateException("Server QR verification is unavailable in demo mode."))
     override suspend fun confirmStaffQrArrival(payload: String): Result<String> = Result.failure(IllegalStateException("Server arrival confirmation is unavailable in demo mode."))
 
