@@ -55,12 +55,16 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: {
-        "access-control-allow-origin": env.ALLOWED_ORIGIN || "*",
+      const origin = request.headers.get("origin") || "";
+      const allowedOrigin = env.ALLOWED_ORIGIN || "";
+      const headers = {
         "access-control-allow-methods": "GET, POST, OPTIONS",
-        "access-control-allow-headers": "content-type, authorization, x-license-issuer-key",
-        "access-control-max-age": "86400"
-      }});
+        "access-control-allow-headers": "content-type, authorization",
+        "access-control-max-age": "86400",
+        "vary": "Origin"
+      };
+      if (allowedOrigin && origin === allowedOrigin) headers["access-control-allow-origin"] = allowedOrigin;
+      return new Response(null, { status: 204, headers });
     }
     if (path === "/health" && request.method === "GET") {
       return json({ service: "svanamsofts-clinic-licensing", ok: true });
