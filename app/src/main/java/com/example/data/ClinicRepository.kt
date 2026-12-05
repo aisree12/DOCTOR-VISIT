@@ -44,6 +44,7 @@ interface ClinicRepository {
     val pendingDriveUploads: StateFlow<List<PendingDriveUpload>>
     val usageMetrics: StateFlow<CloudUsageMetrics>
     val queueAlertLogs: StateFlow<List<QueueAlertLog>>
+    val licenseStatus: StateFlow<ClinicLicenseStatus?>
 
     fun selectHospital(hospitalId: String)
 
@@ -184,6 +185,7 @@ interface ClinicRepository {
     suspend fun disconnectDrive()
     suspend fun refreshUsageMetrics()
     suspend fun refreshFromBackend()
+    suspend fun refreshLicenseStatus(): Result<ClinicLicenseStatus>
     suspend fun resolveStaffQr(payload: String): Result<Appointment>
     suspend fun confirmStaffQrArrival(payload: String): Result<String>
 }
