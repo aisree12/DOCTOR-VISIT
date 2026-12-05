@@ -159,6 +159,32 @@ jobs:
           printf '%s' "$BOOTSTRAP_SETUP_SECRET" | wrangler secret put BOOTSTRAP_SETUP_SECRET --config wrangler.licensed-staging.toml
           printf '%s' "$LICENSE_ISSUER_SECRET" | wrangler secret put LICENSE_ISSUER_SECRET --config wrangler.licensed-staging.toml
 
+      - name: Diagnose hospital-to-licensing staging connection
+        env:
+          LICENSING_STAGING_URL: https://svanamsofts-clinic-licensing-staging.ezygames1234.workers.dev
+          LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_STAGING_ISSUER_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.LICENSING_STAGING_URL.replace(/\\/+$/, '');
+          const headers = { 'X-License-Issuer-Key': process.env.LICENSE_ISSUER_SECRET };
+          const clinicId = 'hosp_diag_' + Date.now().toString(36);
+          const register = await fetch(base + '/v1/internal/clinics/register', {
+            method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clinicId })
+          });
+          const registerBody = await register.json().catch(() => ({}));
+          console.log('Central licensing registration diagnostic:', JSON.stringify({
+            httpStatus: register.status, response: registerBody
+          }));
+          if (!register.ok) throw new Error('Central licensing staging rejected the hospital Worker connection (HTTP ' + register.status + ').');
+          const status = await fetch(base + '/v1/internal/clinics/' + encodeURIComponent(clinicId) + '/status', { headers });
+          const statusBody = await status.json().catch(() => ({}));
+          console.log('Central licensing status diagnostic:', JSON.stringify({ httpStatus: status.status, response: statusBody }));
+          if (!status.ok || (statusBody.license || statusBody).status !== 'TRIAL') {
+            throw new Error('Central licensing status diagnostic did not return an active trial (HTTP ' + status.status + ').');
+          }
+          NODE
+
       - name: Create a synthetic clinic and verify its central 90-day trial
         env:
           CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
