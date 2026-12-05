@@ -213,8 +213,9 @@ test('owner dashboard serves without exposing the owner key and issues secure Ht
   assert.match(html, /Owner sign in/);
   assert.doesNotMatch(html, /owner-secret-long-value-for-testing/);
 
-  const denied = await worker.fetch(req('/v1/owner/session', {
-    method:'POST', body:{ownerKey:'wrong-owner-key'}
+  const denied = await worker.fetch(new Request('https://licensing.test/v1/owner/session', {
+    method:'POST', headers:{'content-type':'application/x-www-form-urlencoded',origin:'https://licensing.test'},
+    body:new URLSearchParams({ownerKey:'wrong-owner-key'})
   }), env);
   assert.equal(denied.status, 401);
 
