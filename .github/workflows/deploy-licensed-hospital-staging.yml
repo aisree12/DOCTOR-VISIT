@@ -1,6 +1,10 @@
 name: DOCTOR APPOINTMENT - Deploy Licensed Hospital STAGING Only
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/deploy-licensed-hospital-staging.yml
   workflow_dispatch:
     inputs:
       confirm_staging_deploy:
@@ -17,7 +21,7 @@ concurrency:
 
 jobs:
   deploy-hospital-staging:
-    if: ${{ inputs.confirm_staging_deploy == 'DEPLOY_STAGING_ONLY' }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_staging_deploy == 'DEPLOY_STAGING_ONLY' }}
     runs-on: ubuntu-latest
     environment: licensing-staging
     steps:
