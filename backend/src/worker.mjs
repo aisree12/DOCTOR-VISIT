@@ -556,6 +556,7 @@ async function handleRegisterClinic(request, db, env, fetchImpl = fetch) {
     staff: { id: staffId, hospitalId, username, fullName, role: 'ADMIN' },
     clinic: { id: hospitalId, name: clinicName, branchPlace, contactNumber },
     license, licensePending,
+    ...(licensePending && env.LICENSING_DIAGNOSTICS === 'true' ? { licenseDiagnostic: 'Central licence verification failed; inspect staging Worker logs.' } : {}),
     setupRequired: true
   }, 201, request, env);
 }
