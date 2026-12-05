@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { TRIAL_DAYS, validClinicId } from '../worker.mjs';
+
+class MemoryD1 {
+  constructor() { this.licenses = new Map(); this.audit = []; }
+  prepare(sql) {
+    let values = [];
+    const statement = {
+      bind: (...args) => { values = args; return statement; },
+      first: async () => sql.startsWith('SELECT clinic_id') ? (this.licenses.get(values[0]) || null) : null,
+      run: async () => {
+        if (sql.startsWith('INSERT OR IGNORE INTO clinic_licenses')) {
+          const [id, started, expires, created, updated] = values;
+          if (!this.licenses.has(id)) this.licenses.set(id, { clinic_id:id, status:'TRIAL', trial_started_at:started, expires_at:expires, activated_at:null, created_at:created, updated_at:updated });
+        } else if (sql.startsWith("UPDATE clinic_licenses SET status = 'TRIAL'")) {
+          const [expires, updated, id] = values; const row = this.licenses.get(id);
+          if (row) Object.assign(row, { status:'TRIAL', expires_at:expires, updated_at:updated });
+        } else if (sql.startsWith("UPDATE clinic_licenses SET status = 'PAID'")) {
+          const [activated, updated, id] = values; const row = this.licenses.get(id);
+          if (row) Object.assign(row, { status:'PAID', activated_at:activated, updated_at:updated });
+        } else if (sql.startsWith('INSERT INTO license_audit')) this.audit.push(values);
+        return { success:true };
+      }
+    };
+    return statement;
+  }
+}
+function req(path, opts = {}) {
+  return new Request('https://licensing.test' + path, {
+    method: opts.method || 'GET',
+    headers: { ...(opts.body ? {'content-type':'application/json'} : {}), ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+}
+
+test('clinic identifiers are validated and trial duration is 90 days', () => {
+  assert.equal(validClinicId('hosp_abc123'), true);
+  assert.equal(validClinicId('short'), false);
+  assert.equal(validClinicId('../bad-id'), false);
+  assert.equal(TRIAL_DAYS, 90);
+});
+
+test('registration creates one 90-day trial and is idempotent', async () => {
+  const env = { LICENSES:new MemoryD1(), LICENSE_ISSUER_SECRET:'issuer-secret-long' };
+  const call = () => worker.fetch(req('/v1/internal/clinics/register', {
+    method:'POST', body:{clinicId:'hosp_abc123'}, headers:{'x-license-issuer-key':'issuer-secret-long'}
+  }), env);
+  const first = await call(); const firstBody = await first.json();
+  assert.equal(first.status, 201); assert.equal(firstBody.license.status, 'TRIAL');
+  assert.equal(firstBody.license.daysRemaining, 90);
+  const second = await call(); const secondBody = await second.json();
+  assert.equal(second.status, 200); assert.equal(secondBody.alreadyRegistered, true);
+  assert.equal(env.LICENSES.licenses.size, 1);
+});
+
+test('internal registration rejects missing issuer secret', async () => {
+  const response = await worker.fetch(req('/v1/internal/clinics/register', {
+    method:'POST', body:{clinicId:'hosp_abc123'}
+  }), {LICENSES:new MemoryD1(), LICENSE_ISSUER_SECRET:'issuer-secret-long'});
+  assert.equal(response.status, 401);
+});
+
+test('owner extension appends 30 days and records audit reason', async () => {
+  const db = new MemoryD1(); const now = new Date().toISOString();
+  db.licenses.set('hosp_abc123', {clinic_id:'hosp_abc123',status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()+2*86400000).toISOString(),activated_at:null});
+  const response = await worker.fetch(req('/v1/owner/clinics/extend', {
+    method:'POST', body:{clinicId:'hosp_abc123',days:30,reason:'Pilot customer extension'},
+    headers:{authorization:'Bearer owner-secret-long'}
+  }), {LICENSES:db, OWNER_API_TOKEN:'owner-secret-long'});
+  const body = await response.json();
+  assert.equal(response.status, 200); assert.equal(body.license.status, 'TRIAL');
+  assert.ok(Date.parse(body.license.expiresAt) >= Date.now()+31*86400000-5000);
+  assert.equal(db.audit.length, 1); assert.equal(db.audit[0][1], 30);
+  assert.equal(db.audit[0][2], 'Pilot customer extension');
+});
+
+test('owner paid activation bypasses trial expiry', async () => {
+  const db = new MemoryD1(); const now = new Date().toISOString();
+  db.licenses.set('hosp_abc123', {clinic_id:'hosp_abc123',status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()-86400000).toISOString(),activated_at:null});
+  const response = await worker.fetch(req('/v1/owner/clinics/activate', {
+    method:'POST', body:{clinicId:'hosp_abc123',reason:'Payment received'},
+    headers:{authorization:'Bearer owner-secret-long'}
+  }), {LICENSES:db, OWNER_API_TOKEN:'owner-secret-long'});
+  const body = await response.json();
+  assert.equal(response.status, 200); assert.equal(body.license.status, 'PAID');
+});
