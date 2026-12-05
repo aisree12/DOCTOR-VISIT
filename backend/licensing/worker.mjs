@@ -1,3 +1,5 @@
+import { ownerDashboardHtml } from "./admin.mjs";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_DAYS = 90;
 
@@ -21,9 +23,36 @@ function getBearer(request) {
 async function readJson(request) {
   try { return await request.json(); } catch { return null; }
 }
+function cookieValue(request, name) {
+  const cookies = request.headers.get("cookie") || "";
+  const item = cookies.split(";").map(value => value.trim()).find(value => value.startsWith(name + "="));
+  return item ? item.slice(name.length + 1) : "";
+}
+function base64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+async function sessionSignature(payload, secret) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return base64Url(new Uint8Array(signature));
+}
+async function validSession(request, env) {
+  if (!env.OWNER_API_TOKEN) return false;
+  const token = cookieValue(request, "svanam_owner_session");
+  const [expires, signature, extra] = token.split(".");
+  if (!expires || !signature || extra || !/^\\d+$/.test(expires) || Number(expires) <= Math.floor(Date.now()/1000)) return false;
+  const expected = await sessionSignature(expires, env.OWNER_API_TOKEN);
+  return timingSafeEqual(signature, expected);
+}
 async function ownerAuthorized(request, env) {
-  return Boolean(env.OWNER_API_TOKEN) &&
-    timingSafeEqual(getBearer(request), env.OWNER_API_TOKEN);
+  if (env.OWNER_API_TOKEN && timingSafeEqual(getBearer(request), env.OWNER_API_TOKEN)) return true;
+  return validSession(request, env);
+}
+function sameOrigin(request) {
+  const origin = request.headers.get("origin");
+  return !origin || origin === new URL(request.url).origin;
 }
 async function issuerAuthorized(request, env) {
   return Boolean(env.LICENSE_ISSUER_SECRET) &&
@@ -67,6 +96,40 @@ export default {
       if (allowedOrigin && origin === allowedOrigin) headers["access-control-allow-origin"] = allowedOrigin;
       return new Response(null, { status: 204, headers });
     }
+    if (path === "/owner" && request.method === "GET") {
+      return new Response(ownerDashboardHtml, { headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer"
+      }});
+    }
+    if (path === "/v1/owner/session" && request.method === "GET") {
+      return json({ authenticated: await validSession(request, env) });
+    }
+    if (path === "/v1/owner/session" && request.method === "POST") {
+      if (!sameOrigin(request)) return json({ error: "INVALID_ORIGIN" }, 403);
+      if (!env.OWNER_API_TOKEN) return json({ error: "OWNER_AUTH_NOT_CONFIGURED" }, 503);
+      const form = await request.formData();
+      const key = String(form.get("ownerKey") || "");
+      if (!timingSafeEqual(key, env.OWNER_API_TOKEN)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
+      const expires = String(Math.floor(Date.now()/1000) + 8*60*60);
+      const signature = await sessionSignature(expires, env.OWNER_API_TOKEN);
+      return new Response(JSON.stringify({ authenticated: true }), { status: 200, headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "set-cookie": "svanam_owner_session=" + expires + "." + signature + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800"
+      }});
+    }
+    if (path === "/v1/owner/logout" && request.method === "POST") {
+      if (!sameOrigin(request)) return json({ error: "INVALID_ORIGIN" }, 403);
+      return new Response(JSON.stringify({ ok: true }), { headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "set-cookie": "svanam_owner_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"
+      }});
+    }
     if (path === "/health" && request.method === "GET") {
       return json({ service: "svanamsofts-clinic-licensing", ok: true });
     }
@@ -97,6 +160,7 @@ export default {
     }
 
     if (path === "/v1/owner/clinics/extend" && request.method === "POST") {
+      if (!sameOrigin(request) && cookieValue(request, "svanam_owner_session")) return json({ error: "INVALID_ORIGIN" }, 403);
       if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
       const body = await readJson(request);
       const clinicId = body?.clinicId;
@@ -124,6 +188,7 @@ export default {
     }
 
     if (path === "/v1/owner/clinics/activate" && request.method === "POST") {
+      if (!sameOrigin(request) && cookieValue(request, "svanam_owner_session")) return json({ error: "INVALID_ORIGIN" }, 403);
       if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
       const body = await readJson(request);
       const clinicId = body?.clinicId;
