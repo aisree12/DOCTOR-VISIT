@@ -289,21 +289,18 @@ test('Hospital administrator can replace UPI details and payment QR without chan
   assert.match(hospital.qrPayload, /^DOCTORAPPOINTMENTS:HOSPITAL:/);
 });
 
-test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
+test('Patient booking does not require chamber consultation confirmation', () => {
   const result = checkAvailabilityForBooking({
     schedule_visible: 1,
     is_holiday_or_leave: 0,
-    location_status: 'NOT_CONFIRMED',
+    location_status: 'IN_TOWN',
     chamber_status: 'NOT_CONFIRMED'
   }, {}, false);
-  assert.equal(result.allowed, false);
-  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+  assert.equal(result.allowed, true);
 });
 
-test('Patient booking is blocked when no doctor availability row exists', () => {
-  const result = checkAvailabilityForBooking(null, {}, false);
-  assert.equal(result.allowed, false);
-  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+test('Patient booking can proceed when no separate chamber-status row exists', () => {
+  assert.equal(checkAvailabilityForBooking(null, {}, false).allowed, true);
   assert.equal(checkAvailabilityForBooking(null, {}, true).allowed, true);
 });
 
@@ -626,30 +623,16 @@ test('Staff bootstrap, login, logout, password reset, and Hospital A vs Hospital
   });
   assert.equal(crossMutate.status, 404);
 
-  // Password reset workflow for receptionist
+  // Password reset-code endpoints are intentionally removed.
   const resetReq = await callApi('POST', '/api/auth/request-reset', {
     token: tokenA,
     body: { username: 'kavita' }
   });
-  assert.equal(resetReq.status, 200);
-  const resetConfirm = await callApi('POST', '/api/auth/confirm-reset', {
-    body: {
-      hospitalId: 'hosp_vijayapura_01',
-      username: 'kavita',
-      resetCode: resetReq.json.resetCode,
-      newPassword: 'NewReception#2026'
-    }
-  });
-  assert.equal(resetConfirm.status, 200);
+  assert.equal(resetReq.status, 404);
 
-  // Login with new password succeeds, old password fails
-  const badLogin = await callApi('POST', '/api/auth/login', {
-    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'Reception#2026' }
-  });
-  assert.equal(badLogin.status, 401);
-
+  // Existing username/password login remains valid.
   const goodLogin = await callApi('POST', '/api/auth/login', {
-    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'NewReception#2026' }
+    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'Reception#2026' }
   });
   assert.equal(goodLogin.status, 200);
 
