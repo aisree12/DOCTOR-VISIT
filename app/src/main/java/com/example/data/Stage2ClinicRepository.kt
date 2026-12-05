@@ -109,6 +109,7 @@ class Stage2ClinicRepository(
         repoScope.launch {
             if (apiClient.isConfigured && isOnline.value) {
                 refreshFromBackend()
+                if (_staffSession.value != null) refreshLicenseStatus()
                 val hospitalId = activeHospitalId.value
                 if (hospitalId.isNotBlank()) checkBootstrapStatus(hospitalId)
             } else if (!apiClient.isConfigured) {
