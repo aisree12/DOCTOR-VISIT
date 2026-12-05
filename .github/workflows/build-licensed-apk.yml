@@ -66,7 +66,8 @@ jobs:
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee app/build/outputs/apk/release/signature-verification.txt
-          "$APKSIGNER" verify --print-certs "$APK" | grep -q 'Signer #1 certificate'
+          grep -qi 'certificate SHA-256 digest: 8b35b72b026c2a6841d2650a1a4fe7b8ac690350777f80834397310239ec2fa1' app/build/outputs/apk/release/signature-verification.txt
+          echo "APK signature verified with the configured permanent certificate."
           sha256sum "$APK" > app/build/outputs/apk/release/app-release.apk.sha256
 
       - name: Upload licensed DOCTOR APPOINTMENT APK
