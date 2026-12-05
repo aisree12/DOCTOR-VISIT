@@ -70,6 +70,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler whoami
 
+      - name: Verify the isolated central licensing staging service is already online
+        env:
+          LICENSING_STAGING_URL: ${{ vars.LICENSING_STAGING_URL }}
+        run: curl --fail --silent --show-error "${LICENSING_STAGING_URL%/}/health"
+
       - name: Create or reuse a dedicated staging-only D1 database
         id: staging-db
         env:
