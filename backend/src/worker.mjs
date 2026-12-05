@@ -376,8 +376,9 @@ async function requireActiveClinicLicense(hospitalId, db, env, fetchImpl, reques
   }
   try {
     const license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl);
-    const active = license.status === 'PAID' ||
-      (license.status === 'TRIAL' && Date.parse(license.expiresAt) > Date.now());
+    // The central licensing service is the sole authority for UTC expiry.
+    // It already returns EXPIRED when the server-side trial deadline has passed.
+    const active = license.status === 'PAID' || license.status === 'TRIAL';
     if (!active) {
       return { response: jsonResponse({
         error: license.status === 'SUSPENDED' ? 'LICENSE_SUSPENDED' : 'LICENSE_EXPIRED',
