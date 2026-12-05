@@ -370,7 +370,7 @@ test('Public patient booking accepts the next five dates and rejects dates beyon
   });
   assert.equal(fifthDay.status, 201);
   const sixthDay = await callApi('POST', '/api/public/bookings', {
-    body: { ...base, operatingDate: '2026-12-06', idempotencyKey: 'window-sixth-day' }
+    body: { ...base, operatingDate: '2026-12-07', idempotencyKey: 'window-sixth-day' }
   });
   assert.equal(sixthDay.status, 409);
   assert.equal(sixthDay.json.error, 'BOOKING_WINDOW_LIMIT');
