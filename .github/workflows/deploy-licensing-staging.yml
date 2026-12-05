@@ -89,7 +89,7 @@ jobs:
             database = createBody.result;
           }
           if (!database?.uuid) throw new Error('Cloudflare did not return the licensing staging D1 ID.');
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'database_id=' + database.uuid + '\\n');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'database_id=' + database.uuid + '\n');
           console.log('Dedicated licensing staging D1 database is ready.');
           NODE
 
