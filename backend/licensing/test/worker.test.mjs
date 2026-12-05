@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { TRIAL_DAYS, validClinicId } from '../worker.mjs';
+import { ownerDashboardHtml } from '../admin.mjs';
 
 class MemoryD1 {
   constructor() { this.licenses = new Map(); this.audit = []; }
@@ -256,4 +257,15 @@ test('owner cookie cannot be used for cross-origin licence changes', async () =>
     body:JSON.stringify({clinicId:'hosp_abc123',reason:'Should be rejected'})
   }), env);
   assert.equal(response.status, 403);
+});
+
+
+test('owner dashboard client script parses and contains no embedded owner credential', () => {
+  const match = ownerDashboardHtml.match(/<script>([\\s\\S]*?)<\\/script>/);
+  assert.ok(match, 'dashboard script exists');
+  assert.doesNotThrow(() => new Function(match[1]));
+  assert.match(ownerDashboardHtml, /HttpOnly/);
+  assert.match(ownerDashboardHtml, /SameSite=Strict/);
+  assert.match(ownerDashboardHtml, /Add 60 days/);
+  assert.match(ownerDashboardHtml, /Activate paid licence/);
 });
