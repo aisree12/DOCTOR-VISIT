@@ -6,6 +6,8 @@ on:
       - integration/licensed-edition-review
     paths:
       - "backend/**"
+      - "pwa/**"
+      - "app/**"
       - ".github/workflows/test-licensed-integration.yml"
   workflow_dispatch:
 
