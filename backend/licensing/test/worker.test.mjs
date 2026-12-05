@@ -249,7 +249,7 @@ test('owner cookie cannot be used for cross-origin licence changes', async () =>
   const key = await crypto.subtle.importKey('raw',new TextEncoder().encode(env.OWNER_API_TOKEN),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(expiry)));
   let binary=''; for(const b of sig) binary+=String.fromCharCode(b);
-  const signature=btoa(binary).replace(/=/g,'').replace(/\\+/g,'-').replace(/\\//g,'_');
+  const signature=btoa(binary).replace(/=/g,'').replaceAll('+','-').replaceAll('/','_');
   const response = await worker.fetch(new Request('https://licensing.test/v1/owner/clinics/activate', {
     method:'POST',
     headers:{'content-type':'application/json',cookie:'svanam_owner_session='+expiry+'.'+signature,origin:'https://attacker.example'},
