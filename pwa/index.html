@@ -171,6 +171,11 @@
         <div id="paymentQrDetails" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
         <p style="font-size:12px;color:var(--muted);">After paying, keep your UPI confirmation. The receptionist will check the payment in the clinic account when you arrive. Cash is also accepted.</p>
       </div>
+      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
+        <label for="bookingPaymentAmount"><b>Booking advance payment (₹)</b></label>
+        <input id="bookingPaymentAmount" type="number" inputmode="numeric" min="1" step="1" placeholder="Enter booking amount" />
+        <div id="minimumPaymentHint" style="font-size:13px;color:var(--muted);margin-top:5px;">Minimum booking payment will be shown here.</div>
+      </div>
       <div class="row">
         <div>
           <label id="patientNameLabel" for="patientName">Patient Full Name</label>
@@ -666,7 +671,7 @@
       const upiId = String(hosp?.upiId || '').trim();
       if (!hosp || !upiId) { panel.hidden = true; panel.dataset.signature = ''; return; }
       const recipient = String(hosp.upiRecipientName || hosp.name || 'Clinic').trim();
-      const amount = Math.max(0, Number(hosp.defaultTokenAdvanceRupees || hosp.consultationFeeRupees || 0));
+      const amount = Math.max(0, Number(document.getElementById('bookingPaymentAmount')?.value || hosp.minimumBookingPaymentRupees || hosp.defaultTokenAdvanceRupees || 0));
       const upiUri = 'upi://pay?pa=' + encodeURIComponent(upiId) +
         '&pn=' + encodeURIComponent(recipient) +
         (amount > 0 ? '&am=' + encodeURIComponent(amount.toFixed(2)) : '') +
@@ -736,7 +741,15 @@
         // Offline fallback notice without inventing confirmed queue numbers
       }
     }
-    document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderPaymentQr(); loadHospitals(); });
+    document.getElementById('bookingPaymentAmount').addEventListener('input', () => {
+      const hosp = hospitalsCache.find(h => h.id === document.getElementById('hospitalSelect').value);
+      const minimum = Number(hosp?.minimumBookingPaymentRupees || 100);
+      document.getElementById('minimumPaymentHint').textContent = 'Minimum booking payment: ₹' + minimum + '. Enter ₹' + minimum + ' or more.';
+      const panel = document.getElementById('paymentQrPanel');
+      panel.dataset.signature = '';
+      renderPaymentQr();
+    });
+        document.getElementById('hospitalSelect').addEventListener('change', () => { updateSessionNotice(); renderBookingCalendar(); renderPaymentQr(); loadHospitals(); });
     loadHospitals();
     setInterval(loadHospitals, 15000);
 
@@ -861,6 +874,13 @@
       const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
       const hosp = hospitalsCache.find((h) => h.id === hospitalId);
       const doctor = doctorsCache.find((d) => d.hospitalId === hospitalId) || { id: 'doc_kulkarni_01' };
+      const bookingPaymentRupees = Number(document.getElementById('bookingPaymentAmount').value || 0);
+      const minimumBookingPaymentRupees = Number(hosp?.minimumBookingPaymentRupees || 100);
+      if (!Number.isFinite(bookingPaymentRupees) || bookingPaymentRupees < minimumBookingPaymentRupees) {
+        resultBox.innerHTML = '<div class="banner offline">Minimum booking payment is ₹' + minimumBookingPaymentRupees + '. Please enter ₹' + minimumBookingPaymentRupees + ' or more.</div>';
+        document.getElementById('bookingPaymentAmount').focus();
+        return;
+      }
       if (dateIsBlocked(selectedOperatingDate, doctor.id, hospitalId)) {
         const opens=nextOpenDates(doctor.id,hospitalId,selectedOperatingDate,3);
         resultBox.innerHTML='<div class="banner offline"><b>Doctor is Out of Station / unavailable on '+selectedOperatingDate+'.</b><br/>Next available dates: '+(opens.length?opens.join(', '):'Please contact the clinic.')+'</div>';
@@ -873,6 +893,8 @@
         patientName,
         mobileNumber: mobileDigits,
         villagePlace,
+        bookingPaymentRupees,
+        payTokenNowViaUpi: true,
         phoneOwner: document.getElementById('phoneOwner').value,
         idempotencyKey: `pwa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       };
