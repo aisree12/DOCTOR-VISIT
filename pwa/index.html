@@ -444,10 +444,17 @@
         localStorage.setItem(STAFF_SESSION_KEY, JSON.stringify({
           token: data.token, expiresAt: data.expiresAt, staff: data.staff, clinic: data.clinic
         }));
+        const safeClinicName = String(data.clinic.name || 'your clinic').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+        const trialNotice = data.license && data.license.status === 'TRIAL'
+          ? ' Your 90-day free trial has started. ' + Number(data.license.daysRemaining || 0) +
+            ' days remain. Trial expiry: ' + String(data.license.expiresAt || '').slice(0, 10) + '.'
+          : (data.licensePending
+            ? ' Your account is created, but licence verification is pending. New bookings will become available after verification.'
+            : '');
         result.innerHTML = '<div class="banner online"><b>Clinic registered successfully.</b><br/>' +
-          'Your administrator account has been created for ' +
-          String(data.clinic.name || 'your clinic').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) +
-          '. Your secure session is saved on this device. Open the Android app to manage appointments and clinic settings.</div>';
+          'Your administrator account has been created for ' + safeClinicName +
+          '. Your secure session is saved on this device. Open the Android app to manage appointments and clinic settings.' +
+          trialNotice + '</div>';
         button.textContent = 'Registration complete';
       } catch (error) {
         result.innerHTML = '<div class="banner offline">' +
