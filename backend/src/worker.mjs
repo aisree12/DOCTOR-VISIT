@@ -78,7 +78,7 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           return handleCreateRegistrationCode(request, db, runtimeEnv);
         }
         if (url.pathname === '/api/auth/register-clinic' && method === 'POST') {
-          return handleRegisterClinic(request, db, runtimeEnv);
+          return handleRegisterClinic(request, db, runtimeEnv, fetchImpl);
         }
         if (url.pathname === '/api/auth/bootstrap-admin' && method === 'POST') {
           return handleBootstrapAdmin(request, db, runtimeEnv);
@@ -95,6 +95,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           return handleListPublicHospitals(request, url, db, runtimeEnv);
         }
         if (url.pathname === '/api/public/bookings' && method === 'POST') {
+          let bookingPayload = {};
+          try { bookingPayload = await request.clone().json(); } catch {}
+          const licenseGate = await requireActiveClinicLicense(
+            String(bookingPayload.hospitalId || '').trim(), db, runtimeEnv, fetchImpl, request
+          );
+          if (licenseGate.response) return licenseGate.response;
           return handleCreateBooking(request, db, runtimeEnv, false);
         }
         if (url.pathname === '/api/public/queue/lookup' && method === 'GET') {
@@ -111,6 +117,14 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
         const session = await requireStaffSession(request, db);
         if (!session) {
           return jsonResponse({ error: 'Authentication required or session expired' }, 401, request, runtimeEnv);
+        }
+
+        // Read-only screens remain available after expiry; every staff write is licence-gated.
+        if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+          const licenseGate = await requireActiveClinicLicense(
+            session.hospital_id, db, runtimeEnv, fetchImpl, request
+          );
+          if (licenseGate.response) return licenseGate.response;
         }
 
         // Receptionist-only QR verification returns patient details only inside the authenticated hospital session.
@@ -313,6 +327,65 @@ function normalizeEnv(env = {}) {
   };
 }
 
+async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
+  const base = String(env.LICENSING_SERVICE_URL || '').trim().replace(/\\/+$/, '');
+  const issuerSecret = String(env.LICENSE_ISSUER_SECRET || '');
+  if (!base.startsWith('https://') || issuerSecret.length < 32) {
+    throw new Error('LICENSING_SERVICE_NOT_CONFIGURED');
+  }
+  const headers = { 'X-License-Issuer-Key': issuerSecret };
+  const statusUrl = `${base}/v1/internal/clinics/${encodeURIComponent(hospitalId)}/status`;
+  let response = await fetchImpl(statusUrl, { method: 'GET', headers });
+  let payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || 'LICENSING_SERVICE_UNAVAILABLE');
+
+  // A clinic record is created only after the local clinic exists. This also
+  // safely repairs a temporary central-service outage after clinic registration.
+  if (!payload.found) {
+    response = await fetchImpl(`${base}/v1/internal/clinics/register`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clinicId: hospitalId })
+    });
+    payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || 'LICENSE_REGISTRATION_FAILED');
+    response = await fetchImpl(statusUrl, { method: 'GET', headers });
+    payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || 'LICENSING_SERVICE_UNAVAILABLE');
+  }
+  return payload;
+}
+
+async function requireActiveClinicLicense(hospitalId, db, env, fetchImpl, request) {
+  if (!/^hosp_[A-Za-z0-9_-]{6,100}$/.test(hospitalId)) {
+    return { response: jsonResponse({ error: 'Valid clinic identifier required.' }, 400, request, env) };
+  }
+  const clinic = await db.prepare('SELECT id FROM hospitals WHERE id = ?').bind(hospitalId).first();
+  if (!clinic) {
+    return { response: jsonResponse({ error: 'Clinic not found.' }, 404, request, env) };
+  }
+  try {
+    const license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl);
+    const active = license.status === 'PAID' ||
+      (license.status === 'TRIAL' && Date.parse(license.expiresAt) > Date.now());
+    if (!active) {
+      return { response: jsonResponse({
+        error: license.status === 'SUSPENDED' ? 'LICENSE_SUSPENDED' : 'LICENSE_EXPIRED',
+        licenseStatus: license.status || 'NOT_REGISTERED',
+        expiresAt: license.expiresAt || null,
+        daysRemaining: 0,
+        message: 'This clinic licence is not active. Contact SVANAM SOFTS to renew it. Existing records remain available for viewing and export.'
+      }, 402, request, env) };
+    }
+    return { license, response: null };
+  } catch (error) {
+    return { response: jsonResponse({
+      error: 'LICENSING_SERVICE_UNAVAILABLE',
+      message: 'The licence could not be verified. No new booking or clinic change was made. Please retry shortly.'
+    }, 503, request, env) };
+  }
+}
+
 function getClientIp(request) {
   return request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'local';
 }
@@ -387,7 +460,7 @@ function constantTimeSecretEqual(a, b) {
   return diff === 0;
 }
 
-async function handleRegisterClinic(request, db, env) {
+async function handleRegisterClinic(request, db, env, fetchImpl = fetch) {
   const ip = getClientIp(request);
   if (!(await enforceRateLimit(db, `clinic-registration:${ip}`, 5, 60_000))) {
     return jsonResponse({ error: 'Too many registration attempts. Try again shortly.' }, 429, request, env);
@@ -464,10 +537,20 @@ async function handleRegisterClinic(request, db, env) {
     summary: `Clinic registered by initial administrator (${username})`
   });
   const session = await createSession(db, { staffId, hospitalId, roleCode: 'ADMIN' });
+  let license = null;
+  let licensePending = false;
+  try {
+    license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl);
+  } catch {
+    // Do not strand a clinic after its local registration transaction has committed.
+    // All booking and staff-write routes remain fail-closed until licence verification works.
+    licensePending = true;
+  }
   return jsonResponse({
     token: session.rawToken, expiresAt: session.expiresAt,
     staff: { id: staffId, hospitalId, username, fullName, role: 'ADMIN' },
     clinic: { id: hospitalId, name: clinicName, branchPlace, contactNumber },
+    license, licensePending,
     setupRequired: true
   }, 201, request, env);
 }
