@@ -119,6 +119,15 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           return jsonResponse({ error: 'Authentication required or session expired' }, 401, request, runtimeEnv);
         }
 
+        if (url.pathname === '/api/license/status' && method === 'GET') {
+          try {
+            const license = await fetchCentralLicenseStatus(session.hospital_id, runtimeEnv, fetchImpl);
+            return jsonResponse({ license }, 200, request, runtimeEnv);
+          } catch {
+            return jsonResponse({ error: 'LICENSING_SERVICE_UNAVAILABLE' }, 503, request, runtimeEnv);
+          }
+        }
+
         // Read-only screens remain available after expiry; every staff write is licence-gated.
         if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
           const licenseGate = await requireActiveClinicLicense(
