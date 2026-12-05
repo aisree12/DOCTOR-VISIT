@@ -428,8 +428,6 @@ fun AdminScreen(
                                             modifier = Modifier.align(Alignment.CenterVertically)
                                         )
                                     }
-                                        }
-                                    }
 
                                     if (staff.role == UserRole.RECEPTIONIST) {
                                         Spacer(modifier = Modifier.height(6.dp))
