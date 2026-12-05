@@ -7,11 +7,11 @@ This is an isolated Cloudflare Worker + D1 service for the separate licensed DOC
 - `GET /health` — service health.
 - `POST /v1/internal/clinics/register` — clinic-Worker-only, idempotently creates a 90-day trial. Requires `X-License-Issuer-Key`.
 - `GET /v1/clinics/{clinicId}/status` — public minimal status response; clinic IDs must be unguessable identifiers.
-- `GET /v1/owner/clinics/status?clinicId=...` — owner status lookup; requires `Authorization: Bearer ...`.
+- `GET /owner` — secure Svanam SOFTS owner dashboard. Sign-in uses the owner key to issue an 8-hour `HttpOnly`, `Secure`, `SameSite=Strict` session cookie; the key is not stored in dashboard JavaScript or browser storage.\n- `GET /v1/owner/session`, `POST /v1/owner/session`, `POST /v1/owner/logout` — session status, sign-in, and sign-out.\n- `GET /v1/owner/clinics?q=...&limit=...` — authenticated clinic directory (up to 50 records).\n- `GET /v1/owner/clinics/audit?clinicId=...` — authenticated clinic action history.\n- `GET /v1/owner/clinics/status?clinicId=...` — owner status lookup.
 - `POST /v1/owner/clinics/extend` — owner-only extension by 7, 15, 30, or 60 days; requires a reason.
 - `POST /v1/owner/clinics/activate` — owner-only paid activation; requires a reason.
 
-All dates are server-generated UTC timestamps. Repeated registration never resets a trial. Extensions add days after the later of current expiry or current server time. Audit records are retained.
+All dates are server-generated UTC timestamps. Repeated registration never resets a trial. Extensions add days after the later of current expiry or current server time. Audit records are retained. Dashboard sessions expire after eight hours and use HttpOnly/Secure/SameSite=Strict cookies. The owner key must only be entered on the HTTPS dashboard sign-in page. Do not use the raw bearer API from a browser or save the key in a password manager shared with clinics.
 
 ## Deployment is intentionally not enabled yet
 
