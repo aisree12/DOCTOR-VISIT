@@ -1004,6 +1004,14 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     .bind(hospitalId, doctorId, operatingDate, operatingDate, operatingDate, operatingDate)
     .first();
 
+  // When no date range covers the requested day, inherit the most recent
+  // earlier confirmed status. Future leave ranges never affect earlier dates.
+  if (!avail) {
+    avail = await db.prepare(
+      'SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND end_date < ? ORDER BY end_date DESC, updated_at DESC LIMIT 1'
+    ).bind(hospitalId, doctorId, operatingDate).first();
+  }
+
   const staffOverride = isStaffCall && Boolean(body.staffOverride);
   const availabilityCheck = checkAvailabilityForBooking(avail, settings, staffOverride);
   if (!availabilityCheck.allowed) {
