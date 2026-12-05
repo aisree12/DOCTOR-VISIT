@@ -217,6 +217,7 @@ class Stage2ClinicRepository(
         villagePlace: String,
         bookingType: BookingType,
         payTokenNowViaUpi: Boolean,
+        bookingPaymentRupees: Int,
         notes: String,
         staffOverride: Boolean
     ): Result<Appointment> {
