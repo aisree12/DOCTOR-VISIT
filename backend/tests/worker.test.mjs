@@ -1249,3 +1249,24 @@ test('Expired licence blocks new bookings and staff changes but leaves dashboard
   });
   assert.equal(readableDashboard.status, 200);
 });
+
+
+test('Authenticated clinic licence status endpoint returns server-authoritative trial details', async () => {
+  const { callApi } = setupTestEnv({ seedClinics: false });
+  const issued = await callApi('POST', '/api/owner/registration-codes', { body: { expiresInDays: 7 } });
+  const registered = await callApi('POST', '/api/auth/register-clinic', {
+    body: {
+      code: issued.json.code,
+      clinicName: 'Status Clinic',
+      branchPlace: 'Vijayapura',
+      contactNumber: '+91 9876543210',
+      username: 'status_admin',
+      fullName: 'Dr Status',
+      password: 'TrialPassword#2026'
+    }
+  });
+  const status = await callApi('GET', '/api/license/status', { token: registered.json.token });
+  assert.equal(status.status, 200);
+  assert.equal(status.json.license.status, 'TRIAL');
+  assert.equal(status.json.license.daysRemaining, 90);
+});
