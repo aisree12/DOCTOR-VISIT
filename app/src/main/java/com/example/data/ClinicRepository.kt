@@ -58,6 +58,7 @@ interface ClinicRepository {
         villagePlace: String,
         bookingType: BookingType,
         payTokenNowViaUpi: Boolean,
+        bookingPaymentRupees: Int = 0,
         notes: String = "",
         staffOverride: Boolean = false
     ): Result<Appointment>
