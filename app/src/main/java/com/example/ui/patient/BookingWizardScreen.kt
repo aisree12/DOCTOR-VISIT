@@ -374,12 +374,6 @@ fun BookingWizardScreen(
                                 if (displayedLocationStatus == DoctorLocationStatus.OUT_OF_STATION) {
                                     WarningBanner(message = strings.outOfStationBookingWarning, isError = true)
                                 }
-                                if (displayedChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER) {
-                                    WarningBanner(message = strings.pausedBookingWarning, isError = true)
-                                }
-                                if (displayedChamberStatus == ChamberStatus.DELAYED) {
-                                    WarningBanner(message = strings.delayedNoticeBanner, isError = false)
-                                }
 
                                 // Date & Preferred Arrival Window
                                 ClinicSurfaceCard {
