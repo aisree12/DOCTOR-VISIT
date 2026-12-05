@@ -46,6 +46,20 @@ async function validSession(request, env) {
   const expected = await sessionSignature(expires, env.OWNER_API_TOKEN);
   return timingSafeEqual(signature, expected);
 }
+async function recordOwnerLoginAttempt(request, env) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const ipHash = base64Url(new Uint8Array(digest));
+  const now = Date.now();
+  const windowStart = now - 15 * 60 * 1000;
+  await env.LICENSES.prepare(
+    "INSERT INTO owner_login_attempts (ip_hash, window_started_at, attempts) VALUES (?, ?, 1) ON CONFLICT(ip_hash) DO UPDATE SET attempts = CASE WHEN owner_login_attempts.window_started_at <= ? THEN 1 ELSE owner_login_attempts.attempts + 1 END, window_started_at = CASE WHEN owner_login_attempts.window_started_at <= ? THEN ? ELSE owner_login_attempts.window_started_at END"
+  ).bind(ipHash, now, windowStart, windowStart, now).run();
+  const row = await env.LICENSES.prepare(
+    "SELECT attempts FROM owner_login_attempts WHERE ip_hash = ?"
+  ).bind(ipHash).first();
+  return Number(row?.attempts || 0) <= 10;
+}
 async function ownerAuthorized(request, env) {
   if (env.OWNER_API_TOKEN && timingSafeEqual(getBearer(request), env.OWNER_API_TOKEN)) return true;
   return validSession(request, env);
@@ -111,6 +125,8 @@ export default {
     if (path === "/v1/owner/session" && request.method === "POST") {
       if (!sameOrigin(request)) return json({ error: "INVALID_ORIGIN" }, 403);
       if (!env.OWNER_API_TOKEN) return json({ error: "OWNER_AUTH_NOT_CONFIGURED" }, 503);
+      if (!env.LICENSES) return json({ error: "LICENSING_DATABASE_NOT_CONFIGURED" }, 503);
+      if (!await recordOwnerLoginAttempt(request, env)) return json({ error: "TOO_MANY_LOGIN_ATTEMPTS" }, 429);
       const form = new URLSearchParams(await request.text());
       const key = form.get("ownerKey") || "";
       if (!timingSafeEqual(key, env.OWNER_API_TOKEN)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
