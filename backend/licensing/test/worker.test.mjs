@@ -261,9 +261,10 @@ test('owner cookie cannot be used for cross-origin licence changes', async () =>
 
 
 test('owner dashboard client script parses and contains no embedded owner credential', () => {
-  const match = ownerDashboardHtml.match(/<script>([\\s\\S]*?)<\\/script>/);
-  assert.ok(match, 'dashboard script exists');
-  assert.doesNotThrow(() => new Function(match[1]));
+  const scriptStart = ownerDashboardHtml.indexOf("<script>") + 8;
+  const scriptEnd = ownerDashboardHtml.indexOf("</script>", scriptStart);
+  assert.ok(scriptStart >= 8 && scriptEnd > scriptStart, "dashboard script exists");
+  assert.doesNotThrow(() => new Function(ownerDashboardHtml.slice(scriptStart, scriptEnd)));
   assert.match(ownerDashboardHtml, /HttpOnly/);
   assert.match(ownerDashboardHtml, /SameSite=Strict/);
   assert.match(ownerDashboardHtml, /Add 60 days/);
