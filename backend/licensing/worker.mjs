@@ -88,7 +88,7 @@ export default {
       return json({ license: await statusFor(created, Date.now()), alreadyRegistered: false }, 201);
     }
 
-    const internalStatusMatch = path.match(/^\\/v1\\/internal\\/clinics\\/([A-Za-z0-9_-]{6,100})\\/status$/);
+    const internalStatusMatch = path.match(/^\/v1\/internal\/clinics\/([A-Za-z0-9_-]{6,100})\/status$/);
     if (internalStatusMatch && request.method === "GET") {
       if (!await issuerAuthorized(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
       const license = await getLicense(env, internalStatusMatch[1]);
