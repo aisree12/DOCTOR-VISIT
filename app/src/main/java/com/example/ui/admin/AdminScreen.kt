@@ -57,6 +57,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -182,6 +184,14 @@ fun AdminScreen(
 
     var docName by remember(doctor.id) { mutableStateOf(doctor.name) }
     var docSpec by remember(doctor.id) { mutableStateOf(doctor.speciality) }
+    var docSpecEdited by remember(doctor.id) { mutableStateOf(false) }
+    LaunchedEffect(docSpec, docSpecEdited, doctor.id) {
+        if (docSpecEdited) {
+            delay(650)
+            onUpdateDoctor(doctor.copy(speciality = docSpec.trim()))
+            docSpecEdited = false
+        }
+    }
 
     // Create Staff Account form
     var newStaffUser by remember { mutableStateOf("") }
@@ -291,7 +301,13 @@ fun AdminScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         OutlinedTextField(value = docName, onValueChange = { docName = it; savedBanner = false }, label = { Text(strings.doctorNameField) }, modifier = Modifier.fillMaxWidth())
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(value = docSpec, onValueChange = { docSpec = it; savedBanner = false }, label = { Text(strings.specialityField) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = docSpec,
+                            onValueChange = { docSpec = it; docSpecEdited = true; savedBanner = false },
+                            label = { Text(strings.specialityField) },
+                            supportingText = { Text("Automatically saves after you finish typing.") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
