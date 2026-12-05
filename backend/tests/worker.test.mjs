@@ -1191,3 +1191,36 @@ test('Public patient booking is blocked when central service reports an expired 
   assert.equal(result.status, 402);
   assert.equal(result.json.error, 'LICENSE_EXPIRED');
 });
+
+
+test('Expired licence keeps staff dashboard and status readable but blocks clinic writes', async () => {
+  const expiredFetch = async () => new Response(JSON.stringify({
+    found: true, status: 'EXPIRED', expiresAt: '2026-01-01T00:00:00.000Z',
+    trialStartedAt: '2025-10-03T00:00:00.000Z', daysRemaining: 0,
+    serverTime: '2026-12-01T00:00:00.000Z'
+  }), { status: 200 });
+  const { callApi } = setupTestEnv({ licenseFetchImpl: expiredFetch });
+  const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'expired_admin',
+      fullName: 'Expired Licence Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(claim.status, 201);
+  const token = claim.json.token;
+
+  const status = await callApi('GET', '/api/license/status', { token });
+  assert.equal(status.status, 200);
+  assert.equal(status.json.license.status, 'EXPIRED');
+
+  const dashboard = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', { token });
+  assert.equal(dashboard.status, 200);
+
+  const write = await callApi('POST', '/api/staff/doctor/status', {
+    token, body: { locationStatus: 'IN_TOWN', chamberStatus: 'IN_CHAMBER_ACTIVE' }
+  });
+  assert.equal(write.status, 402);
+  assert.equal(write.json.error, 'LICENSE_EXPIRED');
+});
