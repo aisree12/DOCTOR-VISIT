@@ -224,7 +224,7 @@ jobs:
           const registerBody = await registerResponse.json();
           if (!registerResponse.ok || !registerBody.token) throw new Error('Synthetic clinic registration failed: ' + JSON.stringify(registerBody));
           console.log('Hospital registration result:', JSON.stringify({ clinicId: registerBody.clinic?.id, licensePending: registerBody.licensePending, licenseReturned: Boolean(registerBody.license) }));
-          if (registerBody.licensePending) console.log('Staging licence diagnostic hint:', registerBody.licenseDiagnostic || 'not supplied');
+          if (registerBody.licensePending) console.error('STAGING_LICENCE_FAILURE_CODE:', registerBody.licenseDiagnostic || 'not supplied');
           const centralClinicId = registerBody.clinic?.id;
           const directCentralStatus = await fetch(process.env.LICENSING_STAGING_URL + '/v1/internal/clinics/' + encodeURIComponent(centralClinicId) + '/status', {
             headers: { 'X-License-Issuer-Key': process.env.LICENSE_ISSUER_SECRET }
