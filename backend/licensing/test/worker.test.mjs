@@ -16,6 +16,19 @@ class MemoryD1 {
     const statement = {
       bind: (...args) => { values = args; return statement; },
       first: async () => sql.startsWith('SELECT clinic_id') ? (this.licenses.get(values[0]) || null) : null,
+      all: async () => {
+        if (sql.includes("FROM clinic_licenses WHERE clinic_id LIKE")) {
+          const needle = String(values[0]).replace(/^%|%$/g, "").replace(/\\\\([%_])/g, "$1");
+          return { results: [...this.licenses.values()].filter(row => row.clinic_id.includes(needle)).slice(0, values[1]) };
+        }
+        if (sql.includes("FROM clinic_licenses ORDER BY")) return { results: [...this.licenses.values()].slice(0, values[0]) };
+        if (sql.includes("FROM license_audit")) {
+          return { results: this.audit.filter(row => row[0] === values[0]).slice(0, values[1]).map((row, index) => ({
+            id:index + 1, action:row[1], days_added:row[2], reason:row[3], occurred_at:row[4]
+          })) };
+        }
+        return { results: [] };
+      },
       run: async () => {
         if (sql.startsWith('INSERT OR IGNORE INTO clinic_licenses')) {
           const [id, started, expires, created, updated] = values;
@@ -159,4 +172,34 @@ test('preflight never grants wildcard browser access', async () => {
   }), {});
   assert.equal(response.status, 204);
   assert.equal(response.headers.get('access-control-allow-origin'), null);
+});
+
+
+test('owner clinic directory and audit history require owner authentication', async () => {
+  const db = new MemoryD1();
+  const now = new Date().toISOString();
+  db.licenses.set('hosp_abc123', {clinic_id:'hosp_abc123',status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()+10*86400000).toISOString(),activated_at:null,updated_at:now});
+  db.licenses.set('clinic_xyz789', {clinic_id:'clinic_xyz789',status:'PAID',trial_started_at:now,expires_at:new Date(Date.now()+10*86400000).toISOString(),activated_at:now,updated_at:now});
+  db.audit.push(['hosp_abc123','EXTEND_TRIAL',15,'Approved extension',now]);
+
+  const env = {LICENSES:db, OWNER_API_TOKEN:'owner-secret-long'};
+  const denied = await worker.fetch(req('/v1/owner/clinics'), env);
+  assert.equal(denied.status, 401);
+
+  const list = await worker.fetch(req('/v1/owner/clinics?q=hosp_abc123', {
+    headers:{authorization:'Bearer owner-secret-long'}
+  }), env);
+  const listBody = await list.json();
+  assert.equal(list.status, 200);
+  assert.equal(listBody.count, 1);
+  assert.equal(listBody.clinics[0].clinicId, 'hosp_abc123');
+  assert.equal(listBody.clinics[0].status, 'TRIAL');
+
+  const audit = await worker.fetch(req('/v1/owner/clinics/audit?clinicId=hosp_abc123', {
+    headers:{authorization:'Bearer owner-secret-long'}
+  }), env);
+  const auditBody = await audit.json();
+  assert.equal(audit.status, 200);
+  assert.equal(auditBody.audit.length, 1);
+  assert.equal(auditBody.audit[0].reason, 'Approved extension');
 });
