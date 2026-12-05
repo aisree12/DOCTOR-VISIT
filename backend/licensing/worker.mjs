@@ -55,6 +55,9 @@ async function recordOwnerLoginAttempt(request, env) {
   await env.LICENSES.prepare(
     "INSERT INTO owner_login_attempts (ip_hash, window_started_at, attempts) VALUES (?, ?, 1) ON CONFLICT(ip_hash) DO UPDATE SET attempts = CASE WHEN owner_login_attempts.window_started_at <= ? THEN 1 ELSE owner_login_attempts.attempts + 1 END, window_started_at = CASE WHEN owner_login_attempts.window_started_at <= ? THEN ? ELSE owner_login_attempts.window_started_at END"
   ).bind(ipHash, now, windowStart, windowStart, now).run();
+  await env.LICENSES.prepare(
+    "DELETE FROM owner_login_attempts WHERE window_started_at < ?"
+  ).bind(now - 24 * 60 * 60 * 1000).run();
   const row = await env.LICENSES.prepare(
     "SELECT attempts FROM owner_login_attempts WHERE ip_hash = ?"
   ).bind(ipHash).first();
