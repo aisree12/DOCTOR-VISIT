@@ -26,6 +26,17 @@ jobs:
           node-version: "22"
       - name: Run hospital API tests
         run: node --test backend/tests/*.test.mjs
+      - name: Run patient PWA syntax tests
+        run: node --test pwa/tests/*.test.mjs
       - name: Run central licensing service tests
         working-directory: backend/licensing
         run: npm test
+      - name: Set up Java 17 for Android verification
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Run Android unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
