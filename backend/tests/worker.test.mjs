@@ -50,7 +50,7 @@ function createD1Adapter(sqliteDb) {
   };
 }
 
-function setupTestEnv({ fetchImpl = null, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true, testOperatingDate = '2026-12-01' } = {}) {
+function setupTestEnv({ fetchImpl = null, licenseFetchImpl = null, withGoogleOAuth = true, withBootstrapSecret = true, singleHospitalMode = false, seedClinics = true, testOperatingDate = '2026-12-01' } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   const schemaSql = fs.readFileSync(path.resolve('backend/migrations/0001_initial_schema.sql'), 'utf8');
   const rolesMigration = fs.readFileSync(path.resolve('backend/migrations/0002_seed_pilot_clinic.sql'), 'utf8');
@@ -100,24 +100,27 @@ function setupTestEnv({ fetchImpl = null, withGoogleOAuth = true, withBootstrapS
   };
 
   let mockClinicLicenseCreated = false;
-  const routedFetch = fetchImpl || (async (input, init = {}) => {
+  const defaultLicenseFetch = async (input) => {
     const target = new URL(String(input));
-    if (target.hostname === 'licensing.test') {
-      if (target.pathname.endsWith('/status')) {
-        return new Response(JSON.stringify(mockClinicLicenseCreated
-          ? { found: true, status: 'TRIAL', trialStartedAt: '2026-12-01T00:00:00.000Z', expiresAt: '2027-03-01T00:00:00.000Z', daysRemaining: 90, serverTime: '2026-12-01T00:00:00.000Z' }
-          : { found: false, status: 'NOT_REGISTERED' }), { status: 200 });
-      }
-      if (target.pathname.endsWith('/register')) {
-        mockClinicLicenseCreated = true;
-        return new Response(JSON.stringify({ license: {
-          found: true, status: 'TRIAL', trialStartedAt: '2026-12-01T00:00:00.000Z',
-          expiresAt: '2027-03-01T00:00:00.000Z', daysRemaining: 90, serverTime: '2026-12-01T00:00:00.000Z'
-        }}), { status: 201 });
-      }
+    if (target.pathname.endsWith('/status')) {
+      return new Response(JSON.stringify(mockClinicLicenseCreated
+        ? { found: true, status: 'TRIAL', trialStartedAt: '2026-12-01T00:00:00.000Z', expiresAt: '2027-03-01T00:00:00.000Z', daysRemaining: 90, serverTime: '2026-12-01T00:00:00.000Z' }
+        : { found: false, status: 'NOT_REGISTERED' }), { status: 200 });
     }
-    return fetch(input, init);
-  });
+    if (target.pathname.endsWith('/register')) {
+      mockClinicLicenseCreated = true;
+      return new Response(JSON.stringify({ license: {
+        found: true, status: 'TRIAL', trialStartedAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: '2027-03-01T00:00:00.000Z', daysRemaining: 90, serverTime: '2026-12-01T00:00:00.000Z'
+      }}), { status: 201 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  const routedFetch = async (input, init = {}) => {
+    const target = new URL(String(input));
+    if (target.hostname === 'licensing.test') return (licenseFetchImpl || defaultLicenseFetch)(input, init);
+    return (fetchImpl || fetch)(input, init);
+  };
   const worker = createWorkerHandler({ fetchImpl: routedFetch });
   const callApi = async (method, urlPath, { body = null, token = null, bootstrapHeader = true } = {}) => {
     const headers = { 'Origin': 'https://doctorvisit.pages.dev' };
@@ -1165,7 +1168,7 @@ test('Two independent hospital Workers use separate Google OAuth clients and Dri
 
 test('Public patient booking fails closed when central licensing cannot be reached', async () => {
   const unavailableFetch = async () => new Response(JSON.stringify({ error: 'SERVICE_UNAVAILABLE' }), { status: 503 });
-  const { callApi, env } = setupTestEnv({ fetchImpl: unavailableFetch });
+  const { callApi, env } = setupTestEnv({ licenseFetchImpl: unavailableFetch });
   env.LICENSING_SERVICE_URL = 'https://licensing.test';
   env.LICENSE_ISSUER_SECRET = 'test-license-issuer-secret-with-at-least-32-bytes';
   const result = await callApi('POST', '/api/public/bookings', {
@@ -1179,7 +1182,7 @@ test('Public patient booking is blocked when central service reports an expired 
   const expiredFetch = async () => new Response(JSON.stringify({
     found: true, status: 'EXPIRED', expiresAt: '2026-01-01T00:00:00.000Z', daysRemaining: 0
   }), { status: 200 });
-  const { callApi, env } = setupTestEnv({ fetchImpl: expiredFetch });
+  const { callApi, env } = setupTestEnv({ licenseFetchImpl: expiredFetch });
   env.LICENSING_SERVICE_URL = 'https://licensing.test';
   env.LICENSE_ISSUER_SECRET = 'test-license-issuer-secret-with-at-least-32-bytes';
   const result = await callApi('POST', '/api/public/bookings', {
