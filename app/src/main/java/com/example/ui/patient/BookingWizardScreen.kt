@@ -631,29 +631,13 @@ fun BookingWizardScreen(
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable { payTokenViaUpi = false }
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RadioButton(selected = !payTokenViaUpi, onClick = { payTokenViaUpi = false })
-                                        Text(
-                                            text = String.format(Locale.US, strings.payAtClinicDynamic, fullFee),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
                                             .clickable { payTokenViaUpi = true }
                                             .padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         RadioButton(selected = payTokenViaUpi, onClick = { payTokenViaUpi = true })
                                         Text(
-                                            text = String.format(Locale.US, strings.payTokenUpiDynamic, tokenAmt, remAmt),
+                                            text = "Pay ₹$bookingPaymentAmount advance using UPI. Balance at clinic: ₹$remAmt",
                                             style = MaterialTheme.typography.bodyMedium,
                                             modifier = Modifier.weight(1f)
                                         )
