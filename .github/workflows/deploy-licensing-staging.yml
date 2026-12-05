@@ -42,9 +42,10 @@ jobs:
           LICENSE_STAGING_D1_DATABASE_ID: ${{ vars.LICENSE_STAGING_D1_DATABASE_ID }}
           LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_STAGING_ISSUER_SECRET }}
           OWNER_API_TOKEN: ${{ secrets.LICENSING_STAGING_OWNER_API_TOKEN }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
         run: |
           node --input-type=module <<'NODE'
-          const required = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'LICENSE_STAGING_D1_DATABASE_ID', 'LICENSE_ISSUER_SECRET', 'OWNER_API_TOKEN'];
+          const required = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'LICENSE_STAGING_D1_DATABASE_ID', 'LICENSE_ISSUER_SECRET', 'OWNER_API_TOKEN', 'CLOUDFLARE_WORKERS_SUBDOMAIN'];
           const missing = required.filter((name) => !process.env[name]);
           if (missing.length) {
             console.error('Missing staging configuration: ' + missing.join(', '));
@@ -56,6 +57,7 @@ jobs:
           if (!/^[0-9a-f-]{36}$/i.test(process.env.LICENSE_STAGING_D1_DATABASE_ID)) {
             throw new Error('LICENSE_STAGING_D1_DATABASE_ID must be a Cloudflare D1 database UUID.');
           }
+          if (!/^[a-z0-9-]+$/i.test(process.env.CLOUDFLARE_WORKERS_SUBDOMAIN)) throw new Error('CLOUDFLARE_WORKERS_SUBDOMAIN must be the account workers.dev subdomain.');
           console.log('Staging configuration is present and structurally valid.');
           NODE
 
