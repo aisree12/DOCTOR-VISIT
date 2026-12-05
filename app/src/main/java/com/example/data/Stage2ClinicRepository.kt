@@ -816,6 +816,7 @@ class Stage2ClinicRepository(
             upiQrPayload = hospital.upiQrPayload,
             consultationFeeRupees = hospital.consultationFee,
             defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
+            minimumBookingPaymentRupees = hospital.minimumBookingPayment,
             retentionPolicyDays = hospital.retentionPolicyDays
         ).fold(
             onSuccess = {
@@ -1560,6 +1561,7 @@ class Stage2ClinicRepository(
                 upiQrPayload = hospObj.optString("upi_qr_payload", existing?.upiQrPayload.orEmpty()),
                 consultationFee = (hospObj.optLong("consultation_fee_paise", 30000) / 100L).toInt(),
                 defaultTokenAdvance = (hospObj.optLong("default_token_advance_paise", 10000) / 100L).toInt(),
+                minimumBookingPayment = (hospObj.optLong("minimum_booking_payment_paise", 10000) / 100L).toInt(),
                 googleDriveConnected = driveConn != null && driveConn.optString("status") == "CONNECTED",
                 googleDriveAccount = driveConn?.optString("google_email", "").orEmpty()
             )
