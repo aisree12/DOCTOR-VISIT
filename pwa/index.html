@@ -162,7 +162,7 @@
         <input id="operatingDate" type="hidden" />
       </div>
             <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
-        <b>Pay directly to the clinic (optional)</b>
+        <b>Pay booking advance directly to the clinic</b>
         <p id="paymentQrHelp" style="font-size:13px;color:var(--muted);margin:6px 0;">Tap the QR code to open a UPI app available on your phone. You can also scan it from another device.</p>
         <a id="paymentUpiLink" href="#" style="display:inline-block;max-width:100%;" aria-label="Open UPI payment app">
           <img id="paymentQrImage" alt="Clinic UPI payment QR code" style="width:190px;height:190px;object-fit:contain;background:white;border:1px solid var(--border);border-radius:12px;padding:8px;" />
@@ -716,6 +716,11 @@
           ? hospitalsCache.map((h) => `<option value="${h.id}">${h.name} (${h.branchPlace})</option>`).join('')
           : '<option value="">No registered hospital available</option>';
         if (hospitalsCache.some(h => h.id === preferredHospitalId)) sel.value = preferredHospitalId;
+        const selectedClinic = hospitalsCache.find(h => h.id === sel.value);
+        const minimumPayment = Number(selectedClinic?.minimumBookingPaymentRupees || 100);
+        document.getElementById('bookingPaymentAmount').min = String(minimumPayment);
+        document.getElementById('bookingPaymentAmount').placeholder = 'Minimum ₹' + minimumPayment;
+        document.getElementById('minimumPaymentHint').textContent = 'Minimum booking payment: ₹' + minimumPayment + '. Enter ₹' + minimumPayment + ' or more.';
         updateSessionNotice();
         renderBookingCalendar();
         renderPaymentQr();
