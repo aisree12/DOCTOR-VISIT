@@ -512,6 +512,7 @@ class DemoClinicRepository(
         villagePlace: String,
         bookingType: BookingType,
         payTokenNowViaUpi: Boolean,
+        bookingPaymentRupees: Int,
         notes: String,
         staffOverride: Boolean
     ): Result<Appointment> = createBooking(
