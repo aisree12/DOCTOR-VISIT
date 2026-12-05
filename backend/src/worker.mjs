@@ -546,8 +546,9 @@ async function handleRegisterClinic(request, db, env, fetchImpl = fetch) {
   try {
     license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl);
   } catch (licenseError) {
-    // Log only the error description; never log issuer secrets or request headers.
-    console.error('Central clinic registration failed:', licenseError?.message || 'unknown licensing error');
+    // Log and optionally expose only a sanitized error code; never log secrets or request headers.
+    const licenseErrorForResponse = String(licenseError?.message || 'LICENSING_SERVICE_UNAVAILABLE').replace(/[^A-Z0-9_ -]/gi, '').slice(0, 100);
+    console.error('Central clinic registration failed:', licenseErrorForResponse);
     // Registration remains usable; all booking and staff writes fail closed until verification recovers.
     licensePending = true;
   }
@@ -556,7 +557,7 @@ async function handleRegisterClinic(request, db, env, fetchImpl = fetch) {
     staff: { id: staffId, hospitalId, username, fullName, role: 'ADMIN' },
     clinic: { id: hospitalId, name: clinicName, branchPlace, contactNumber },
     license, licensePending,
-    ...(licensePending && env.LICENSING_DIAGNOSTICS === 'true' ? { licenseDiagnostic: 'Central licence verification failed; inspect staging Worker logs.' } : {}),
+    ...(licensePending && env.LICENSING_DIAGNOSTICS === 'true' ? { licenseDiagnostic: 'Central licence verification failed: ' + (licenseErrorForResponse || 'unknown') } : {}),
     setupRequired: true
   }, 201, request, env);
 }
