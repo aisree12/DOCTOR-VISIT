@@ -93,7 +93,7 @@ jobs:
             database = createBody.result;
           }
           if (!database?.uuid) throw new Error('Cloudflare did not return a staging D1 database ID.');
-          require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'database_id=' + database.uuid + '\n');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'database_id=' + database.uuid + '\n');
           console.log('Dedicated staging D1 database is ready: ' + name);
           NODE
 
