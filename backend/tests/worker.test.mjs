@@ -284,6 +284,55 @@ test('Hospital administrator can replace UPI details and payment QR without chan
   assert.match(hospital.qrPayload, /^DOCTORAPPOINTMENTS:HOSPITAL:/);
 });
 
+test('Clinic minimum booking payment is published and enforced for patient bookings', async () => {
+  const { callApi } = setupTestEnv();
+  const admin = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      username: 'minimum_payment_admin',
+      fullName: 'Minimum Payment Admin',
+      password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(admin.status, 201);
+
+  const update = await callApi('PUT', '/api/admin/hospital', {
+    token: admin.json.token,
+    body: {
+      minimumBookingPaymentRupees: 150
+    }
+  });
+  assert.equal(update.status, 200);
+
+  const directory = await callApi('GET', '/api/public/hospitals?date=2026-12-01');
+  assert.equal(directory.status, 200);
+  assert.equal(
+    directory.json.hospitals.find(item => item.id === 'hosp_vijayapura_01')?.minimumBookingPaymentRupees,
+    150
+  );
+
+  const bookingBody = {
+    hospitalId: 'hosp_vijayapura_01',
+    doctorId: 'doc_kulkarni_01',
+    operatingDate: '2026-12-01',
+    patientName: 'Minimum Payment Patient',
+    mobileNumber: '9876543210',
+    villagePlace: 'Vijayapura',
+    payTokenNowViaUpi: true
+  };
+  const belowMinimum = await callApi('POST', '/api/public/bookings', {
+    body: { ...bookingBody, bookingPaymentRupees: 100 }
+  });
+  assert.equal(belowMinimum.status, 400);
+  assert.equal(belowMinimum.json.error, 'MINIMUM_BOOKING_PAYMENT');
+
+  const meetsMinimum = await callApi('POST', '/api/public/bookings', {
+    body: { ...bookingBody, bookingPaymentRupees: 150 }
+  });
+  assert.equal(meetsMinimum.status, 201);
+  assert.equal(meetsMinimum.json.booking.tokenPaid, 150);
+});
+
 test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
   const result = checkAvailabilityForBooking({
     schedule_visible: 1,
