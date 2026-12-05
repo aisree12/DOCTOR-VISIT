@@ -451,6 +451,7 @@ class MainViewModel(
         villagePlace: String,
         bookingType: BookingType,
         payTokenNowViaUpi: Boolean,
+        bookingPaymentRupees: Int = 0,
         notes: String = "",
         staffOverride: Boolean = false,
         onResult: (Result<Appointment>) -> Unit
@@ -467,6 +468,7 @@ class MainViewModel(
                 villagePlace = villagePlace,
                 bookingType = bookingType,
                 payTokenNowViaUpi = payTokenNowViaUpi,
+                bookingPaymentRupees = bookingPaymentRupees,
                 notes = notes,
                 staffOverride = staffOverride
             )
