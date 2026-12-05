@@ -927,11 +927,18 @@
         const data = await res.json();
         if (!res.ok) {
           const opens = data.blocked ? nextOpenDates(doctor.id, hospitalId, selectedOperatingDate, 3) : [];
-          const message = data.error === 'BOOKING_WINDOW_LIMIT'
+          const licenceMessage = data.error === 'LICENSE_EXPIRED'
+            ? 'This clinic’s trial has ended. Please contact SVANAM SOFTS to renew the licence.'
+            : data.error === 'LICENSE_SUSPENDED'
+              ? 'Online booking is temporarily unavailable for this clinic. Please contact the clinic.'
+              : data.error === 'LICENSING_SERVICE_UNAVAILABLE'
+                ? 'The clinic licence could not be verified. No booking was made. Please try again shortly.'
+                : '';
+          const message = licenceMessage || (data.error === 'BOOKING_WINDOW_LIMIT'
             ? (data.message || 'Please select one of the next five dates.')
             : data.blocked
               ? (data.message || data.error || 'Doctor is unavailable on this date.') + ' Next available dates: ' + (opens.length ? opens.join(', ') : 'Please contact the clinic.')
-              : (data.message || data.error || t('failed'));
+              : (data.message || data.error || t('failed')));
           resultBox.innerHTML = `<div class="banner offline">${message}</div>`;
           return;
         }
