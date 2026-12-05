@@ -101,12 +101,15 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   const routedFetch = async (input, init = {}) => {
     const target = new URL(String(input));
     if (target.hostname === 'licensing.test') {
-      const statusMatch = target.pathname.match(/^\\/v1\\/internal\\/clinics\\/([A-Za-z0-9_-]+)\\/status$/);
-      if (statusMatch && (init.method || 'GET') === 'GET') {
-        const row = licenseRecords.get(statusMatch[1]);
+      const statusPrefix = '/v1/internal/clinics/';
+      const statusClinicId = target.pathname.startsWith(statusPrefix) && target.pathname.endsWith('/status')
+        ? target.pathname.slice(statusPrefix.length, -'/status'.length)
+        : '';
+      if (/^[A-Za-z0-9_-]+$/.test(statusClinicId) && (init.method || 'GET') === 'GET') {
+        const row = licenseRecords.get(statusClinicId);
         if (!row) return new Response(JSON.stringify({ found: false, status: 'NOT_REGISTERED' }), { status: 200 });
         const expired = row.status !== 'PAID' && Date.parse(row.expiresAt) <= Date.now();
-        return new Response(JSON.stringify({ found: true, clinicId: statusMatch[1], status: expired ? 'EXPIRED' : row.status, expiresAt: row.expiresAt, daysRemaining: expired ? 0 : Math.ceil((Date.parse(row.expiresAt)-Date.now())/86400000) }), { status: 200 });
+        return new Response(JSON.stringify({ found: true, clinicId: statusClinicId, status: expired ? 'EXPIRED' : row.status, expiresAt: row.expiresAt, daysRemaining: expired ? 0 : Math.ceil((Date.parse(row.expiresAt)-Date.now())/86400000) }), { status: 200 });
       }
       if (target.pathname === '/v1/internal/clinics/register' && init.method === 'POST') {
         const body = JSON.parse(String(init.body || '{}'));
