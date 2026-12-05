@@ -112,6 +112,7 @@ fun BookingWizardScreen(
         phoneOwner: PhoneOwner,
         villagePlace: String,
         payTokenViaUpi: Boolean,
+        bookingPaymentRupees: Int,
         onResult: (Result<Appointment>) -> Unit
     ) -> Unit,
     onBookingConfirmed: (Appointment) -> Unit,
@@ -161,7 +162,8 @@ fun BookingWizardScreen(
     var mobileNumber by remember { mutableStateOf("") }
     var villagePlace by remember { mutableStateOf("") }
     var phoneOwner by remember { mutableStateOf(PhoneOwner.PATIENT_OWN) }
-    var payTokenViaUpi by remember { mutableStateOf(false) }
+    var payTokenViaUpi by remember { mutableStateOf(true) }
+    var bookingPaymentText by remember(selectedHospitalId) { mutableStateOf(activeHospital?.minimumBookingPayment?.toString() ?: "100") }
     var validationError by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
@@ -613,8 +615,17 @@ fun BookingWizardScreen(
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     val fullFee = selectedHospital.consultationFee
-                                    val tokenAmt = selectedHospital.defaultTokenAdvance
-                                    val remAmt = (fullFee - tokenAmt).coerceAtLeast(0)
+                                    val minimumBookingPayment = selectedHospital.minimumBookingPayment.coerceAtLeast(1)
+                                    val bookingPaymentAmount = bookingPaymentText.toIntOrNull() ?: 0
+                                    val remAmt = (fullFee - bookingPaymentAmount).coerceAtLeast(0)
+                                    OutlinedTextField(
+                                        value = bookingPaymentText,
+                                        onValueChange = { value -> if (value.all(Char::isDigit)) bookingPaymentText = value },
+                                        label = { Text("Booking advance payment (₹)") },
+                                        supportingText = { Text("Minimum ₹$minimumBookingPayment. Enter this amount or more.") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -652,7 +663,7 @@ fun BookingWizardScreen(
                                         Spacer(modifier = Modifier.height(10.dp))
                                         val upiUri = BookingValidator.buildUpiPaymentUri(
                                             hospital = selectedHospital,
-                                            amountRupees = selectedHospital.defaultTokenAdvance,
+                                            amountRupees = bookingPaymentAmount,
                                             bookingRef = previewRef
                                         )
                                         val paymentContext = LocalContext.current
@@ -662,7 +673,7 @@ fun BookingWizardScreen(
                                         ) {
                                             QrCodeCard(
                                                 payload = selectedHospital.upiQrPayload.ifBlank { upiUri },
-                                                caption = "${selectedHospital.upiRecipientName} (${selectedHospital.upiId}) • ₹${selectedHospital.defaultTokenAdvance}",
+                                                caption = "${selectedHospital.upiRecipientName} (${selectedHospital.upiId}) • ₹$bookingPaymentAmount",
                                                 qrSizeDp = 150,
                                                 modifier = Modifier.clickable {
                                                     runCatching {
@@ -738,6 +749,10 @@ fun BookingWizardScreen(
                                 }
 
                                 else -> {
+                                    val amount = bookingPaymentText.toIntOrNull() ?: 0
+                                    if (amount < hosp.minimumBookingPayment.coerceAtLeast(1)) {
+                                        validationError = "Minimum booking payment is ₹${hosp.minimumBookingPayment.coerceAtLeast(1)}. Please enter that amount or more."
+                                    } else {
                                     isSubmitting = true
                                     validationError = null
                                     onSubmitBookingAsync(
@@ -749,7 +764,8 @@ fun BookingWizardScreen(
                                         mobileNumber,
                                         phoneOwner,
                                         villagePlace,
-                                        payTokenViaUpi
+                                        true,
+                                        amount
                                     ) { result ->
                                         isSubmitting = false
                                         result.onSuccess { appt ->
@@ -768,6 +784,7 @@ fun BookingWizardScreen(
                                                 }
                                             }
                                         }
+                                    }
                                     }
                                 }
                             }
