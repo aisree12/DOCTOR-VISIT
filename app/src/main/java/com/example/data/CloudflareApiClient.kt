@@ -387,6 +387,7 @@ class CloudflareApiClient(
         upiQrPayload: String,
         consultationFeeRupees: Int,
         defaultTokenAdvanceRupees: Int,
+        minimumBookingPaymentRupees: Int,
         retentionPolicyDays: Int
     ): Result<JSONObject> {
         val body = JSONObject().apply {
@@ -399,6 +400,7 @@ class CloudflareApiClient(
             put("upiQrPayload", upiQrPayload)
             put("consultationFeeRupees", consultationFeeRupees)
             put("defaultTokenAdvanceRupees", defaultTokenAdvanceRupees)
+            put("minimumBookingPaymentRupees", minimumBookingPaymentRupees)
             put("retentionPolicyDays", retentionPolicyDays)
         }
         return executeRequest("PUT", "/api/admin/hospital", body.toString(), token)
