@@ -648,7 +648,14 @@ class Stage2ClinicRepository(
                     isHolidayOrLeave = status == DoctorLocationStatus.OUT_OF_STATION,
                     locationStatus = status,
                     blockedReason = note
-                )
+                ).onSuccess {
+                    apiClient.fetchStaffDashboard(sess.token, activeDateIso.value).onSuccess { dashboard ->
+                        applyHospitalDashboardJson(dashboard)
+                        applyStaffDashboardCollections(dashboard)
+                    }
+                }.onFailure {
+                    refreshFromBackend()
+                }
             }
         }
     }
@@ -687,7 +694,14 @@ class Stage2ClinicRepository(
                     isHolidayOrLeave = isHolidayOrLeave,
                     locationStatus = locationStatus,
                     blockedReason = blockedReason
-                )
+                ).onSuccess {
+                    apiClient.fetchStaffDashboard(sess.token, activeDateIso.value).onSuccess { dashboard ->
+                        applyHospitalDashboardJson(dashboard)
+                        applyStaffDashboardCollections(dashboard)
+                    }
+                }.onFailure {
+                    refreshFromBackend()
+                }
             }
         }
     }
@@ -834,7 +848,14 @@ class Stage2ClinicRepository(
                     speciality = doctor.speciality,
                     publishContactToPatients = doctor.publishContactToPatients,
                     avgConsultMinutes = doctor.avgConsultMinutes
-                )
+                ).onSuccess {
+                    apiClient.fetchStaffDashboard(sess.token, activeDateIso.value).onSuccess { dashboard ->
+                        applyHospitalDashboardJson(dashboard)
+                        applyStaffDashboardCollections(dashboard)
+                    }
+                }.onFailure {
+                    refreshFromBackend()
+                }
             }
         }
     }
@@ -1569,6 +1590,32 @@ class Stage2ClinicRepository(
                         }
                     }
                 }
+                val doctorRanges = mutableListOf<ScheduleVisibilityRange>()
+                if (availabilityRows != null) {
+                    for (aIndex in 0 until availabilityRows.length()) {
+                        val candidate = availabilityRows.optJSONObject(aIndex) ?: continue
+                        if (candidate.optString("doctor_id") != doctorId) continue
+                        val startDate = candidate.optString("operating_date")
+                        val endDate = candidate.optString("end_date", startDate)
+                        if (startDate.isBlank() || endDate.isBlank()) continue
+                        doctorRanges += ScheduleVisibilityRange(
+                            id = candidate.optString("id", "${doctorId}_${startDate}_${endDate}"),
+                            doctorId = doctorId,
+                            startDateIso = startDate,
+                            endDateIso = endDate,
+                            scheduleVisible = candidate.optInt("schedule_visible", 1) == 1,
+                            isHolidayOrLeave = candidate.optInt("is_holiday_or_leave", 0) == 1,
+                            blockedReason = candidate.optString("blocked_reason", ""),
+                            locationStatus = enumOrDefault(candidate.optString("location_status"), DoctorLocationStatus.NOT_CONFIRMED),
+                            chamberStatus = enumOrDefault(candidate.optString("chamber_status"), ChamberStatus.NOT_CONFIRMED),
+                            delayMinutes = candidate.optInt("delay_minutes", 0)
+                        )
+                    }
+                }
+                val futureOverrides = doctorRanges
+                    .filter { it.startDateIso == it.endDateIso && it.startDateIso > activeDateIso.value }
+                    .map { FutureDateStatus(it.startDateIso, it.locationStatus, it.blockedReason) }
+
                 doctors += Doctor(
                     id = doctorId,
                     hospitalId = hospitalId,
@@ -1593,7 +1640,9 @@ class Stage2ClinicRepository(
                     breakActive = availability?.optInt("break_active", 0) == 1,
                     breakMinutes = availability?.optInt("break_minutes", 0) ?: 0,
                     delayMinutes = availability?.optInt("delay_minutes", 0) ?: 0,
-                    blockedReason = availability?.optString("blocked_reason").orEmpty()
+                    blockedReason = availability?.optString("blocked_reason").orEmpty(),
+                    futureLocationOverrides = futureOverrides,
+                    visibilityRanges = doctorRanges
                 )
             }
         }
