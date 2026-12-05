@@ -537,6 +537,7 @@
     }
     function refreshSelectedOperatingDate() {
       const dates = indiaBookingDates(5);
+      const today = dates[0];
       if (!dates.includes(selectedOperatingDate)) {
         selectedOperatingDate = today;
         document.getElementById('operatingDate').value = today;
@@ -586,7 +587,7 @@
         const b=document.createElement('button');
         b.type='button'; b.className='calendar-day'+(blocked?' blocked':'')+(!allowedDates.includes(iso)?' outside-window':'')+(iso===selectedOperatingDate?' selected':'')+(iso===today?' today':'');
         b.innerHTML='<b>'+d.getUTCDate()+'</b><small>'+d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'})+'</small>';
-        b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':allowedDates.includes(iso)?' available':' outside the today-and-tomorrow booking window'));
+        b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':allowedDates.includes(iso)?' available':' outside the five-day booking window'));
         if (!allowedDates.includes(iso)) b.title='Please select one of the next five dates.';
         b.addEventListener('click',()=>{
           if (!indiaBookingDates(5).includes(iso)) {
@@ -732,7 +733,6 @@
         if(status && doc){
           const availability=availabilityForDate(selectedOperatingDate,doc.id,sel.value);
           const location=availability?.locationStatus || doc.locationStatus || 'NOT_CONFIRMED';
-          const chamber=availability?.chamberStatus || doc.chamberStatus || 'NOT_CONFIRMED';
           const isSunday=new Date(selectedOperatingDate+'T00:00:00Z').getUTCDay()===0;
           const sundayOverride=Boolean(availability && availability.scheduleVisible && !availability.isHolidayOrLeave && String(availability.blockedReason || '').includes('Receptionist marked Sunday as working'));
           const hospitalClosed=(isSunday && !doc.sundayWorking && !sundayOverride) || String(availability?.blockedReason || '').toLowerCase().includes('clinic closed by receptionist');
