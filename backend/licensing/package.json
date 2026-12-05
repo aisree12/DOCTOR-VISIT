@@ -1,0 +1,6 @@
+{
+  "name": "svanamsofts-clinic-licensing",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}
