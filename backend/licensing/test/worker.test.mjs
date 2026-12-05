@@ -4,7 +4,7 @@ import worker, { TRIAL_DAYS, validClinicId } from '../worker.mjs';
 import { ownerDashboardHtml } from '../admin.mjs';
 
 class MemoryD1 {
-  constructor() { this.licenses = new Map(); this.audit = []; }
+  constructor() { this.licenses = new Map(); this.audit = []; this.loginAttempts = new Map(); }
   async batch(statements) {
     // The production D1 binding executes this list transactionally.
     // The in-memory test double applies each prepared statement in order.
@@ -16,7 +16,7 @@ class MemoryD1 {
     let values = [];
     const statement = {
       bind: (...args) => { values = args; return statement; },
-      first: async () => sql.startsWith('SELECT clinic_id') ? (this.licenses.get(values[0]) || null) : null,
+      first: async () => sql.startsWith('SELECT clinic_id') ? (this.licenses.get(values[0]) || null) : sql.startsWith('SELECT attempts FROM owner_login_attempts') ? ({attempts:this.loginAttempts.get(values[0]) || 0}) : null,
       all: async () => {
         if (sql.includes("FROM clinic_licenses WHERE instr(clinic_id, ?) > 0")) {
           const needle = String(values[0]);
@@ -41,6 +41,14 @@ class MemoryD1 {
           const [activated, updated, id] = values; const row = this.licenses.get(id);
           if (row) Object.assign(row, { status:'PAID', activated_at:activated, updated_at:updated });
         } else if (sql.startsWith('INSERT INTO license_audit')) this.audit.push(values);
+        else if (sql.startsWith('INSERT INTO owner_login_attempts')) {
+          const [hash, now, cutoff, cutoffAgain, nextWindow] = values;
+          const previous = this.loginAttempts.get(hash) || 0;
+          const window = this.loginWindows?.get(hash) || 0;
+          if (!this.loginWindows) this.loginWindows = new Map();
+          if (window <= cutoff) { this.loginAttempts.set(hash, 1); this.loginWindows.set(hash, nextWindow); }
+          else this.loginAttempts.set(hash, previous + 1);
+        }
         return { success:true };
       }
     };
@@ -267,4 +275,19 @@ test('owner dashboard client script parses and contains no embedded owner creden
   assert.doesNotThrow(() => new Function(ownerDashboardHtml.slice(scriptStart, scriptEnd)));
   assert.match(ownerDashboardHtml, /Add 60 days/);
   assert.match(ownerDashboardHtml, /Activate paid licence/);
+});
+
+
+test('owner dashboard limits sign-in attempts from the same client IP', async () => {
+  const db = new MemoryD1();
+  const env = { LICENSES:db, OWNER_API_TOKEN:'owner-secret-long-value-for-testing' };
+  const attempt = () => worker.fetch(new Request('https://licensing.test/v1/owner/session', {
+    method:'POST',
+    headers:{'content-type':'application/x-www-form-urlencoded',origin:'https://licensing.test','cf-connecting-ip':'203.0.113.10'},
+    body:new URLSearchParams({ownerKey:'incorrect-owner-key'})
+  }), env);
+  for (let i=0;i<10;i++) assert.equal((await attempt()).status, 401);
+  const blocked = await attempt();
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).error, 'TOO_MANY_LOGIN_ATTEMPTS');
 });
