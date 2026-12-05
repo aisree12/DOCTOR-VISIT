@@ -15,6 +15,7 @@ import com.example.domain.model.DailySummary
 import com.example.domain.model.Doctor
 import com.example.domain.model.DoctorLocationStatus
 import com.example.domain.model.DriveBackupStatus
+import com.example.domain.model.FutureDateStatus
 import com.example.domain.model.Hospital
 import com.example.domain.model.PaymentMode
 import com.example.domain.model.PaymentState
@@ -789,6 +790,7 @@ class Stage2ClinicRepository(
                     upiQrPayload = hospital.upiQrPayload,
                     consultationFeeRupees = hospital.consultationFee,
                     defaultTokenAdvanceRupees = hospital.defaultTokenAdvance,
+                    minimumBookingPaymentRupees = hospital.minimumBookingPayment,
                     retentionPolicyDays = hospital.retentionPolicyDays
                 ).onSuccess {
                     // Re-read the saved server record so APK and PWA use the same settings.
