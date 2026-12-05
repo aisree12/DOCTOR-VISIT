@@ -354,26 +354,15 @@ fun BookingWizardScreen(
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
-                                            val consultationLabel = when {
-                                                selectedDateIso == activeDateIso && selectedDoctor.currentlyConsulting -> "In Consultation"
-                                                displayedChamberStatus == ChamberStatus.IN_CHAMBER_ACTIVE -> "Available"
-                                                displayedChamberStatus == ChamberStatus.DELAYED -> "Delayed"
-                                                displayedChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER -> "Not Available"
-                                                else -> "Not Confirmed"
-                                            }
                                             Text(
-                                                text = "Consultation: $consultationLabel",
-                                                color = SecondaryInk,
+                                                text = if (displayedLocationStatus == DoctorLocationStatus.OUT_OF_STATION) "Doctor: Out of Town" else "Doctor: In Town",
+                                                color = DeepTeal,
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    DoctorStatusSummaryRow(
-                                        locationStatus = displayedLocationStatus,
-                                        chamberStatus = displayedChamberStatus,
-                                        strings = strings
-                                    )
+                                    // Patient booking depends on hospital and doctor location only.
                                 }
 
                                 if (selectedDateAvailability?.scheduleVisible == false || (selectedDateAvailability == null && !selectedDoctor.scheduleVisible)) {
@@ -883,7 +872,7 @@ private fun buildUpcomingDates(): List<String> {
     val zone = TimeZone.getTimeZone("Asia/Kolkata")
     val calendar = Calendar.getInstance(zone)
     val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }
-    return (0..1).map { offset ->
+    return (0..4).map { offset ->
         (calendar.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
             .let { formatter.format(it.time) }
     }
