@@ -1,0 +1,32 @@
+name: DOCTOR APPOINTMENT - Verify Licensed Integration
+
+on:
+  push:
+    branches:
+      - integration/licensed-edition-review
+    paths:
+      - "backend/**"
+      - ".github/workflows/test-licensed-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integration/licensed-edition-review
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run hospital API tests
+        working-directory: backend
+        run: npm test
+      - name: Run central licensing service tests
+        working-directory: backend/licensing
+        run: npm test
