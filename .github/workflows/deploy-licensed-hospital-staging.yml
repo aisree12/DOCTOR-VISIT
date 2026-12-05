@@ -126,6 +126,7 @@ jobs:
           D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
           SINGLE_HOSPITAL_MODE = "false"
           LICENSING_SERVICE_URL = "https://svanamsofts-clinic-licensing-staging.ezygames1234.workers.dev"
+          LICENSING_DIAGNOSTICS = "true"
 
           [[d1_databases]]
           binding = "DB"
@@ -223,6 +224,7 @@ jobs:
           const registerBody = await registerResponse.json();
           if (!registerResponse.ok || !registerBody.token) throw new Error('Synthetic clinic registration failed: ' + JSON.stringify(registerBody));
           console.log('Hospital registration result:', JSON.stringify({ clinicId: registerBody.clinic?.id, licensePending: registerBody.licensePending, licenseReturned: Boolean(registerBody.license) }));
+          if (registerBody.licensePending) console.log('Staging licence diagnostic hint:', registerBody.licenseDiagnostic || 'not supplied');
           const centralClinicId = registerBody.clinic?.id;
           const directCentralStatus = await fetch(process.env.LICENSING_STAGING_URL + '/v1/internal/clinics/' + encodeURIComponent(centralClinicId) + '/status', {
             headers: { 'X-License-Issuer-Key': process.env.LICENSE_ISSUER_SECRET }
