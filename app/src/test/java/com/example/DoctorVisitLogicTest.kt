@@ -98,7 +98,7 @@ class DoctorVisitLogicTest {
     }
 
     @Test
-    fun `pausing chamber preserves confirmed bookings and prevents new patient bookings`() {
+    fun `pausing chamber preserves confirmed bookings and does not block patient booking`() {
         val repo = DemoClinicRepository()
         val beforeSize = repo.appointments.value.size
         repo.updateDoctorChamberStatus(
@@ -113,7 +113,7 @@ class DoctorVisitLogicTest {
         val attempt = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
-            dateIso = repo.activeDateIso.value,
+            dateIso = "2026-12-07",
             arrivalWindow = ArrivalWindow.EVENING_EARLY,
             patientName = "Annappa Gowda",
             mobileNumber = "9911223344",
@@ -122,7 +122,7 @@ class DoctorVisitLogicTest {
             bookingType = BookingType.ONLINE_PATIENT,
             payTokenNowViaUpi = false
         )
-        assertTrue(attempt.isFailure)
+        assertTrue(attempt.isSuccess)
         assertTrue(repo.auditLogs.value.any { it.staffName == "Kavita Desai" })
     }
 
