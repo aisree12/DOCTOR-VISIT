@@ -1463,6 +1463,7 @@ class Stage2ClinicRepository(
                 upiRecipientName = item.optString("upiRecipientName", ""),
                 consultationFee = item.optInt("consultationFeeRupees", 300),
                 defaultTokenAdvance = item.optInt("defaultTokenAdvanceRupees", 100),
+                minimumBookingPayment = item.optInt("minimumBookingPaymentRupees", 100),
                 activeSessionName = item.optString("activeSessionName", "")
             )
         }
