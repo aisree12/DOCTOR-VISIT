@@ -99,13 +99,17 @@ function setupTestEnv({ fetchImpl = null, withGoogleOAuth = true, withBootstrapS
       : {})
   };
 
+  let mockClinicLicenseCreated = false;
   const routedFetch = fetchImpl || (async (input, init = {}) => {
     const target = new URL(String(input));
     if (target.hostname === 'licensing.test') {
       if (target.pathname.endsWith('/status')) {
-        return new Response(JSON.stringify({ found: false, status: 'NOT_REGISTERED' }), { status: 200 });
+        return new Response(JSON.stringify(mockClinicLicenseCreated
+          ? { found: true, status: 'TRIAL', trialStartedAt: '2026-12-01T00:00:00.000Z', expiresAt: '2027-03-01T00:00:00.000Z', daysRemaining: 90, serverTime: '2026-12-01T00:00:00.000Z' }
+          : { found: false, status: 'NOT_REGISTERED' }), { status: 200 });
       }
       if (target.pathname.endsWith('/register')) {
+        mockClinicLicenseCreated = true;
         return new Response(JSON.stringify({ license: {
           found: true, status: 'TRIAL', trialStartedAt: '2026-12-01T00:00:00.000Z',
           expiresAt: '2027-03-01T00:00:00.000Z', daysRemaining: 90, serverTime: '2026-12-01T00:00:00.000Z'
