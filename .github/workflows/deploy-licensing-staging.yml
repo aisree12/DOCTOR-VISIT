@@ -1,0 +1,119 @@
+name: DOCTOR APPOINTMENT - Deploy Licensing STAGING Only
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_deploy:
+        description: "Type DEPLOY_STAGING_ONLY to deploy the isolated licensing test service"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doctor-appointment-licensing-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    if: ${{ inputs.confirm_staging_deploy == 'DEPLOY_STAGING_ONLY' }}
+    runs-on: ubuntu-latest
+    environment: licensing-staging
+    steps:
+      - name: Checkout isolated licensed edition
+        uses: actions/checkout@v4
+        with:
+          ref: feature/licensed-edition
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run licensing backend tests
+        working-directory: backend/licensing
+        run: npm test
+
+      - name: Validate staging configuration without printing secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LICENSE_STAGING_D1_DATABASE_ID: ${{ vars.LICENSE_STAGING_D1_DATABASE_ID }}
+          LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_STAGING_ISSUER_SECRET }}
+          OWNER_API_TOKEN: ${{ secrets.LICENSING_STAGING_OWNER_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const required = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'LICENSE_STAGING_D1_DATABASE_ID', 'LICENSE_ISSUER_SECRET', 'OWNER_API_TOKEN'];
+          const missing = required.filter((name) => !process.env[name]);
+          if (missing.length) {
+            console.error('Missing staging configuration: ' + missing.join(', '));
+            process.exit(1);
+          }
+          for (const name of ['LICENSE_ISSUER_SECRET', 'OWNER_API_TOKEN']) {
+            if (process.env[name].length < 32) throw new Error(name + ' must be at least 32 characters.');
+          }
+          if (!/^[0-9a-f-]{36}$/i.test(process.env.LICENSE_STAGING_D1_DATABASE_ID)) {
+            throw new Error('LICENSE_STAGING_D1_DATABASE_ID must be a Cloudflare D1 database UUID.');
+          }
+          console.log('Staging configuration is present and structurally valid.');
+          NODE
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.170.0
+
+      - name: Verify Cloudflare account access
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler whoami
+
+      - name: Create temporary staging-only Wrangler configuration
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LICENSE_STAGING_D1_DATABASE_ID: ${{ vars.LICENSE_STAGING_D1_DATABASE_ID }}
+        run: |
+          cat > wrangler.staging.toml <<EOF
+          name = "svanamsofts-clinic-licensing-staging"
+          main = "worker.mjs"
+          compatibility_date = "2025-10-01"
+          workers_dev = true
+          preview_urls = false
+          account_id = "$CLOUDFLARE_ACCOUNT_ID"
+
+          [[d1_databases]]
+          binding = "LICENSES"
+          database_name = "svanamsofts-clinic-licenses-staging"
+          database_id = "$LICENSE_STAGING_D1_DATABASE_ID"
+          migrations_dir = "migrations"
+          EOF
+
+      - name: Apply migrations to the dedicated STAGING D1 database
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler d1 migrations apply svanamsofts-clinic-licenses-staging --remote --config wrangler.staging.toml
+
+      - name: Configure staging-only Worker secrets
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_STAGING_ISSUER_SECRET }}
+          OWNER_API_TOKEN: ${{ secrets.LICENSING_STAGING_OWNER_API_TOKEN }}
+        run: |
+          printf '%s' "$LICENSE_ISSUER_SECRET" | wrangler secret put LICENSE_ISSUER_SECRET --config wrangler.staging.toml
+          printf '%s' "$OWNER_API_TOKEN" | wrangler secret put OWNER_API_TOKEN --config wrangler.staging.toml
+
+      - name: Deploy isolated licensing STAGING Worker
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --config wrangler.staging.toml
+
+      - name: Verify staging health endpoint
+        run: |
+          curl --fail --silent --show-error https://svanamsofts-clinic-licensing-staging.${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}.workers.dev/health
