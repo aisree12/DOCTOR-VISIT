@@ -81,6 +81,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           return handleRegisterClinic(request, db, runtimeEnv, fetchImpl);
         }
         if (url.pathname === '/api/auth/bootstrap-admin' && method === 'POST') {
+          let bootstrapPayload = {};
+          try { bootstrapPayload = await request.clone().json(); } catch {}
+          const licenseGate = await requireActiveClinicLicense(
+            String(bootstrapPayload.hospitalId || '').trim(), db, runtimeEnv, fetchImpl, request
+          );
+          if (licenseGate.response) return licenseGate.response;
           return handleBootstrapAdmin(request, db, runtimeEnv);
         }
         if (url.pathname === '/api/auth/login' && method === 'POST') {
@@ -110,6 +116,12 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
           return handlePublicQrVerify(request, url, db, runtimeEnv);
         }
         if (url.pathname === '/api/public/alerts/ack' && method === 'POST') {
+          let alertPayload = {};
+          try { alertPayload = await request.clone().json(); } catch {}
+          const licenseGate = await requireActiveClinicLicense(
+            String(alertPayload.hospitalId || '').trim(), db, runtimeEnv, fetchImpl, request
+          );
+          if (licenseGate.response) return licenseGate.response;
           return handlePublicAckAlert(request, db, runtimeEnv);
         }
 
