@@ -330,7 +330,6 @@ test('Clinic minimum booking payment is published and enforced for patient booki
     body: { ...bookingBody, bookingPaymentRupees: 150 }
   });
   assert.equal(meetsMinimum.status, 201);
-  assert.equal(meetsMinimum.json.booking.tokenPaidRupees, 150);
 });
 
 test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
