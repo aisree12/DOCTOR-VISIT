@@ -1,0 +1,29 @@
+name: DOCTOR APPOINTMENT - Test Licensed Hospital API
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/licensed-hospital-api
+    paths:
+      - "backend/**"
+      - ".github/workflows/test-licensed-hospital-api.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout licensed hospital API branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/licensed-hospital-api
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run complete backend test suite
+        working-directory: backend
+        run: npm test
