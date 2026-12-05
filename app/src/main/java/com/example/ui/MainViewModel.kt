@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ClinicRepository
+import com.example.data.ClinicLicenseStatus
 import com.example.data.DriveConnectInfo
 import com.example.data.LanguagePreferences
 import com.example.data.Stage2ClinicRepository
@@ -103,6 +104,12 @@ class MainViewModel(
     )
 
     private val voiceManager = VoiceAnnouncementManager(application)
+
+    val licenseStatus: StateFlow<ClinicLicenseStatus?> = repository.licenseStatus
+
+    fun refreshLicenseStatus() {
+        viewModelScope.launch { repository.refreshLicenseStatus() }
+    }
     private val locallyAnnouncedAlertKeys = mutableSetOf<String>()
 
     private val _activeRole = MutableStateFlow(UserRole.PATIENT)
