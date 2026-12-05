@@ -545,7 +545,9 @@ async function handleRegisterClinic(request, db, env, fetchImpl = fetch) {
   let licensePending = false;
   try {
     license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl);
-  } catch {
+  } catch (licenseError) {
+    // Log only the error description; never log issuer secrets or request headers.
+    console.error('Central clinic registration failed:', licenseError?.message || 'unknown licensing error');
     // Registration remains usable; all booking and staff writes fail closed until verification recovers.
     licensePending = true;
   }
