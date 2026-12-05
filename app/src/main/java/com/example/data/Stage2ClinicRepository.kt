@@ -830,7 +830,8 @@ class Stage2ClinicRepository(
                         val synced = hospitals.value.firstOrNull { it.id == hospital.id }
                         if (synced == null || synced.upiId != hospital.upiId ||
                             synced.upiRecipientName != hospital.upiRecipientName ||
-                            synced.upiQrPayload != hospital.upiQrPayload
+                            synced.upiQrPayload != hospital.upiQrPayload ||
+                            synced.minimumBookingPayment != hospital.minimumBookingPayment
                         ) Result.failure(IllegalStateException("Server accepted the update, but verification did not match. Please refresh and try again."))
                         else Result.success(Unit)
                     },
