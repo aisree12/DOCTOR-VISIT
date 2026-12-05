@@ -246,13 +246,6 @@ object BookingValidator {
             return ValidationIssue.DOCTOR_OUT_OF_STATION
         }
 
-        val dateChamberStatus = matchingRange?.chamberStatus ?: doctor.chamberStatus
-        if (dateChamberStatus == ChamberStatus.NOT_CONFIRMED && !isStaffOverride) {
-            return ValidationIssue.CHAMBER_NOT_CONFIRMED
-        }
-        if (dateChamberStatus == ChamberStatus.PAUSED_NOT_IN_CHAMBER && !isStaffOverride) {
-            return ValidationIssue.CHAMBER_PAUSED
-        }
 
         return null
     }
