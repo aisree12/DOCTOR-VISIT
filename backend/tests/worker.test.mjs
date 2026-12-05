@@ -480,7 +480,7 @@ test('Doctor-declared return date automatically reopens patient booking after un
   assert.equal(reopened.json.booking.operatingDate, '2026-12-05');
 
   const laterWeekday = await callApi('POST', '/api/public/bookings', {
-    body: { ...bookingBody, operatingDate: '2026-12-07', idempotencyKey: 'return-date-later-weekday' }
+    body: { ...bookingBody, operatingDate: '2026-12-09', idempotencyKey: 'return-date-later-weekday' }
   });
   assert.equal(laterWeekday.status, 409);
   assert.equal(laterWeekday.json.error, 'BOOKING_WINDOW_LIMIT');
