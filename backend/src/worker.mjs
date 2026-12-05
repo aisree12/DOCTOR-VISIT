@@ -777,7 +777,7 @@ async function handleListPublicHospitals(request, url, db, env) {
   const hospitalsRes = await db
     .prepare(
       'SELECT h.id, h.name, h.branch_place, h.address, h.contact_number, h.booking_link, h.qr_payload, ' +
-      'h.upi_id, h.upi_recipient_name, h.upi_qr_payload, h.consultation_fee_paise, h.default_token_advance_paise, h.active_session_name ' +
+      'h.upi_id, h.upi_recipient_name, h.upi_qr_payload, h.consultation_fee_paise, h.default_token_advance_paise, h.minimum_booking_payment_paise, h.active_session_name ' +
       'FROM hospitals h'
     )
     .all();
@@ -884,6 +884,7 @@ async function handleListPublicHospitals(request, url, db, env) {
     upiQrPayload: h.upi_qr_payload || "",
     consultationFeeRupees: Math.round(Number(h.consultation_fee_paise) / 100),
     defaultTokenAdvanceRupees: Math.round(Number(h.default_token_advance_paise) / 100),
+    minimumBookingPaymentRupees: Math.round(Number(h.minimum_booking_payment_paise || 0) / 100),
     activeSessionName: h.active_session_name
   }));
 
@@ -912,7 +913,8 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     ? (body.bookingType === 'WALK_IN' ? 'WALK_IN' : 'RECEPTION_BOOKING')
     : 'ONLINE_PATIENT';
   const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).trim() : null;
-  const payTokenNowViaUpi = Boolean(body.payTokenNowViaUpi);
+  const payTokenNowViaUpi = Boolean(body.payTokenNowViaUpi) || (!isStaffCall && Number(body.bookingPaymentRupees || 0) > 0);
+  const requestedBookingPaymentPaise = Math.round(Number(body.bookingPaymentRupees || 0) * 100);
   const notes = String(body.notes || '').trim();
 
   if (isStaffCall && session && hospitalId !== session.hospital_id) {
@@ -938,6 +940,20 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const doctor = await db.prepare('SELECT * FROM doctors WHERE id = ? AND hospital_id = ?').bind(doctorId, hospitalId).first();
   if (!hospital || !doctor) {
     return jsonResponse({ error: 'Hospital or doctor not found' }, 404, request, env);
+  }
+
+  if (!isStaffCall) {
+    const minimumPaymentPaise = Math.max(0, Number(hospital.minimum_booking_payment_paise || 0));
+    if (requestedBookingPaymentPaise < minimumPaymentPaise) {
+      return jsonResponse({
+        error: 'MINIMUM_BOOKING_PAYMENT',
+        minimumBookingPaymentRupees: Math.ceil(minimumPaymentPaise / 100),
+        message: `Minimum booking payment is ₹${Math.ceil(minimumPaymentPaise / 100)}. Please enter that amount or more.`
+      }, 400, request, env);
+    }
+    if (requestedBookingPaymentPaise <= 0) {
+      return jsonResponse({ error: 'BOOKING_PAYMENT_REQUIRED', message: 'Enter your booking payment amount to continue.' }, 400, request, env);
+    }
   }
 
   const selectedSession = await selectDoctorSession(
@@ -1082,7 +1098,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   }
 
   const feePaise = Number(hospital.consultation_fee_paise);
-  const advancePaise = payTokenNowViaUpi ? Number(hospital.default_token_advance_paise) : 0;
+  const advancePaise = payTokenNowViaUpi ? (isStaffCall ? Number(hospital.default_token_advance_paise) : requestedBookingPaymentPaise) : 0;
   const balanceDuePaise = Math.max(0, feePaise - advancePaise);
   const paymentMode = payTokenNowViaUpi ? 'UPI' : 'UNPAID';
   const verificationState = 'PENDING';
@@ -2374,7 +2390,7 @@ async function handleUpdateHospitalSettings(request, db, env, session) {
   const now = new Date().toISOString();
   await db
     .prepare(
-      'UPDATE hospitals SET name = ?, branch_place = ?, address = ?, contact_number = ?, upi_id = ?, upi_recipient_name = ?, upi_qr_payload = ?, consultation_fee_paise = ?, default_token_advance_paise = ?, updated_at = ? WHERE id = ?'
+      'UPDATE hospitals SET name = ?, branch_place = ?, address = ?, contact_number = ?, upi_id = ?, upi_recipient_name = ?, upi_qr_payload = ?, consultation_fee_paise = ?, default_token_advance_paise = ?, minimum_booking_payment_paise = ?, updated_at = ? WHERE id = ?'
     )
     .bind(
       String(body.name || '').trim(),
@@ -2386,6 +2402,7 @@ async function handleUpdateHospitalSettings(request, db, env, session) {
       qrPayload,
       Math.max(0, Number(body.consultationFeeRupees || 0) * 100),
       Math.max(0, Number(body.defaultTokenAdvanceRupees || 0) * 100),
+      Math.max(1, Number(body.minimumBookingPaymentRupees || 100)) * 100,
       now,
       session.hospital_id
     )
