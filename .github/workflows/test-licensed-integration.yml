@@ -25,8 +25,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run hospital API tests
-        working-directory: backend
-        run: npm test
+        run: node --test backend/tests/*.test.mjs
       - name: Run central licensing service tests
         working-directory: backend/licensing
         run: npm test
