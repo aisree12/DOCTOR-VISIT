@@ -111,12 +111,15 @@ export default {
       const base = Math.max(now, Date.parse(current.expires_at));
       const newExpiry = iso(base + days * DAY_MS);
       const updatedAt = iso(now);
-      await env.LICENSES.prepare(
-        "UPDATE clinic_licenses SET status = 'TRIAL', expires_at = ?, updated_at = ? WHERE clinic_id = ?"
-      ).bind(newExpiry, updatedAt, clinicId).run();
-      await env.LICENSES.prepare(
-        "INSERT INTO license_audit (clinic_id, action, days_added, reason, occurred_at) VALUES (?, 'EXTEND_TRIAL', ?, ?, ?)"
-      ).bind(clinicId, days, reason, updatedAt).run();
+      // D1 batch makes the entitlement change and its audit record one transaction.
+      await env.LICENSES.batch([
+        env.LICENSES.prepare(
+          "UPDATE clinic_licenses SET status = 'TRIAL', expires_at = ?, updated_at = ? WHERE clinic_id = ?"
+        ).bind(newExpiry, updatedAt, clinicId),
+        env.LICENSES.prepare(
+          "INSERT INTO license_audit (clinic_id, action, days_added, reason, occurred_at) VALUES (?, 'EXTEND_TRIAL', ?, ?, ?)"
+        ).bind(clinicId, days, reason, updatedAt)
+      ]);
       return json({ license: await statusFor(await getLicense(env, clinicId), now) });
     }
 
@@ -129,12 +132,15 @@ export default {
       const current = await getLicense(env, clinicId);
       if (!current) return json({ error: "CLINIC_LICENSE_NOT_FOUND" }, 404);
       const now = iso(Date.now());
-      await env.LICENSES.prepare(
-        "UPDATE clinic_licenses SET status = 'PAID', activated_at = ?, updated_at = ? WHERE clinic_id = ?"
-      ).bind(now, now, clinicId).run();
-      await env.LICENSES.prepare(
-        "INSERT INTO license_audit (clinic_id, action, days_added, reason, occurred_at) VALUES (?, 'ACTIVATE_PAID', 0, ?, ?)"
-      ).bind(clinicId, reason, now).run();
+      // Keep paid activation and its audit entry atomic as well.
+      await env.LICENSES.batch([
+        env.LICENSES.prepare(
+          "UPDATE clinic_licenses SET status = 'PAID', activated_at = ?, updated_at = ? WHERE clinic_id = ?"
+        ).bind(now, now, clinicId),
+        env.LICENSES.prepare(
+          "INSERT INTO license_audit (clinic_id, action, days_added, reason, occurred_at) VALUES (?, 'ACTIVATE_PAID', 0, ?, ?)"
+        ).bind(clinicId, reason, now)
+      ]);
       return json({ license: await statusFor(await getLicense(env, clinicId), Date.now()) });
     }
 
