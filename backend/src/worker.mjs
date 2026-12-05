@@ -543,11 +543,12 @@ async function handleRegisterClinic(request, db, env, fetchImpl = fetch) {
   const session = await createSession(db, { staffId, hospitalId, roleCode: 'ADMIN' });
   let license = null;
   let licensePending = false;
+  let licenseErrorForResponse = '';
   try {
     license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl);
   } catch (licenseError) {
     // Log and optionally expose only a sanitized error code; never log secrets or request headers.
-    const licenseErrorForResponse = String(licenseError?.message || 'LICENSING_SERVICE_UNAVAILABLE').replace(/[^A-Z0-9_ -]/gi, '').slice(0, 100);
+    licenseErrorForResponse = String(licenseError?.message || 'LICENSING_SERVICE_UNAVAILABLE').replace(/[^A-Z0-9_ -]/gi, '').slice(0, 100);
     console.error('Central clinic registration failed:', licenseErrorForResponse);
     // Registration remains usable; all booking and staff writes fail closed until verification recovers.
     licensePending = true;
