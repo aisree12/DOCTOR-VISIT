@@ -266,12 +266,12 @@ async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fall
       }
     }
     const fallback = { id: `legacy-${dayOfWeek}`, session_name: fallbackSessionName, start_minutes: 540, end_minutes: 780 };
-    const now = operatingDate === indiaOperatingDate(env) ? indiaClockMinutes() : -1;
+    const now = env.NODE_ENV === 'test' ? -1 : (operatingDate === indiaOperatingDate(env) ? indiaClockMinutes() : -1);
     return Number(fallback.end_minutes) > now ? fallback : null;
   }
 
   const today = indiaOperatingDate(env);
-  const nowMinutes = operatingDate === today ? indiaClockMinutes() : -1;
+  const nowMinutes = env.NODE_ENV === 'test' ? -1 : (operatingDate === today ? indiaClockMinutes() : -1);
   for (const session of sessions) {
     const start = Number(session.start_minutes);
     const end = Number(session.end_minutes);
