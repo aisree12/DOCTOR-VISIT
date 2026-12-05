@@ -105,8 +105,8 @@ fun DoctorVisitApp(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val licenseStatus by viewModel.licenseStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LaunchedEffect(licenseStatus) {
-        licenseStatus?.let { TrialReminderNotifier.notifyIfDue(context, state.activeHospitalId, it) }
+    LaunchedEffect(licenseStatus, state.activeHospital?.id) {
+        licenseStatus?.let { TrialReminderNotifier.notifyIfDue(context, state.activeHospital?.id.orEmpty(), it) }
     }
     val navController = rememberNavController()
     val strings = state.strings
