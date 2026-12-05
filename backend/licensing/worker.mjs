@@ -144,6 +144,41 @@ export default {
       return json({ license: await statusFor(await getLicense(env, clinicId), Date.now()) });
     }
 
+    if (path === "/v1/owner/clinics" && request.method === "GET") {
+      if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
+      const query = (url.searchParams.get("q") || "").trim().slice(0, 100);
+      const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 25));
+      const pattern = `%${query.replace(/[\\%_]/g, "\\    if (path === "/v1/owner/clinics/status" && request.method === "GET") {")}%`;
+      const result = query
+        ? await env.LICENSES.prepare(
+            "SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at FROM clinic_licenses WHERE clinic_id LIKE ? ESCAPE '\\\\' ORDER BY updated_at DESC LIMIT ?"
+          ).bind(pattern, limit).all()
+        : await env.LICENSES.prepare(
+            "SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at FROM clinic_licenses ORDER BY updated_at DESC LIMIT ?"
+          ).bind(limit).all();
+      const now = Date.now();
+      return json({
+        clinics: (result.results || []).map(row => ({
+          ...statusFor(row, now),
+          activatedAt: row.activated_at,
+          updatedAt: row.updated_at
+        })),
+        count: (result.results || []).length,
+        limit
+      });
+    }
+
+    if (path === "/v1/owner/clinics/audit" && request.method === "GET") {
+      if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
+      const clinicId = url.searchParams.get("clinicId") || "";
+      if (!validClinicId(clinicId)) return json({ error: "INVALID_CLINIC_ID" }, 400);
+      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 25));
+      const result = await env.LICENSES.prepare(
+        "SELECT id, action, days_added, reason, occurred_at FROM license_audit WHERE clinic_id = ? ORDER BY occurred_at DESC, id DESC LIMIT ?"
+      ).bind(clinicId, limit).all();
+      return json({ clinicId, audit: result.results || [] });
+    }
+
     if (path === "/v1/owner/clinics/status" && request.method === "GET") {
       if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
       const clinicId = url.searchParams.get("clinicId") || "";
