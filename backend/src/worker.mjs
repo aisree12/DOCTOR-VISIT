@@ -266,7 +266,7 @@ async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fall
       }
     }
     const fallback = { id: `legacy-${dayOfWeek}`, session_name: fallbackSessionName, start_minutes: 540, end_minutes: 780 };
-    const now = operatingDate === indiaOperatingDate() ? indiaClockMinutes() : -1;
+    const now = operatingDate === indiaOperatingDate(env) ? indiaClockMinutes() : -1;
     return Number(fallback.end_minutes) > now ? fallback : null;
   }
 
