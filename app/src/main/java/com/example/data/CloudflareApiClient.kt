@@ -21,6 +21,16 @@ import java.util.concurrent.TimeUnit
 
 data class ClinicRegistrationResult(val session: StaffSession, val hospital: Hospital)
 
+data class ClinicLicenseStatus(
+    val status: String,
+    val startsAt: String?,
+    val expiresAt: String?,
+    val serverTime: String,
+    val daysRemaining: Int
+) {
+    val isActive: Boolean get() = status == "PAID" || (status == "TRIAL" && daysRemaining > 0)
+}
+
 data class DriveConnectInfo(
     val configured: Boolean,
     val authUrl: String?,
@@ -101,6 +111,22 @@ class CloudflareApiClient(
             ClinicRegistrationResult(session, hospital)
         }
     }
+
+    /**
+     * Reads the server-authoritative licence state for the signed-in clinic.
+     * The app must never calculate or extend a trial using the device clock.
+     */
+    suspend fun fetchLicenseStatus(token: String): Result<ClinicLicenseStatus> =
+        getJson("/api/license/status", token).map { json ->
+            val license = json.optJSONObject("license") ?: json
+            ClinicLicenseStatus(
+                status = license.optString("status", "UNKNOWN"),
+                startsAt = license.optString("startsAt").takeIf { it.isNotBlank() && it != "null" },
+                expiresAt = license.optString("expiresAt").takeIf { it.isNotBlank() && it != "null" },
+                serverTime = license.optString("serverTime", ""),
+                daysRemaining = license.optInt("daysRemaining", 0)
+            )
+        }
 
     suspend fun login(
         hospitalId: String,
