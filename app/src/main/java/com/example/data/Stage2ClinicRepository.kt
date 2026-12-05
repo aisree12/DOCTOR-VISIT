@@ -91,6 +91,9 @@ class Stage2ClinicRepository(
 
     override val queueAlertLogs: StateFlow<List<QueueAlertLog>> = localRepo.queueAlertLogs
 
+    private val _licenseStatus = MutableStateFlow<ClinicLicenseStatus?>(null)
+    override val licenseStatus: StateFlow<ClinicLicenseStatus?> = _licenseStatus.asStateFlow()
+
     init {
         _staffSession.value?.let { restored ->
             if (System.currentTimeMillis() >= restored.expiresAtMs) {
@@ -1001,6 +1004,17 @@ class Stage2ClinicRepository(
         draftStore.savePendingDriveUploads(next)
     }
 
+    override suspend fun refreshLicenseStatus(): Result<ClinicLicenseStatus> {
+        val session = activeSessionOrNull()
+            ?: return Result.failure(IllegalStateException("STAFF_SIGN_IN_REQUIRED"))
+        if (!apiClient.isConfigured || !isOnline.value) {
+            return Result.failure(IOException("LICENCE_STATUS_REQUIRES_INTERNET"))
+        }
+        return apiClient.fetchLicenseStatus(session.token).onSuccess { status ->
+            _licenseStatus.value = status
+        }
+    }
+
     override suspend fun checkBootstrapStatus(hospitalId: String) {
         if (apiClient.isConfigured && isOnline.value) {
             apiClient.checkBootstrapStatus(hospitalId).onSuccess { required ->
@@ -1040,6 +1054,7 @@ class Stage2ClinicRepository(
             sessionVault.save(registration.session)
             _adminClaimRequired.value = false
             refreshFromBackend()
+            refreshLicenseStatus()
             registration.session
         }
     }
@@ -1064,6 +1079,7 @@ class Stage2ClinicRepository(
                 sessionVault.save(session)
                 _adminClaimRequired.value = false
                 refreshFromBackend()
+                refreshLicenseStatus()
                 return Result.success(session)
             }
             return res
