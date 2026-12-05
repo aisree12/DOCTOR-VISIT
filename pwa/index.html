@@ -525,15 +525,19 @@
     let trackedRef = '';
     let pollTimer = null;
     let selectedOperatingDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    function indiaTodayAndTomorrow() {
+    function indiaBookingDates(count = 5) {
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-      const tomorrowDate = new Date(today + 'T00:00:00Z');
-      tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
-      return [today, tomorrowDate.toISOString().slice(0, 10)];
+      const dates = [];
+      for (let offset = 0; offset < Math.max(5, count); offset++) {
+        const date = new Date(today + 'T00:00:00Z');
+        date.setUTCDate(date.getUTCDate() + offset);
+        dates.push(date.toISOString().slice(0, 10));
+      }
+      return dates;
     }
     function refreshSelectedOperatingDate() {
-      const [today, tomorrow] = indiaTodayAndTomorrow();
-      if (!indiaTodayAndTomorrow().includes(selectedOperatingDate)) {
+      const dates = indiaBookingDates(5);
+      if (!dates.includes(selectedOperatingDate)) {
         selectedOperatingDate = today;
         document.getElementById('operatingDate').value = today;
         document.getElementById('dateAvailabilityMessage').textContent = 'Selected appointment date: ' + today;
@@ -574,8 +578,8 @@
       const grid=document.getElementById('bookingCalendar');
       if(!grid) return;
       grid.innerHTML='';
-      const [today, tomorrow]=indiaTodayAndTomorrow();
-      const allowedDates=[today,tomorrow];
+      const allowedDates=indiaBookingDates(5);
+      const today=allowedDates[0];
       for(const iso of allowedDates){
         const d=new Date(iso+'T00:00:00Z');
         const blocked=dateIsBlocked(iso,doctorId,hospitalId);
@@ -583,11 +587,10 @@
         b.type='button'; b.className='calendar-day'+(blocked?' blocked':'')+(!allowedDates.includes(iso)?' outside-window':'')+(iso===selectedOperatingDate?' selected':'')+(iso===today?' today':'');
         b.innerHTML='<b>'+d.getUTCDate()+'</b><small>'+d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'})+'</small>';
         b.setAttribute('aria-label',iso+(blocked?' doctor unavailable':allowedDates.includes(iso)?' available':' outside the today-and-tomorrow booking window'));
-        if (!allowedDates.includes(iso)) b.title='Booking is for today and tomorrow only, sir.';
+        if (!allowedDates.includes(iso)) b.title='Please select one of the next five dates.';
         b.addEventListener('click',()=>{
-          const [allowedToday, allowedTomorrow] = indiaTodayAndTomorrow();
-          if (iso !== allowedToday && iso !== allowedTomorrow) {
-            window.alert('Booking is for today and tomorrow only, sir.');
+          if (!indiaBookingDates(5).includes(iso)) {
+            window.alert('Please select one of the next five dates.');
             document.getElementById('dateAvailabilityMessage').textContent='Selected appointment date: ' + selectedOperatingDate;
             return;
           }
@@ -733,10 +736,9 @@
           const isSunday=new Date(selectedOperatingDate+'T00:00:00Z').getUTCDay()===0;
           const sundayOverride=Boolean(availability && availability.scheduleVisible && !availability.isHolidayOrLeave && String(availability.blockedReason || '').includes('Receptionist marked Sunday as working'));
           const hospitalClosed=(isSunday && !doc.sundayWorking && !sundayOverride) || String(availability?.blockedReason || '').toLowerCase().includes('clinic closed by receptionist');
-          const consultation=doc.currentlyConsulting?'In Consultation':chamber==='IN_CHAMBER_ACTIVE'?'Available':chamber==='DELAYED'?'Delayed':chamber==='PAUSED_NOT_IN_CHAMBER'?'Not Available':'Not confirmed';
           const out=location==='OUT_OF_STATION';
-          status.className='status-chip '+(hospitalClosed||out?'status-red':chamber==='DELAYED'?'status-orange':'status-green');
-          status.textContent='Hospital: '+(hospitalClosed?'Closed':'Open')+' · Doctor: '+(out?'Out of Town':location==='IN_TOWN'?'In Town':'Not confirmed')+' · Consultation: '+consultation;
+          status.className='status-chip '+(hospitalClosed||out?'status-red':'status-green');
+          status.textContent='Hospital: '+(hospitalClosed?'Closed':'Open')+' · Doctor: '+(out?'Out of Town':location==='IN_TOWN'?'In Town':'Status not updated');
           status.hidden=false;
         } else if(status) {
           status.textContent='Doctor and hospital status are not available yet.';
@@ -869,11 +871,8 @@
         return;
       }
 
-      const todayIndia = new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-      const tomorrowIndiaDate = new Date(todayIndia+'T00:00:00Z'); tomorrowIndiaDate.setUTCDate(tomorrowIndiaDate.getUTCDate()+1);
-      const tomorrowIndia = tomorrowIndiaDate.toISOString().slice(0,10);
-      if (selectedOperatingDate !== todayIndia && selectedOperatingDate !== tomorrowIndia) {
-        resultBox.innerHTML='<div class="banner offline">Booking is for today and tomorrow only, sir.</div>';
+      if (!indiaBookingDates(5).includes(selectedOperatingDate)) {
+        resultBox.innerHTML='<div class="banner offline">Please select one of the next five dates.</div>';
         return;
       }
       const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
@@ -922,7 +921,7 @@
         if (!res.ok) {
           const opens = data.blocked ? nextOpenDates(doctor.id, hospitalId, selectedOperatingDate, 3) : [];
           const message = data.error === 'BOOKING_WINDOW_LIMIT'
-            ? (data.message || 'Booking is for today and tomorrow only, sir.')
+            ? (data.message || 'Please select one of the next five dates.')
             : data.blocked
               ? (data.message || data.error || 'Doctor is unavailable on this date.') + ' Next available dates: ' + (opens.length ? opens.join(', ') : 'Please contact the clinic.')
               : (data.message || data.error || t('failed'));
