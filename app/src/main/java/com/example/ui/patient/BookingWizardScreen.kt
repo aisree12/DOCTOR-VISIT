@@ -355,7 +355,11 @@ fun BookingWizardScreen(
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
-                                                text = if (displayedLocationStatus == DoctorLocationStatus.OUT_OF_STATION) "Doctor: Out of Town" else "Doctor: In Town",
+                                                text = when (displayedLocationStatus) {
+                                                    DoctorLocationStatus.OUT_OF_STATION -> "Doctor: Out of Town"
+                                                    DoctorLocationStatus.IN_TOWN -> "Doctor: In Town"
+                                                    else -> "Doctor: Status not updated"
+                                                },
                                                 color = DeepTeal,
                                                 style = MaterialTheme.typography.bodySmall
                                             )
