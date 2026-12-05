@@ -13,11 +13,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.doctorvisit.vjpkqr"
+    applicationId = "com.svanamsofts.doctorappointment.licensed"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1"
+    versionCode = 1
+    versionName = "1.0-trial"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val apiBaseUrlFromEnvFile = rootProject.file(".env").takeIf { it.isFile }?.readLines()
