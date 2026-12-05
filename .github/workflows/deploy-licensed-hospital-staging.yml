@@ -193,6 +193,8 @@ jobs:
         env:
           CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
           BOOTSTRAP_SETUP_SECRET: ${{ secrets.LICENSE_STAGING_BOOTSTRAP_SETUP_SECRET }}
+          LICENSING_STAGING_URL: https://svanamsofts-clinic-licensing-staging.ezygames1234.workers.dev
+          LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_STAGING_ISSUER_SECRET }}
         run: |
           node --input-type=module <<'NODE'
           const base = 'https://doctor-appointments-api-licensed-staging.' + process.env.CLOUDFLARE_WORKERS_SUBDOMAIN + '.workers.dev';
@@ -220,6 +222,13 @@ jobs:
           });
           const registerBody = await registerResponse.json();
           if (!registerResponse.ok || !registerBody.token) throw new Error('Synthetic clinic registration failed: ' + JSON.stringify(registerBody));
+          console.log('Hospital registration result:', JSON.stringify({ clinicId: registerBody.clinic?.id, licensePending: registerBody.licensePending, licenseReturned: Boolean(registerBody.license) }));
+          const centralClinicId = registerBody.clinic?.id;
+          const directCentralStatus = await fetch(process.env.LICENSING_STAGING_URL + '/v1/internal/clinics/' + encodeURIComponent(centralClinicId) + '/status', {
+            headers: { 'X-License-Issuer-Key': process.env.LICENSE_ISSUER_SECRET }
+          });
+          const directCentralBody = await directCentralStatus.json().catch(() => ({}));
+          console.log('Direct central lookup for the exact hospital clinic:', JSON.stringify({ httpStatus: directCentralStatus.status, response: directCentralBody }));
           const statusResponse = await fetch(base + '/api/license/status', {
             headers: { Authorization: 'Bearer ' + registerBody.token }
           });
