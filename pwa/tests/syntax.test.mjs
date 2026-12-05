@@ -13,6 +13,7 @@ test('PWA inline JavaScript and runtime config parse successfully and reflect DO
   assert.ok(html.includes("'doctor_appointments_staff_session:' + API_PARTITION"), 'clinic sessions must be isolated by hospital Worker');
   assert.ok(html.includes('This clinic’s trial has ended.'), 'patient booking must explain expired clinic licences');
   assert.ok(html.includes('The clinic licence could not be verified.'), 'patient booking must explain temporary licence verification failures');
+  assert.ok(html.includes('const payload = {\n        hospitalId,'), 'patient booking payload must identify the clinic for server-side licence enforcement');
   assert.ok(
     html.includes('ನಿಮ್ಮ ಸರದಿ ಬರಲಿದೆ, ಸಿದ್ಧರಾಗಿ ಇರಿ. ದಯವಿಟ್ಟು ವೈದ್ಯರ ಕೊಠಡಿಯ ಹತ್ತಿರ ಕಾಯಿರಿ.'),
     'expected exact Kannada queue alert message in PWA'
