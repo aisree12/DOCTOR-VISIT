@@ -332,26 +332,23 @@ test('Clinic minimum booking payment is published and enforced for patient booki
   assert.equal(meetsMinimum.status, 201);
 });
 
-test('Patient booking is blocked until chamber status is explicitly confirmed', () => {
+test('Patient booking does not require chamber consultation confirmation', () => {
   const result = checkAvailabilityForBooking({
     schedule_visible: 1,
     is_holiday_or_leave: 0,
-    location_status: 'NOT_CONFIRMED',
+    location_status: 'IN_TOWN',
     chamber_status: 'NOT_CONFIRMED'
   }, {}, false);
-  assert.equal(result.allowed, false);
-  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+  assert.equal(result.allowed, true);
 });
 
-test('Patient booking is blocked when no doctor availability row exists', () => {
-  const result = checkAvailabilityForBooking(null, {}, false);
-  assert.equal(result.allowed, false);
-  assert.equal(result.reason, 'CHAMBER_NOT_CONFIRMED');
+test('Patient booking can proceed when no separate chamber-status row exists', () => {
+  assert.equal(checkAvailabilityForBooking(null, {}, false).allowed, true);
   assert.equal(checkAvailabilityForBooking(null, {}, true).allowed, true);
 });
 
 
-test('Public patient booking accepts today and tomorrow but rejects later dates', async () => {
+test('Public patient booking accepts the next five dates and rejects dates beyond the window', async () => {
   const { callApi } = setupTestEnv({ testOperatingDate: '2026-12-01' });
   const base = {
     hospitalId: 'hosp_vijayapura_01',
@@ -368,12 +365,16 @@ test('Public patient booking accepts today and tomorrow but rejects later dates'
     body: { ...base, operatingDate: '2026-12-02', idempotencyKey: 'window-tomorrow' }
   });
   assert.equal(tomorrow.status, 201);
-  const later = await callApi('POST', '/api/public/bookings', {
-    body: { ...base, operatingDate: '2026-12-03', idempotencyKey: 'window-later' }
+  const fifthDay = await callApi('POST', '/api/public/bookings', {
+    body: { ...base, operatingDate: '2026-12-05', idempotencyKey: 'window-fifth-day' }
   });
-  assert.equal(later.status, 409);
-  assert.equal(later.json.error, 'BOOKING_WINDOW_LIMIT');
-  assert.equal(later.json.message, 'Booking is for today and tomorrow only, sir.');
+  assert.equal(fifthDay.status, 201);
+  const sixthDay = await callApi('POST', '/api/public/bookings', {
+    body: { ...base, operatingDate: '2026-12-06', idempotencyKey: 'window-sixth-day' }
+  });
+  assert.equal(sixthDay.status, 409);
+  assert.equal(sixthDay.json.error, 'BOOKING_WINDOW_LIMIT');
+  assert.equal(sixthDay.json.message, 'Please select one of the next five dates.');
 });
 
 test('Sunday clinic holiday blocks bookings unless receptionist explicitly opens that date', async () => {
@@ -600,30 +601,16 @@ test('Staff bootstrap, login, logout, password reset, and Hospital A vs Hospital
   });
   assert.equal(crossMutate.status, 404);
 
-  // Password reset workflow for receptionist
+  // Password reset-code endpoints are intentionally removed.
   const resetReq = await callApi('POST', '/api/auth/request-reset', {
     token: tokenA,
     body: { username: 'kavita' }
   });
-  assert.equal(resetReq.status, 200);
-  const resetConfirm = await callApi('POST', '/api/auth/confirm-reset', {
-    body: {
-      hospitalId: 'hosp_vijayapura_01',
-      username: 'kavita',
-      resetCode: resetReq.json.resetCode,
-      newPassword: 'NewReception#2026'
-    }
-  });
-  assert.equal(resetConfirm.status, 200);
+  assert.equal(resetReq.status, 404);
 
-  // Login with new password succeeds, old password fails
-  const badLogin = await callApi('POST', '/api/auth/login', {
-    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'Reception#2026' }
-  });
-  assert.equal(badLogin.status, 401);
-
+  // Existing username/password login remains valid.
   const goodLogin = await callApi('POST', '/api/auth/login', {
-    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'NewReception#2026' }
+    body: { hospitalId: 'hosp_vijayapura_01', username: 'kavita', password: 'Reception#2026' }
   });
   assert.equal(goodLogin.status, 200);
 
