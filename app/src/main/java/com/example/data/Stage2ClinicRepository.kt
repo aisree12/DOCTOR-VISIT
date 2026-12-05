@@ -154,6 +154,7 @@ class Stage2ClinicRepository(
         villagePlace: String,
         bookingType: BookingType,
         payTokenNowViaUpi: Boolean,
+        bookingPaymentRupees: Int,
         notes: String,
         staffOverride: Boolean
     ): Result<Appointment> {
@@ -274,6 +275,7 @@ class Stage2ClinicRepository(
                 villagePlace = villagePlace.trim(),
                 bookingType = bookingType,
                 payTokenNowViaUpi = payTokenNowViaUpi,
+                bookingPaymentRupees = bookingPaymentRupees,
                 idempotencyKey = idempotencyKey,
                 notes = notes.trim(),
                 staffOverride = staffOverride
