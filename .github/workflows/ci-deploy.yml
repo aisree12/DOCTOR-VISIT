@@ -35,7 +35,7 @@ jobs:
         run: gradle :app:testDebugUnitTest
 
   deploy-pwa:
-    needs: [test-backend, test-android]
+    needs: [test-backend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
