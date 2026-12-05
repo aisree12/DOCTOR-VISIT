@@ -1,0 +1,29 @@
+name: DOCTOR APPOINTMENT - Test Licensing Backend
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/licensed-edition
+    paths:
+      - "backend/licensing/**"
+      - ".github/workflows/test-licensing-backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout licensed edition
+        uses: actions/checkout@v4
+        with:
+          ref: feature/licensed-edition
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run licensing service tests
+        working-directory: backend/licensing
+        run: npm test
