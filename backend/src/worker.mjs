@@ -241,7 +241,7 @@ function legacyArrivalWindowForSession(startMinutes) {
   return 'EVENING_LATE';
 }
 
-async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fallbackSessionName = 'Clinic session', avgConsultMinutes = 12) {
+async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fallbackSessionName = 'Clinic session', avgConsultMinutes = 12, env = {}) {
   const dayOfWeek = operatingDayOfWeek(operatingDate);
   const result = await db.prepare(
     'SELECT id, session_name, start_minutes, end_minutes FROM doctor_schedules ' +
@@ -270,7 +270,7 @@ async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fall
     return Number(fallback.end_minutes) > now ? fallback : null;
   }
 
-  const today = indiaOperatingDate();
+  const today = indiaOperatingDate(env);
   const nowMinutes = operatingDate === today ? indiaClockMinutes() : -1;
   for (const session of sessions) {
     const start = Number(session.start_minutes);
@@ -940,7 +940,8 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const selectedSession = await selectDoctorSession(
     db, hospitalId, doctorId, operatingDate,
     hospital.active_session_name || 'Clinic session',
-    Number(doctor.avg_consult_minutes || 12)
+    Number(doctor.avg_consult_minutes || 12),
+    env
   );
   if (!selectedSession) {
     const sundayHoliday = operatingDayOfWeek(operatingDate) === 0;
