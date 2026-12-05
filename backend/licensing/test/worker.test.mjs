@@ -82,6 +82,47 @@ test('owner extension appends 30 days and records audit reason', async () => {
   assert.equal(db.audit[0][2], 'Pilot customer extension');
 });
 
+test('owner trial extensions accept only 7, 15, 30, or 60 days', async () => {
+  for (const days of [7, 15, 30, 60]) {
+    const db = new MemoryD1();
+    const now = new Date().toISOString();
+    db.licenses.set('hosp_abc123', {
+      clinic_id:'hosp_abc123', status:'TRIAL', trial_started_at:now,
+      expires_at:new Date(Date.now()-86400000).toISOString(), activated_at:null
+    });
+    const response = await worker.fetch(req('/v1/owner/clinics/extend', {
+      method:'POST', body:{clinicId:'hosp_abc123', days, reason:'Approved trial extension'},
+      headers:{authorization:'Bearer owner-secret-long'}
+    }), {LICENSES:db, OWNER_API_TOKEN:'owner-secret-long'});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.ok(Date.parse(body.license.expiresAt) >= Date.now() + (days-1)*86400000);
+    assert.equal(db.audit.length, 1);
+    assert.equal(db.audit[0][1], days);
+  }
+});
+
+test('owner endpoints reject missing credentials and unsupported extension durations', async () => {
+  const db = new MemoryD1();
+  const now = new Date().toISOString();
+  db.licenses.set('hosp_abc123', {
+    clinic_id:'hosp_abc123', status:'TRIAL', trial_started_at:now,
+    expires_at:new Date(Date.now()+86400000).toISOString(), activated_at:null
+  });
+
+  const noToken = await worker.fetch(req('/v1/owner/clinics/status?clinicId=hosp_abc123'), {
+    LICENSES:db, OWNER_API_TOKEN:'owner-secret-long'
+  });
+  assert.equal(noToken.status, 401);
+
+  const badDuration = await worker.fetch(req('/v1/owner/clinics/extend', {
+    method:'POST', body:{clinicId:'hosp_abc123', days:10, reason:'Invalid duration'},
+    headers:{authorization:'Bearer owner-secret-long'}
+  }), {LICENSES:db, OWNER_API_TOKEN:'owner-secret-long'});
+  assert.equal(badDuration.status, 400);
+  assert.equal(db.audit.length, 0);
+});
+
 test('owner paid activation bypasses trial expiry', async () => {
   const db = new MemoryD1(); const now = new Date().toISOString();
   db.licenses.set('hosp_abc123', {clinic_id:'hosp_abc123',status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()-86400000).toISOString(),activated_at:null});
