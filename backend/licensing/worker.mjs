@@ -37,7 +37,7 @@ async function getLicense(env, clinicId) {
     "SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at FROM clinic_licenses WHERE clinic_id = ?"
   ).bind(clinicId).first();
 }
-async function statusFor(license, now) {
+function statusFor(license, now) {
   if (!license) return { found: false, status: "NOT_REGISTERED" };
   const expired = license.status !== "PAID" && Date.parse(license.expires_at) <= now;
   return {
