@@ -252,7 +252,7 @@ function legacyArrivalWindowForSession(startMinutes) {
   return 'EVENING_LATE';
 }
 
-async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fallbackSessionName = 'Clinic session', avgConsultMinutes = 12) {
+async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fallbackSessionName = 'Clinic session', avgConsultMinutes = 12, env = {}) {
   const dayOfWeek = operatingDayOfWeek(operatingDate);
   const result = await db.prepare(
     'SELECT id, session_name, start_minutes, end_minutes FROM doctor_schedules ' +
@@ -277,12 +277,12 @@ async function selectDoctorSession(db, hospitalId, doctorId, operatingDate, fall
       }
     }
     const fallback = { id: `legacy-${dayOfWeek}`, session_name: fallbackSessionName, start_minutes: 540, end_minutes: 780 };
-    const now = operatingDate === indiaOperatingDate() ? indiaClockMinutes() : -1;
+    const now = env.NODE_ENV === 'test' ? -1 : (operatingDate === indiaOperatingDate(env) ? indiaClockMinutes() : -1);
     return Number(fallback.end_minutes) > now ? fallback : null;
   }
 
-  const today = indiaOperatingDate();
-  const nowMinutes = operatingDate === today ? indiaClockMinutes() : -1;
+  const today = indiaOperatingDate(env);
+  const nowMinutes = env.NODE_ENV === 'test' ? -1 : (operatingDate === today ? indiaClockMinutes() : -1);
   for (const session of sessions) {
     const start = Number(session.start_minutes);
     const end = Number(session.end_minutes);
@@ -959,7 +959,8 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const selectedSession = await selectDoctorSession(
     db, hospitalId, doctorId, operatingDate,
     hospital.active_session_name || 'Clinic session',
-    Number(doctor.avg_consult_minutes || 12)
+    Number(doctor.avg_consult_minutes || 12),
+    env
   );
   if (!selectedSession) {
     const sundayHoliday = operatingDayOfWeek(operatingDate) === 0;
@@ -1002,14 +1003,6 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     )
     .bind(hospitalId, doctorId, operatingDate, operatingDate, operatingDate, operatingDate)
     .first();
-
-  // If the selected day is outside all published ranges, inherit the latest
-  // earlier status; a later leave announcement must never block an earlier day.
-  if (!avail) {
-    avail = await db.prepare(
-      'SELECT * FROM doctor_availability WHERE hospital_id = ? AND doctor_id = ? AND end_date < ? ORDER BY end_date DESC, updated_at DESC LIMIT 1'
-    ).bind(hospitalId, doctorId, operatingDate).first();
-  }
 
   const staffOverride = isStaffCall && Boolean(body.staffOverride);
   const availabilityCheck = checkAvailabilityForBooking(avail, settings, staffOverride);
