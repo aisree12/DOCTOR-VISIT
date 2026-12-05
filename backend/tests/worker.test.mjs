@@ -1194,12 +1194,13 @@ test('Public patient booking is blocked when central service reports an expired 
 
 
 test('Expired licence keeps staff dashboard and status readable but blocks clinic writes', async () => {
-  const expiredFetch = async () => new Response(JSON.stringify({
-    found: true, status: 'EXPIRED', expiresAt: '2026-01-01T00:00:00.000Z',
-    trialStartedAt: '2025-10-03T00:00:00.000Z', daysRemaining: 0,
+  let licenseStatus = 'TRIAL';
+  const dynamicLicenseFetch = async () => new Response(JSON.stringify({
+    found: true, status: licenseStatus, expiresAt: licenseStatus === 'TRIAL' ? '2027-03-01T00:00:00.000Z' : '2026-01-01T00:00:00.000Z',
+    trialStartedAt: '2026-12-01T00:00:00.000Z', daysRemaining: licenseStatus === 'TRIAL' ? 90 : 0,
     serverTime: '2026-12-01T00:00:00.000Z'
   }), { status: 200 });
-  const { callApi } = setupTestEnv({ licenseFetchImpl: expiredFetch });
+  const { callApi } = setupTestEnv({ licenseFetchImpl: dynamicLicenseFetch });
   const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
     body: {
       hospitalId: 'hosp_vijayapura_01',
@@ -1210,6 +1211,7 @@ test('Expired licence keeps staff dashboard and status readable but blocks clini
   });
   assert.equal(claim.status, 201);
   const token = claim.json.token;
+  licenseStatus = 'EXPIRED';
 
   const status = await callApi('GET', '/api/license/status', { token });
   assert.equal(status.status, 200);
@@ -1223,4 +1225,26 @@ test('Expired licence keeps staff dashboard and status readable but blocks clini
   });
   assert.equal(write.status, 402);
   assert.equal(write.json.error, 'LICENSE_EXPIRED');
+});
+
+
+test('Expired licence blocks unauthenticated bootstrap-admin and public alert acknowledgements', async () => {
+  const expiredFetch = async () => new Response(JSON.stringify({
+    found: true, status: 'EXPIRED', expiresAt: '2026-01-01T00:00:00.000Z', daysRemaining: 0
+  }), { status: 200 });
+  const { callApi } = setupTestEnv({ licenseFetchImpl: expiredFetch });
+  const bootstrap = await callApi('POST', '/api/auth/bootstrap-admin', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01', username: 'expired_admin',
+      fullName: 'Expired Licence Admin', password: 'StrongPassword#2026'
+    }
+  });
+  assert.equal(bootstrap.status, 402);
+  assert.equal(bootstrap.json.error, 'LICENSE_EXPIRED');
+
+  const acknowledgement = await callApi('POST', '/api/public/alerts/ack', {
+    body: { hospitalId: 'hosp_vijayapura_01', bookingRef: 'NOT-LOOKED-UP', turnKey: 'turn-1' }
+  });
+  assert.equal(acknowledgement.status, 402);
+  assert.equal(acknowledgement.json.error, 'LICENSE_EXPIRED');
 });
