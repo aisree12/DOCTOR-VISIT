@@ -42,7 +42,7 @@ jobs:
           DRIVE_TOKEN_ENCRYPTION_KEY: ${{ secrets.LICENSE_STAGING_DRIVE_TOKEN_ENCRYPTION_KEY }}
           BOOTSTRAP_SETUP_SECRET: ${{ secrets.LICENSE_STAGING_BOOTSTRAP_SETUP_SECRET }}
           LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_STAGING_ISSUER_SECRET }}
-          LICENSING_STAGING_URL: ${{ vars.LICENSING_STAGING_URL }}
+          LICENSING_STAGING_URL: https://svanamsofts-clinic-licensing-staging.ezygames1234.workers.dev
           CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
         run: |
           node --input-type=module <<'NODE'
@@ -72,7 +72,7 @@ jobs:
 
       - name: Verify the isolated central licensing staging service is already online
         env:
-          LICENSING_STAGING_URL: ${{ vars.LICENSING_STAGING_URL }}
+          LICENSING_STAGING_URL: https://svanamsofts-clinic-licensing-staging.ezygames1234.workers.dev
         run: curl --fail --silent --show-error "${LICENSING_STAGING_URL%/}/health"
 
       - name: Create or reuse a dedicated staging-only D1 database
@@ -121,7 +121,7 @@ jobs:
           ALLOWED_ORIGINS = "https://staging.invalid"
           D1_SOFT_ROW_WARNING_THRESHOLD = "400000"
           SINGLE_HOSPITAL_MODE = "false"
-          LICENSING_SERVICE_URL = "${{ vars.LICENSING_STAGING_URL }}"
+          LICENSING_SERVICE_URL = "https://svanamsofts-clinic-licensing-staging.ezygames1234.workers.dev"
 
           [[d1_databases]]
           binding = "DB"
