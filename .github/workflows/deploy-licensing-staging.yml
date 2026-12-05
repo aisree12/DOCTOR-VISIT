@@ -139,6 +139,20 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler deploy --config wrangler.staging.toml
 
-      - name: Verify staging health endpoint
+      - name: Verify staging health endpoint (allow Cloudflare propagation)
+        env:
+          STAGING_HEALTH_URL: https://svanamsofts-clinic-licensing-staging.${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}.workers.dev/health
         run: |
-          curl --fail --silent --show-error https://svanamsofts-clinic-licensing-staging.${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}.workers.dev/health
+          for attempt in $(seq 1 12); do
+            status=$(curl --silent --show-error --output /tmp/staging-health.json --write-out '%{http_code}' "$STAGING_HEALTH_URL" || true)
+            if [ "$status" = "200" ] && grep -q '"ok":true' /tmp/staging-health.json; then
+              cat /tmp/staging-health.json
+              echo "Staging licensing Worker health check passed."
+              exit 0
+            fi
+            echo "Health check attempt $attempt/12 returned HTTP $status; waiting 5 seconds for Cloudflare routing propagation."
+            sleep 5
+          done
+          echo "Staging health check did not pass. Last response:"
+          cat /tmp/staging-health.json || true
+          exit 1
