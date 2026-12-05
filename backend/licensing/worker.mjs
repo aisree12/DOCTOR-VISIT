@@ -31,7 +31,7 @@ function cookieValue(request, name) {
 function base64Url(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
 }
 async function sessionSignature(payload, secret) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -42,7 +42,7 @@ async function validSession(request, env) {
   if (!env.OWNER_API_TOKEN) return false;
   const token = cookieValue(request, "svanam_owner_session");
   const [expires, signature, extra] = token.split(".");
-  if (!expires || !signature || extra || !/^\\d+$/.test(expires) || Number(expires) <= Math.floor(Date.now()/1000)) return false;
+  if (!expires || !signature || extra || ![...expires].every(char => char >= "0" && char <= "9") || Number(expires) <= Math.floor(Date.now()/1000)) return false;
   const expected = await sessionSignature(expires, env.OWNER_API_TOKEN);
   return timingSafeEqual(signature, expected);
 }
@@ -111,8 +111,8 @@ export default {
     if (path === "/v1/owner/session" && request.method === "POST") {
       if (!sameOrigin(request)) return json({ error: "INVALID_ORIGIN" }, 403);
       if (!env.OWNER_API_TOKEN) return json({ error: "OWNER_AUTH_NOT_CONFIGURED" }, 503);
-      const form = await request.formData();
-      const key = String(form.get("ownerKey") || "");
+      const form = new URLSearchParams(await request.text());
+      const key = form.get("ownerKey") || "";
       if (!timingSafeEqual(key, env.OWNER_API_TOKEN)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
       const expires = String(Math.floor(Date.now()/1000) + 8*60*60);
       const signature = await sessionSignature(expires, env.OWNER_API_TOKEN);
