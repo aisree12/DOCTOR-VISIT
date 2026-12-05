@@ -45,6 +45,7 @@ import com.example.i18n.AppStrings
 import com.example.ui.components.ClinicSurfaceCard
 import com.example.ui.components.WarningBanner
 import com.example.ui.theme.DeepTeal
+import com.example.ui.theme.MutedSage
 import com.example.ui.theme.RestrainedCoral
 import com.example.ui.theme.SecondaryInk
 
