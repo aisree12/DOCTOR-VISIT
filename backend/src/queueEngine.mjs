@@ -21,6 +21,12 @@ export function checkAvailabilityForBooking(availabilityRow, hospitalSettings, i
     return { allowed: false, reason: 'DOCTOR_ON_LEAVE_OR_HOLIDAY' };
   }
   if (
+    String(availabilityRow.blocked_reason || '').toLowerCase().includes('clinic closed by receptionist') &&
+    !isStaffOverride
+  ) {
+    return { allowed: false, reason: 'HOSPITAL_CLOSED' };
+  }
+  if (
     availabilityRow.location_status === 'OUT_OF_STATION' &&
     !isStaffOverride
   ) {
