@@ -46,7 +46,8 @@ async function statusFor(license, now) {
     status: expired ? "EXPIRED" : license.status,
     trialStartedAt: license.trial_started_at,
     expiresAt: license.expires_at,
-    daysRemaining: expired ? 0 : Math.max(0, Math.ceil((Date.parse(license.expires_at) - now) / DAY_MS))
+    daysRemaining: expired ? 0 : Math.max(0, Math.ceil((Date.parse(license.expires_at) - now) / DAY_MS)),
+    serverTime: new Date(now).toISOString()
   };
 }
 
