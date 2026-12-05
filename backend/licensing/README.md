@@ -11,7 +11,7 @@ This is an isolated Cloudflare Worker + D1 service for the separate licensed DOC
 - `POST /v1/owner/clinics/extend` — owner-only extension by 7, 15, 30, or 60 days; requires a reason.
 - `POST /v1/owner/clinics/activate` — owner-only paid activation; requires a reason.
 
-All dates are server-generated UTC timestamps. Repeated registration never resets a trial. Extensions add days after the later of current expiry or current server time. Audit records are retained. Dashboard sessions expire after eight hours and use HttpOnly/Secure/SameSite=Strict cookies. The owner key must only be entered on the HTTPS dashboard sign-in page. Do not use the raw bearer API from a browser or save the key in a password manager shared with clinics.
+All dates are server-generated UTC timestamps. Repeated registration never resets a trial. Extensions add days after the later of current expiry or current server time. Audit records are retained. Dashboard sessions expire after eight hours and use HttpOnly/Secure/SameSite=Strict cookies. Sign-in attempts are rate-limited to 10 per client IP per 15-minute window; only a SHA-256 hash of the IP is stored, and old rate-limit rows are pruned after 24 hours. Apply all licensing migrations, including `0002_owner_login_attempts.sql`, before enabling the service. The owner key must only be entered on the HTTPS dashboard sign-in page. Do not use the raw bearer API from a browser or save the key in a password manager shared with clinics.
 
 ## Deployment is intentionally not enabled yet
 
