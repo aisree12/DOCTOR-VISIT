@@ -4,6 +4,13 @@ import worker, { TRIAL_DAYS, validClinicId } from '../worker.mjs';
 
 class MemoryD1 {
   constructor() { this.licenses = new Map(); this.audit = []; }
+  async batch(statements) {
+    // The production D1 binding executes this list transactionally.
+    // The in-memory test double applies each prepared statement in order.
+    const results = [];
+    for (const statement of statements) results.push(await statement.run());
+    return results;
+  }
   prepare(sql) {
     let values = [];
     const statement = {
