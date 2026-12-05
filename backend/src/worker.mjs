@@ -89,12 +89,6 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
         if (url.pathname === '/api/auth/logout' && method === 'POST') {
           return handleLogout(request, db, runtimeEnv);
         }
-        if (url.pathname === '/api/auth/request-reset' && method === 'POST') {
-          return handleRequestPasswordReset(request, db, runtimeEnv);
-        }
-        if (url.pathname === '/api/auth/confirm-reset' && method === 'POST') {
-          return handleConfirmPasswordReset(request, db, runtimeEnv);
-        }
 
         // Public Patient Endpoints (No account or OTP required)
         if (url.pathname === '/api/public/hospitals' && method === 'GET') {
@@ -639,92 +633,6 @@ async function handleLogout(request, db, env) {
   return jsonResponse({ loggedOut: true }, 200, request, env);
 }
 
-async function handleRequestPasswordReset(request, db, env) {
-  const ip = getClientIp(request);
-  if (!(await enforceRateLimit(db, `pwdreset:${ip}`, 5, 60_000))) {
-    return jsonResponse({ error: 'Too many password reset requests' }, 429, request, env);
-  }
-  const session = await requireStaffSession(request, db);
-  if (!session || session.role_code !== 'ADMIN') {
-    return jsonResponse({ error: 'Hospital administrator authentication required to issue reset codes' }, 403, request, env);
-  }
-  const body = await parseJson(request);
-  const username = String(body.username || '').trim().toLowerCase();
-  const user = await db
-    .prepare('SELECT id, full_name FROM staff_users WHERE hospital_id = ? AND username = ?')
-    .bind(session.hospital_id, username)
-    .first();
-  if (!user) {
-    return jsonResponse({ error: 'Staff user not found in your hospital' }, 404, request, env);
-  }
-  const resetCode = randomHex(4).toUpperCase();
-  const resetHash = await sha256Hex(resetCode);
-  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-
-  await db
-    .prepare('UPDATE staff_users SET password_reset_token_hash = ?, password_reset_expires_at = ? WHERE id = ? AND hospital_id = ?')
-    .bind(resetHash, expiresAt, user.id, session.hospital_id)
-    .run();
-
-  await writeAuditLog(db, {
-    hospitalId: session.hospital_id,
-    actorStaffId: session.staff_user_id,
-    actorName: session.full_name,
-    actorRole: session.role_code,
-    actionType: 'PASSWORD_RESET_ISSUED',
-    entityType: 'staff_users',
-    entityId: user.id,
-    summary: `Issued 15-minute password reset code for ${username}`
-  });
-
-  return jsonResponse({ username, resetCode, expiresAt }, 200, request, env);
-}
-
-async function handleConfirmPasswordReset(request, db, env) {
-  const body = await parseJson(request);
-  const hospitalId = String(body.hospitalId || '').trim();
-  const username = String(body.username || '').trim().toLowerCase();
-  const resetCode = String(body.resetCode || '').trim().toUpperCase();
-  const newPassword = String(body.newPassword || '');
-
-  if (!hospitalId || !username || !resetCode || newPassword.length < 8) {
-    return jsonResponse({ error: 'Invalid reset parameters or password too short (<8 chars)' }, 400, request, env);
-  }
-
-  const user = await db
-    .prepare('SELECT id, password_reset_token_hash, password_reset_expires_at FROM staff_users WHERE hospital_id = ? AND username = ?')
-    .bind(hospitalId, username)
-    .first();
-  if (!user || !user.password_reset_token_hash || !user.password_reset_expires_at) {
-    return jsonResponse({ error: 'Invalid or expired reset code' }, 400, request, env);
-  }
-  if (Date.now() > Date.parse(user.password_reset_expires_at)) {
-    return jsonResponse({ error: 'Reset code expired' }, 400, request, env);
-  }
-  const codeHash = await sha256Hex(resetCode);
-  if (codeHash !== user.password_reset_token_hash) {
-    return jsonResponse({ error: 'Invalid reset code' }, 400, request, env);
-  }
-
-  const { hash, salt } = await hashPassword(newPassword);
-  const now = new Date().toISOString();
-  await db
-    .prepare(
-      'UPDATE staff_users SET password_hash = ?, password_salt = ?, password_reset_token_hash = NULL, password_reset_expires_at = NULL, updated_at = ? ' +
-      'WHERE id = ? AND hospital_id = ?'
-    )
-    .bind(hash, salt, now, user.id, hospitalId)
-    .run();
-
-  // Revoke existing sessions after password change
-  await db
-    .prepare('UPDATE staff_sessions SET revoked_at = ? WHERE staff_user_id = ? AND revoked_at IS NULL')
-    .bind(now, user.id)
-    .run();
-
-  return jsonResponse({ passwordReset: true }, 200, request, env);
-}
-
 async function createSession(db, { staffId, hospitalId, roleCode }) {
   const rawToken = randomToken(32);
   const tokenHash = await sha256Hex(rawToken);
@@ -966,11 +874,11 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     const sundayHoliday = operatingDayOfWeek(operatingDate) === 0;
     if (!isStaffCall && !sundayHoliday) {
       const todayIndia = indiaOperatingDate(env);
-      const tomorrowDate = new Date(todayIndia + 'T00:00:00Z');
-      tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
-      const tomorrowIndia = tomorrowDate.toISOString().slice(0, 10);
-      if (operatingDate !== todayIndia && operatingDate !== tomorrowIndia) {
-        return jsonResponse({ error: 'BOOKING_WINDOW_LIMIT', message: 'Booking is for today and tomorrow only, sir.' }, 409, request, env);
+      const latestDate = new Date(todayIndia + 'T00:00:00Z');
+      latestDate.setUTCDate(latestDate.getUTCDate() + 4);
+      const latestAllowedDate = latestDate.toISOString().slice(0, 10);
+      if (operatingDate < todayIndia || operatingDate > latestAllowedDate) {
+        return jsonResponse({ error: 'BOOKING_WINDOW_LIMIT', message: 'Please select one of the next five dates.' }, 409, request, env);
       }
     }
     return jsonResponse({
@@ -982,11 +890,11 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   }
   if (!isStaffCall) {
     const todayIndia = indiaOperatingDate(env);
-    const tomorrowDate = new Date(todayIndia + 'T00:00:00Z');
-    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
-    const tomorrowIndia = tomorrowDate.toISOString().slice(0, 10);
-    if (operatingDate !== todayIndia && operatingDate !== tomorrowIndia) {
-      return jsonResponse({ error: 'BOOKING_WINDOW_LIMIT', message: 'Booking is for today and tomorrow only, sir.' }, 409, request, env);
+    const latestDate = new Date(todayIndia + 'T00:00:00Z');
+    latestDate.setUTCDate(latestDate.getUTCDate() + 4);
+    const latestAllowedDate = latestDate.toISOString().slice(0, 10);
+    if (operatingDate < todayIndia || operatingDate > latestAllowedDate) {
+      return jsonResponse({ error: 'BOOKING_WINDOW_LIMIT', message: 'Please select one of the next five dates.' }, 409, request, env);
     }
   }
   const sessionId = String(selectedSession.id);
