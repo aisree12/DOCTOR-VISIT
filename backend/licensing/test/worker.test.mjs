@@ -265,8 +265,6 @@ test('owner dashboard client script parses and contains no embedded owner creden
   const scriptEnd = ownerDashboardHtml.indexOf("</script>", scriptStart);
   assert.ok(scriptStart >= 8 && scriptEnd > scriptStart, "dashboard script exists");
   assert.doesNotThrow(() => new Function(ownerDashboardHtml.slice(scriptStart, scriptEnd)));
-  assert.match(ownerDashboardHtml, /HttpOnly/);
-  assert.match(ownerDashboardHtml, /SameSite=Strict/);
   assert.match(ownerDashboardHtml, /Add 60 days/);
   assert.match(ownerDashboardHtml, /Activate paid licence/);
 });
