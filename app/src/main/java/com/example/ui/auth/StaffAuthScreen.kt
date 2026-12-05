@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +45,6 @@ import com.example.i18n.AppStrings
 import com.example.ui.components.ClinicSurfaceCard
 import com.example.ui.components.WarningBanner
 import com.example.ui.theme.DeepTeal
-import com.example.ui.theme.MutedSage
 import com.example.ui.theme.RestrainedCoral
 import com.example.ui.theme.SecondaryInk
 
@@ -61,7 +59,6 @@ fun StaffAuthGateScreen(
     authError: String?,
     onRegisterClinic: (code: String, clinicName: String, branchPlace: String, contactNumber: String, username: String, fullName: String, password: String) -> Unit,
     onLogin: (username: String, password: String) -> Unit,
-    onConfirmReset: (username: String, resetCode: String, newPassword: String, onDone: () -> Unit) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -72,9 +69,6 @@ fun StaffAuthGateScreen(
     var clinicName by remember { mutableStateOf("") }
     var branchPlace by remember { mutableStateOf("") }
     var contactNumber by remember { mutableStateOf("") }
-    var resetMode by remember { mutableStateOf(false) }
-    var resetCode by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -232,76 +226,30 @@ fun StaffAuthGateScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        if (!resetMode) {
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it },
-                                label = { Text(strings.passwordLabel) },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("login_password_input")
-                            )
-                            if (authError != null) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                WarningBanner(message = authError, isError = true)
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Button(
-                                onClick = { onLogin(username, password) },
-                                enabled = !authBusy,
-                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("login_submit_btn"),
-                                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
-                            ) {
-                                if (authBusy) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text(strings.staffSignInBtn)
-                                }
-                            }
-                        } else {
-                            OutlinedTextField(
-                                value = resetCode,
-                                onValueChange = { resetCode = it },
-                                label = { Text(strings.resetCodeLabel) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("reset_code_input")
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = newPassword,
-                                onValueChange = { newPassword = it },
-                                label = { Text(strings.newPasswordLabel) },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("reset_new_password_input")
-                            )
-                            if (authError != null) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                WarningBanner(message = authError, isError = true)
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Button(
-                                onClick = {
-                                    onConfirmReset(username, resetCode, newPassword) {
-                                        resetMode = false
-                                        resetCode = ""
-                                        newPassword = ""
-                                    }
-                                },
-                                enabled = !authBusy,
-                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("reset_confirm_btn"),
-                                colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
-                            ) {
-                                Text(strings.confirmResetPasswordBtn)
-                            }
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text(strings.passwordLabel) },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("login_password_input")
+                        )
+                        if (authError != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            WarningBanner(message = authError, isError = true)
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(
-                            onClick = { resetMode = !resetMode },
-                            modifier = Modifier.align(Alignment.End)
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = { onLogin(username, password) },
+                            enabled = !authBusy,
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("login_submit_btn"),
+                            colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
                         ) {
-                            Text(if (resetMode) strings.staffSignInBtn else strings.forgotResetPasswordBtn)
+                            if (authBusy) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text(strings.staffSignInBtn)
+                            }
                         }
                     }
                 }
