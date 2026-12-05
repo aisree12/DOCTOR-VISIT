@@ -203,3 +203,56 @@ test('owner clinic directory and audit history require owner authentication', as
   assert.equal(auditBody.audit.length, 1);
   assert.equal(auditBody.audit[0].reason, 'Approved extension');
 });
+
+
+test('owner dashboard serves without exposing the owner key and issues secure HttpOnly sessions', async () => {
+  const env = { LICENSES:new MemoryD1(), OWNER_API_TOKEN:'owner-secret-long-value-for-testing' };
+  const page = await worker.fetch(req('/owner'), env);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(html, /Owner sign in/);
+  assert.doesNotMatch(html, /owner-secret-long-value-for-testing/);
+
+  const denied = await worker.fetch(req('/v1/owner/session', {
+    method:'POST', body:{ownerKey:'wrong-owner-key'}
+  }), env);
+  assert.equal(denied.status, 401);
+
+  const loginRequest = new Request('https://licensing.test/v1/owner/session', {
+    method:'POST',
+    headers:{'content-type':'application/x-www-form-urlencoded',origin:'https://licensing.test'},
+    body:new URLSearchParams({ownerKey:env.OWNER_API_TOKEN})
+  });
+  const login = await worker.fetch(loginRequest, env);
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Secure/);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.doesNotMatch(cookie, new RegExp(env.OWNER_API_TOKEN));
+
+  const session = await worker.fetch(new Request('https://licensing.test/v1/owner/session', {
+    headers:{cookie:cookie.split(';')[0]}
+  }), env);
+  assert.equal((await session.json()).authenticated, true);
+
+  const logout = await worker.fetch(new Request('https://licensing.test/v1/owner/logout', {
+    method:'POST',headers:{origin:'https://licensing.test',cookie:cookie.split(';')[0]}
+  }), env);
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('owner cookie cannot be used for cross-origin licence changes', async () => {
+  const env = { LICENSES:new MemoryD1(), OWNER_API_TOKEN:'owner-secret-long-value-for-testing' };
+  const expiry = String(Math.floor(Date.now()/1000)+3600);
+  const key = await crypto.subtle.importKey('raw',new TextEncoder().encode(env.OWNER_API_TOKEN),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(expiry)));
+  let binary=''; for(const b of sig) binary+=String.fromCharCode(b);
+  const signature=btoa(binary).replace(/=/g,'').replace(/\\+/g,'-').replace(/\\//g,'_');
+  const response = await worker.fetch(new Request('https://licensing.test/v1/owner/clinics/activate', {
+    method:'POST',
+    headers:{'content-type':'application/json',cookie:'svanam_owner_session='+expiry+'.'+signature,origin:'https://attacker.example'},
+    body:JSON.stringify({clinicId:'hosp_abc123',reason:'Should be rejected'})
+  }), env);
+  assert.equal(response.status, 403);
+});
