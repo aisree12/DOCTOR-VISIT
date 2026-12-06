@@ -4,7 +4,6 @@ on:
   workflow_run:
     workflows: ["DOCTOR APPOINTMENT - Verify Licensed Integration"]
     types: [completed]
-    branches: [integration/licensed-edition-review]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +15,7 @@ concurrency:
 
 jobs:
   deploy-hospital-staging:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'integration/licensed-edition-review') }}
     runs-on: ubuntu-latest
     environment: licensing-staging
     steps:
