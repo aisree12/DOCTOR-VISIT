@@ -47,6 +47,7 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
             driveOAuthConfigured: isDriveOAuthConfigured(runtimeEnv),
             singleHospitalMode: runtimeEnv.SINGLE_HOSPITAL_MODE === 'true',
             securityConfigurationReady: Boolean(runtimeEnv.SESSION_SIGNING_SECRET && runtimeEnv.DRIVE_TOKEN_ENCRYPTION_KEY),
+            licensingServiceConfigured: Boolean(runtimeEnv.LICENSING_SERVICE_URL),
             bootstrapSetupReady: Boolean(runtimeEnv.BOOTSTRAP_SETUP_SECRET && String(runtimeEnv.BOOTSTRAP_SETUP_SECRET).length >= 24),
             timestamp: new Date().toISOString()
           }, 200, request, runtimeEnv);
