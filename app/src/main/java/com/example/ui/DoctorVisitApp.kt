@@ -125,6 +125,9 @@ fun DoctorVisitApp(
         val currentStatus = licenseStatus
         val clinicId = state.activeHospital?.id.orEmpty()
         if (currentStatus?.status == "TRIAL" && clinicId.isNotBlank()) {
+            // Schedule background delivery while the app is closed. Every worker
+            // revalidates against the licensing server before it can notify.
+            TrialReminderScheduler.sync(context, clinicId, currentStatus)
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -135,6 +138,8 @@ fun DoctorVisitApp(
             } else {
                 TrialReminderNotifier.notifyIfDue(context, clinicId, currentStatus)
             }
+        } else if (clinicId.isNotBlank()) {
+            TrialReminderScheduler.cancel(context, clinicId)
         }
     }
     val navController = rememberNavController()
