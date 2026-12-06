@@ -45,8 +45,7 @@ object TrialReminderScheduler {
             } else {
                 // daysRemaining is calculated with CEIL on the server. A warning
                 // is due on entering its window; if the app opens late, run now.
-                val delay = if (status.daysRemaining <= threshold) 0L else
-                    (expiry - serverNow - ((threshold - 1L) * DAY_MS)).coerceAtLeast(0L)
+                val delay = reminderDelayMs(expiry, serverNow, threshold, status.daysRemaining)
                 val request = OneTimeWorkRequestBuilder<TrialReminderWorker>()
                     .setInputData(workDataOf(
                         TrialReminderWorker.KEY_CLINIC_ID to clinicId,
@@ -67,6 +66,12 @@ object TrialReminderScheduler {
             WorkManager.getInstance(context.applicationContext)
                 .cancelUniqueWork(workName(clinicId, threshold))
         }
+    }
+
+    internal fun reminderDelayMs(expiryMs: Long, serverNowMs: Long, thresholdDays: Int, daysRemaining: Int): Long {
+        require(thresholdDays in TrialReminderWorker.REMINDER_DAYS)
+        return if (daysRemaining <= thresholdDays) 0L else
+            (expiryMs - serverNowMs - (thresholdDays.toLong() * DAY_MS)).coerceAtLeast(0L)
     }
 
     private fun workName(clinicId: String, threshold: Int) =
