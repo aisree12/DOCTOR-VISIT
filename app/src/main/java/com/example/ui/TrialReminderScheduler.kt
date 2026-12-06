@@ -39,13 +39,14 @@ object TrialReminderScheduler {
 
         TrialReminderWorker.REMINDER_DAYS.forEach { threshold ->
             val name = workName(clinicId, threshold)
-            if (status.daysRemaining < threshold) {
+            val nextThreshold = when (threshold) { 15 -> 7; 7 -> 3; else -> 0 }
+            if (status.daysRemaining <= nextThreshold) {
                 workManager.cancelUniqueWork(name)
             } else {
-                // daysRemaining is calculated with CEIL on the server. A 15-day
-                // reminder begins when the remaining duration first enters 15 days.
-                val delay = (expiry - serverNow - ((threshold - 1L) * DAY_MS))
-                    .coerceAtLeast(0L)
+                // daysRemaining is calculated with CEIL on the server. A warning
+                // is due on entering its window; if the app opens late, run now.
+                val delay = if (status.daysRemaining <= threshold) 0L else
+                    (expiry - serverNow - ((threshold - 1L) * DAY_MS)).coerceAtLeast(0L)
                 val request = OneTimeWorkRequestBuilder<TrialReminderWorker>()
                     .setInputData(workDataOf(
                         TrialReminderWorker.KEY_CLINIC_ID to clinicId,
