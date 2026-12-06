@@ -127,6 +127,10 @@ jobs:
           database_name = "doctor-appointment-licensed-staging"
           database_id = "$STAGING_D1_DATABASE_ID"
           migrations_dir = "migrations"
+
+          [[services]]
+          binding = "LICENSING_SERVICE"
+          service = "svanamsofts-clinic-licensing-staging"
           EOF
 
       - name: Apply migrations to the dedicated staging D1 database
