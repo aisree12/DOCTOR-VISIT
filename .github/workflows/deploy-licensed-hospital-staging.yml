@@ -6,11 +6,6 @@ on:
     paths:
       - .github/workflows/deploy-licensed-hospital-staging.yml
   workflow_dispatch:
-    inputs:
-      confirm_staging_deploy:
-        description: "Type DEPLOY_STAGING_ONLY to create an isolated test Worker and D1 database"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -21,7 +16,7 @@ concurrency:
 
 jobs:
   deploy-hospital-staging:
-    if: ${{ github.event_name == 'push' || inputs.confirm_staging_deploy == 'DEPLOY_STAGING_ONLY' }}
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     environment: licensing-staging
     steps:
