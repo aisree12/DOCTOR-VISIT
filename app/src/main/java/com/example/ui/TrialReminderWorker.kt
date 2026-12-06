@@ -31,9 +31,10 @@ class TrialReminderWorker(
             .getOrElse { return Result.retry() }
         if (status.status != "TRIAL") return Result.success()
 
+        val nextThreshold = when (threshold) { 15 -> 7; 7 -> 3; else -> 0 }
         return when {
-            status.daysRemaining == threshold -> {
-                TrialReminderNotifier.notifyIfDue(applicationContext, clinicId, status)
+            status.daysRemaining in (nextThreshold + 1)..threshold -> {
+                TrialReminderNotifier.notifyIfDue(applicationContext, clinicId, status, threshold)
                 Result.success()
             }
             status.daysRemaining > threshold -> Result.retry()
