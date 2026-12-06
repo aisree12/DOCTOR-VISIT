@@ -25,14 +25,12 @@ object TrialReminderNotifier {
             ) != PackageManager.PERMISSION_GRANTED
 
     fun notifyIfDue(context: Context, clinicId: String, status: ClinicLicenseStatus) {
-        if (clinicId.isBlank() || status.status != "TRIAL" || status.daysRemaining !in 1..15) return
+        if (clinicId.isBlank() || status.status != "TRIAL" || status.daysRemaining !in setOf(15, 7, 3)) return
         if (needsNotificationPermission(context)) return
 
-        val threshold = when (status.daysRemaining) {
-            in 8..15 -> 15
-            in 4..7 -> 7
-            else -> 3
-        }
+        // Send each reminder only on its actual server-reported threshold day.
+        // Never label a 9-day balance as a "15 days left" reminder.
+        val threshold = status.daysRemaining
         val trialKey = status.startsAt?.takeIf { it.isNotBlank() }
             ?: status.expiresAt?.takeIf { it.isNotBlank() }
             ?: return
