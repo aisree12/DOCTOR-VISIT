@@ -1,0 +1,159 @@
+name: DOCTOR APPOINTMENT - Deploy Licensing PRODUCTION
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Type DEPLOY_LICENSING_PRODUCTION to deploy the live licensing service"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doctor-appointment-licensing-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    if: ${{ inputs.confirm_production_deploy == 'DEPLOY_LICENSING_PRODUCTION' }}
+    runs-on: ubuntu-latest
+    environment: licensing-production
+    steps:
+      - name: Checkout verified release candidate
+        uses: actions/checkout@v4
+        with:
+          ref: integration/licensed-edition-review
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run licensing backend tests
+        working-directory: backend/licensing
+        run: npm test
+
+      - name: Validate production configuration without printing secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_PRODUCTION_ISSUER_SECRET }}
+          OWNER_API_TOKEN: ${{ secrets.LICENSING_PRODUCTION_OWNER_API_TOKEN }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const required = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'LICENSE_ISSUER_SECRET', 'OWNER_API_TOKEN', 'CLOUDFLARE_WORKERS_SUBDOMAIN'];
+          const missing = required.filter((name) => !process.env[name]);
+          if (missing.length) {
+            console.error('Missing production configuration: ' + missing.join(', '));
+            process.exit(1);
+          }
+          for (const name of ['LICENSE_ISSUER_SECRET', 'OWNER_API_TOKEN']) {
+            if (process.env[name].length < 32) throw new Error(name + ' must be at least 32 characters.');
+          }
+          if (!/^[a-z0-9-]+$/i.test(process.env.CLOUDFLARE_WORKERS_SUBDOMAIN)) throw new Error('CLOUDFLARE_WORKERS_SUBDOMAIN must be the account workers.dev subdomain.');
+          if (process.env.CLOUDFLARE_WORKERS_SUBDOMAIN.includes('staging')) throw new Error('A staging workers.dev subdomain cannot be used for production.');
+          console.log('Production configuration is present and structurally valid.');
+          NODE
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.170.0
+
+      - name: Verify Cloudflare account access
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler whoami
+
+      - name: Create or reuse dedicated production licensing D1 database
+        id: production-db
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+          const headers = { Authorization: 'Bearer ' + process.env.CLOUDFLARE_API_TOKEN, 'Content-Type': 'application/json' };
+          const base = 'https://api.cloudflare.com/client/v4/accounts/' + account + '/d1/database';
+          const listResponse = await fetch(base + '?per_page=100', { headers });
+          const listBody = await listResponse.json();
+          if (!listResponse.ok || !listBody.success) throw new Error('Could not list D1 databases: ' + JSON.stringify(listBody.errors));
+          const name = 'svanamsofts-clinic-licenses';
+          let database = (listBody.result || []).find((item) => item.name === name);
+          if (!database) {
+            const createResponse = await fetch(base, { method: 'POST', headers, body: JSON.stringify({ name }) });
+            const createBody = await createResponse.json();
+            if (!createResponse.ok || !createBody.success) throw new Error('Could not create dedicated production licensing D1: ' + JSON.stringify(createBody.errors));
+            database = createBody.result;
+          }
+          if (!database?.uuid) throw new Error('Cloudflare did not return the production licensing D1 ID.');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'database_id=' + database.uuid + '\n');
+          console.log('Dedicated production licensing D1 is ready; existing hospital databases were not modified.');
+          NODE
+
+      - name: Create production Wrangler configuration
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LICENSE_PRODUCTION_D1_DATABASE_ID: ${{ steps.production-db.outputs.database_id }}
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+        run: |
+          cat > wrangler.production.toml <<EOF
+          name = "svanamsofts-clinic-licensing"
+          main = "worker.mjs"
+          compatibility_date = "2025-10-01"
+          workers_dev = true
+          preview_urls = false
+          account_id = "$CLOUDFLARE_ACCOUNT_ID"
+
+          [[d1_databases]]
+          binding = "LICENSES"
+          database_name = "svanamsofts-clinic-licenses"
+          database_id = "$LICENSE_PRODUCTION_D1_DATABASE_ID"
+          migrations_dir = "migrations"
+
+          [vars]
+          ALLOWED_ORIGIN = "https://svanamsofts-clinic-licensing.$CLOUDFLARE_WORKERS_SUBDOMAIN.workers.dev"
+          EOF
+
+      - name: Apply migrations only to the dedicated production licensing D1
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler d1 migrations apply svanamsofts-clinic-licenses --remote --config wrangler.production.toml
+
+      - name: Configure production-only Worker secrets
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LICENSE_ISSUER_SECRET: ${{ secrets.LICENSING_PRODUCTION_ISSUER_SECRET }}
+          OWNER_API_TOKEN: ${{ secrets.LICENSING_PRODUCTION_OWNER_API_TOKEN }}
+        run: |
+          printf '%s' "$LICENSE_ISSUER_SECRET" | wrangler secret put LICENSE_ISSUER_SECRET --config wrangler.production.toml
+          printf '%s' "$OWNER_API_TOKEN" | wrangler secret put OWNER_API_TOKEN --config wrangler.production.toml
+
+      - name: Deploy production licensing Worker
+        working-directory: backend/licensing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: wrangler deploy --config wrangler.production.toml
+
+      - name: Verify production licensing health endpoint
+        env:
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+        run: |
+          URL="https://svanamsofts-clinic-licensing.$CLOUDFLARE_WORKERS_SUBDOMAIN.workers.dev/health"
+          BODY="$(curl --fail --silent --show-error "$URL")"
+          echo "$BODY" | node --input-type=module -e '
+            let data = "";
+            for await (const chunk of process.stdin) data += chunk;
+            const body = JSON.parse(data);
+            if (body.ok !== true || body.service !== "svanamsofts-clinic-licensing") process.exit(1);
+            console.log("Production licensing health check passed.");
+          '
