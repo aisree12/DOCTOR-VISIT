@@ -8,6 +8,8 @@ on:
       - "backend/**"
       - "pwa/**"
       - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
       - ".github/workflows/test-licensed-integration.yml"
       - ".github/workflows/deploy-licensing-staging.yml"
       - ".github/workflows/deploy-licensed-hospital-staging.yml"
