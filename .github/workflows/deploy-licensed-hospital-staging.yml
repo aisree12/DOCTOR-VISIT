@@ -255,5 +255,35 @@ jobs:
           }, null, 2));
           NODE
 
+      - name: Smoke-test patient PWA against isolated licensed staging API
+        env:
+          CLOUDFLARE_WORKERS_SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const base = 'https://doctor-appointments-api-licensed-staging.' + process.env.CLOUDFLARE_WORKERS_SUBDOMAIN + '.workers.dev';
+          const html = fs.readFileSync('pwa/index.html', 'utf8');
+          if (!html.includes("new URLSearchParams(location.search).get('api')")) {
+            throw new Error('Patient PWA does not accept an isolated API origin from its clinic link.');
+          }
+          if (!html.includes('const payload = {\n        hospitalId,')) {
+            throw new Error('Patient PWA booking payload does not identify the selected clinic.');
+          }
+          const response = await fetch(base + '/api/public/hospitals?date=' + new Date().toISOString().slice(0, 10));
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok || !Array.isArray(body.hospitals) || !Array.isArray(body.doctors)) {
+            throw new Error('PWA patient directory could not read the isolated staging API: HTTP ' + response.status + ' ' + JSON.stringify(body));
+          }
+          console.log(JSON.stringify({
+            patientPwaSource: 'validated',
+            clinicApiOverride: 'validated',
+            publicDirectoryHttpStatus: response.status,
+            hospitalsReturned: body.hospitals.length,
+            doctorsReturned: body.doctors.length,
+            isolatedStagingOnly: true,
+            productionTouched: false
+          }, null, 2));
+          NODE
+
       - name: Verify expired-licence booking enforcement remains active in code
         run: node --test backend/tests/worker.test.mjs
