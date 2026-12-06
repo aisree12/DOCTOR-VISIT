@@ -337,7 +337,7 @@ function normalizeEnv(env = {}) {
   };
 }
 
-async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
+async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl, clinicDetails = {}) {
   const base = String(env.LICENSING_SERVICE_URL || '').trim().replace(/\/+$/, '');
   const issuerSecret = String(env.LICENSE_ISSUER_SECRET || '');
   if (!base.startsWith('https://') || issuerSecret.length < 32) {
@@ -361,7 +361,7 @@ async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
     response = await centralFetch(`${base}/v1/internal/clinics/register`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clinicId: hospitalId })
+      body: JSON.stringify({ clinicId: hospitalId, clinicName: clinicDetails.clinicName || '', contactNumber: clinicDetails.contactNumber || '', location: clinicDetails.location || '' })
     });
     const registrationText = await response.clone().text().catch(() => '');
     payload = await response.json().catch(() => ({}));
@@ -560,7 +560,7 @@ async function handleRegisterClinic(request, db, env, fetchImpl = fetch) {
   let licensePending = false;
   let licenseErrorForResponse = '';
   try {
-    license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl);
+    license = await fetchCentralLicenseStatus(hospitalId, env, fetchImpl, { clinicName, contactNumber, location: branchPlace });
   } catch (licenseError) {
     // Log and optionally expose only a sanitized error code; never log secrets or request headers.
     licenseErrorForResponse = String(licenseError?.message || 'LICENSING_SERVICE_UNAVAILABLE').replace(/[^A-Z0-9_ -]/gi, '').slice(0, 100);
