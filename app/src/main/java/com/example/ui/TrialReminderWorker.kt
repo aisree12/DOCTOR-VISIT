@@ -20,7 +20,7 @@ class TrialReminderWorker(
         val threshold = inputData.getInt(KEY_THRESHOLD, 0)
         if (clinicId.isBlank() || threshold !in REMINDER_DAYS) return Result.failure()
 
-        val session = StaffSessionVault(applicationContext).load()
+        val session = StaffSessionVault(applicationContext).loadForBackground()
             ?: return Result.success()
         if (session.hospitalId != clinicId) return Result.success()
 
