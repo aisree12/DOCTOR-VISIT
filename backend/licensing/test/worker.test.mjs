@@ -20,7 +20,7 @@ class MemoryD1 {
       all: async () => {
         if (sql.includes("FROM clinic_licenses WHERE instr(clinic_id, ?) > 0")) {
           const needle = String(values[0]);
-          return { results: [...this.licenses.values()].filter(row => row.clinic_id.includes(needle)).slice(0, values[1]) };
+          return { results: [...this.licenses.values()].filter(row => row.clinic_id.includes(needle) || (row.clinic_name || '').includes(needle) || (row.contact_number || '').includes(needle) || (row.location || '').includes(needle)).slice(0, values[values.length - 1]) };
         }
         if (sql.includes("FROM clinic_licenses ORDER BY")) return { results: [...this.licenses.values()].slice(0, values[0]) };
         if (sql.includes("FROM license_audit")) {
@@ -32,8 +32,8 @@ class MemoryD1 {
       },
       run: async () => {
         if (sql.startsWith('INSERT OR IGNORE INTO clinic_licenses')) {
-          const [id, started, expires, created, updated] = values;
-          if (!this.licenses.has(id)) this.licenses.set(id, { clinic_id:id, status:'TRIAL', trial_started_at:started, expires_at:expires, activated_at:null, created_at:created, updated_at:updated });
+          const [id, started, expires, created, updated, clinicName='', contactNumber='', location=''] = values;
+          if (!this.licenses.has(id)) this.licenses.set(id, { clinic_id:id, status:'TRIAL', trial_started_at:started, expires_at:expires, activated_at:null, created_at:created, updated_at:updated, clinic_name:clinicName, contact_number:contactNumber, location });
         } else if (sql.startsWith("UPDATE clinic_licenses SET status = 'TRIAL'")) {
           const [expires, updated, id] = values; const row = this.licenses.get(id);
           if (row) Object.assign(row, { status:'TRIAL', expires_at:expires, updated_at:updated });
@@ -73,11 +73,14 @@ test('clinic identifiers are validated and trial duration is 90 days', () => {
 test('registration creates one 90-day trial and is idempotent', async () => {
   const env = { LICENSES:new MemoryD1(), LICENSE_ISSUER_SECRET:'issuer-secret-long' };
   const call = () => worker.fetch(req('/v1/internal/clinics/register', {
-    method:'POST', body:{clinicId:'hosp_abc123'}, headers:{'x-license-issuer-key':'issuer-secret-long'}
+    method:'POST', body:{clinicId:'hosp_abc123',clinicName:'Sunrise Clinic',contactNumber:'9876543210',location:'Vijayapura'}, headers:{'x-license-issuer-key':'issuer-secret-long'}
   }), env);
   const first = await call(); const firstBody = await first.json();
   assert.equal(first.status, 201); assert.equal(firstBody.license.status, 'TRIAL');
   assert.equal(firstBody.license.daysRemaining, 90);
+  assert.equal(env.LICENSES.licenses.get('hosp_abc123').clinic_name, 'Sunrise Clinic');
+  assert.equal(env.LICENSES.licenses.get('hosp_abc123').contact_number, '9876543210');
+  assert.equal(env.LICENSES.licenses.get('hosp_abc123').location, 'Vijayapura');
   const second = await call(); const secondBody = await second.json();
   assert.equal(second.status, 200); assert.equal(secondBody.alreadyRegistered, true);
   assert.equal(env.LICENSES.licenses.size, 1);
@@ -187,7 +190,7 @@ test('preflight never grants wildcard browser access', async () => {
 test('owner clinic directory and audit history require owner authentication', async () => {
   const db = new MemoryD1();
   const now = new Date().toISOString();
-  db.licenses.set('hosp_abc123', {clinic_id:'hosp_abc123',status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()+10*86400000).toISOString(),activated_at:null,updated_at:now});
+  db.licenses.set('hosp_abc123', {clinic_id:'hosp_abc123',status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()+10*86400000).toISOString(),activated_at:null,updated_at:now,clinic_name:'Sunrise Clinic',contact_number:'9876543210',location:'Vijayapura'});
   db.licenses.set('clinic_xyz789', {clinic_id:'clinic_xyz789',status:'PAID',trial_started_at:now,expires_at:new Date(Date.now()+10*86400000).toISOString(),activated_at:now,updated_at:now});
   db.audit.push(['hosp_abc123','EXTEND_TRIAL',15,'Approved extension',now]);
 
@@ -203,6 +206,11 @@ test('owner clinic directory and audit history require owner authentication', as
   assert.equal(listBody.count, 1);
   assert.equal(listBody.clinics[0].clinicId, 'hosp_abc123');
   assert.equal(listBody.clinics[0].status, 'TRIAL');
+  assert.equal(listBody.clinics[0].clinicName, 'Sunrise Clinic');
+  assert.equal(listBody.clinics[0].contactNumber, '9876543210');
+
+  const byMobile = await worker.fetch(req('/v1/owner/clinics?q=9876543210', { headers:{authorization:'Bearer owner-secret-long'} }), env);
+  assert.equal((await byMobile.json()).count, 1);
 
   const audit = await worker.fetch(req('/v1/owner/clinics/audit?clinicId=hosp_abc123', {
     headers:{authorization:'Bearer owner-secret-long'}
