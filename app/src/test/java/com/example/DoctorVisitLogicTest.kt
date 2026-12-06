@@ -27,7 +27,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `walk-in joins same sequential queue and emergency priority shifts estimates`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val initialCount = repo.appointments.value.size
         val result = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
@@ -55,7 +55,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `out of station blocks online booking unless staff override enabled`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         repo.updateDoctorLocationStatus(
             "doc_kulkarni_01",
             DoctorLocationStatus.OUT_OF_STATION,
@@ -99,7 +99,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `pausing chamber preserves confirmed bookings and does not block patient booking`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val beforeSize = repo.appointments.value.size
         repo.updateDoctorChamberStatus(
             "doc_kulkarni_01",
@@ -128,7 +128,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `family members can share same mobile number without OTP or email`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val first = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
             doctorId = "doc_kulkarni_01",
@@ -148,7 +148,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `daily summary and start fresh tomorrow preserve clinic config and saved registers`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val hospital = repo.hospitals.value.first()
         val doctor = repo.doctors.value.first()
         val appts = repo.appointments.value.filter { it.hospitalId == hospital.id }
@@ -227,7 +227,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `schedule visibility off and holiday leave ranges block online patient bookings cleanly`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         repo.setScheduleVisibility(
             doctorId = "doc_kulkarni_01",
             startDateIso = repo.activeDateIso.value,
@@ -289,7 +289,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `submitting upi transaction ref keeps payment pending until staff verifies bank receipt`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val target = repo.appointments.value.first { it.id == "apt_5" }
         assertEquals(PaymentState.PENDING, target.paymentState)
 
@@ -322,7 +322,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `doctor can grant and revoke receptionist full clinic authority cleanly`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val receptionist = repo.staffMembers.value.first { it.role == UserRole.RECEPTIONIST }
         repo.toggleStaffPermission(receptionist.id, true, true, true)
         val granted = repo.staffMembers.value.first { it.id == receptionist.id }
@@ -347,7 +347,7 @@ class DoctorVisitLogicTest {
         val validIssues = BookingValidator.validatePatientForm("Basavaraj Patil", "9845012345", "Indi")
         assertTrue(validIssues.isEmpty())
 
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val hospital = repo.hospitals.value.first()
         val uri = BookingValidator.buildUpiPaymentUri(hospital, hospital.defaultTokenAdvance, "DA-011201-010")
         assertTrue(uri.startsWith("upi://pay?"))
@@ -358,7 +358,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `consultation timer starts only on startConsultation and blocks simultaneous active consultations`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         // New booking starts with timer unstarted (0L)
         val created = repo.createBooking(
             hospitalId = "hosp_vijayapura_01",
@@ -398,7 +398,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `next three waiting patients receive exact kannada alert once per turn and re-evaluate on absent`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val activeConsult = repo.appointments.value.first { it.status == QueueStatus.IN_CONSULTATION }
         assertTrue(repo.completeConsultation(activeConsult.id).isSuccess)
         assertTrue(
@@ -447,7 +447,7 @@ class DoctorVisitLogicTest {
 
     @Test
     fun `staff can update patient queue number and hospital-issued appointment timing cleanly`() {
-        val repo = DemoClinicRepository()
+        val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val waiting = QueueCalculator.selectNextEligibleForAlert(repo.appointments.value, 5)
         assertTrue(waiting.size >= 2)
         val first = waiting[0]
