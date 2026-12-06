@@ -197,9 +197,12 @@ export default {
     if (path === "/v1/owner/clinics" && request.method === "GET") {
       if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
       const query = cleanText(url.searchParams.get("q"), 100), limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 25));
+      // Diagnostic smoke-test clinics remain stored for audit/debugging, but are hidden by default.
+      // Owners can explicitly include them with includeDiagnostics=true; no records are deleted.
+      const visibility = url.searchParams.get("includeDiagnostics") === "true" ? "" : "clinic_id NOT LIKE 'hosp_diag_%' AND ";
       const result = query
-        ? await env.LICENSES.prepare("SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at, clinic_name, contact_number, location FROM clinic_licenses WHERE instr(clinic_id, ?) > 0 OR instr(clinic_name, ?) > 0 OR instr(contact_number, ?) > 0 OR instr(location, ?) > 0 ORDER BY updated_at DESC LIMIT ?").bind(query, query, query, query, limit).all()
-        : await env.LICENSES.prepare("SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at, clinic_name, contact_number, location FROM clinic_licenses ORDER BY updated_at DESC LIMIT ?").bind(limit).all();
+        ? await env.LICENSES.prepare("SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at, clinic_name, contact_number, location FROM clinic_licenses WHERE " + visibility + "(instr(clinic_id, ?) > 0 OR instr(clinic_name, ?) > 0 OR instr(contact_number, ?) > 0 OR instr(location, ?) > 0) ORDER BY updated_at DESC LIMIT ?").bind(query, query, query, query, limit).all()
+        : await env.LICENSES.prepare("SELECT clinic_id, status, trial_started_at, expires_at, activated_at, updated_at, clinic_name, contact_number, location FROM clinic_licenses WHERE " + visibility + "1 = 1 ORDER BY updated_at DESC LIMIT ?").bind(limit).all();
       const now = Date.now(), rows = result.results || [];
       return json({ clinics: rows.map(row => ({ ...statusFor(row, now), clinicName: row.clinic_name || "", contactNumber: row.contact_number || "", location: row.location || "", activatedAt: row.activated_at, updatedAt: row.updated_at })), count: rows.length, limit });
     }
