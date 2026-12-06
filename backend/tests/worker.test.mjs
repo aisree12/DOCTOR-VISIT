@@ -242,7 +242,7 @@ test('Clinic registration treats central licence status 404 as not registered an
   };
   setLicenseFetchImpl(async (input, init = {}) => {
     const target = new URL(String(input));
-    calls.push({ method: init.method || 'GET', path: target.pathname });
+    calls.push({ method: init.method || 'GET', path: target.pathname, body: init.body ? JSON.parse(init.body) : null });
     if ((init.method || 'GET') === 'GET' && target.pathname.endsWith('/status') && calls.filter((call) => call.path.endsWith('/status')).length === 1) {
       return new Response(JSON.stringify({ error: 'CLINIC_NOT_REGISTERED' }), { status: 404 });
     }
@@ -275,6 +275,9 @@ test('Clinic registration treats central licence status 404 as not registered an
   assert.deepEqual(calls.map((call) => call.method), ['GET', 'POST', 'GET', 'POST']);
   const metadataCall = calls[3];
   assert.equal(metadataCall.path.endsWith('/register'), true);
+  assert.equal(metadataCall.body.clinicName, '404 Recovery Test Clinic');
+  assert.equal(metadataCall.body.contactNumber, '9999999999');
+  assert.equal(metadataCall.body.location, 'Staging Test');
 });
 
 test('Dedicated hospital Worker allows only one active invitation and one clinic', async () => {
