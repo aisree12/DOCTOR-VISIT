@@ -1,10 +1,10 @@
 name: DOCTOR APPOINTMENT - Deploy Licensed Hospital STAGING Only
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/deploy-licensed-hospital-staging.yml
+  workflow_run:
+    workflows: ["DOCTOR APPOINTMENT - Verify Licensed Integration"]
+    types: [completed]
+    branches: [integration/licensed-edition-review]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   deploy-hospital-staging:
-    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     environment: licensing-staging
     steps:
