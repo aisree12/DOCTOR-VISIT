@@ -344,8 +344,13 @@ async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
     throw new Error('LICENSING_SERVICE_NOT_CONFIGURED');
   }
   const headers = { 'X-License-Issuer-Key': issuerSecret };
+  // Use a Cloudflare service binding for same-account Worker-to-Worker calls.
+  // Public workers.dev fetches between Workers in the same zone can fail with 1042.
+  const centralFetch = env.LICENSING_SERVICE?.fetch
+    ? (url, init = {}) => env.LICENSING_SERVICE.fetch(new Request(url, init))
+    : fetchImpl;
   const statusUrl = `${base}/v1/internal/clinics/${encodeURIComponent(hospitalId)}/status`;
-  let response = await fetchImpl(statusUrl, { method: 'GET', headers });
+  let response = await centralFetch(statusUrl, { method: 'GET', headers });
   let payload = await response.json().catch(() => ({}));
   // The central service may represent an unknown clinic as either HTTP 404
   // or HTTP 200 with found:false. Both mean "not registered yet", not outage.
@@ -353,7 +358,7 @@ async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
     throw new Error(payload.error || `LICENSING_STATUS_HTTP_${response.status}`);
   }
   if (response.status === 404 || !payload.found) {
-    response = await fetchImpl(`${base}/v1/internal/clinics/register`, {
+    response = await centralFetch(`${base}/v1/internal/clinics/register`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ clinicId: hospitalId })
@@ -366,7 +371,7 @@ async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
         ? `LICENSE_REGISTRATION_HTTP_${response.status}: ${detail}`
         : `LICENSE_REGISTRATION_HTTP_${response.status}`);
     }
-    response = await fetchImpl(statusUrl, { method: 'GET', headers });
+    response = await centralFetch(statusUrl, { method: 'GET', headers });
     payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `LICENSING_CONFIRM_HTTP_${response.status}`);
   }
