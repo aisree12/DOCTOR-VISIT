@@ -229,6 +229,52 @@ test('Clinic registration consumes an invitation once and creates an isolated cl
 });
 
 
+test('Clinic registration treats central licence status 404 as not registered and starts a trial', async () => {
+  const { callApi, setLicenseFetchImpl } = setupTestEnv();
+  const calls = [];
+  const trial = {
+    found: true,
+    status: 'TRIAL',
+    trialStartedAt: '2026-12-06T00:00:00.000Z',
+    expiresAt: '2027-03-06T00:00:00.000Z',
+    daysRemaining: 90,
+    serverTime: '2026-12-06T00:00:00.000Z'
+  };
+  setLicenseFetchImpl(async (input, init = {}) => {
+    const target = new URL(String(input));
+    calls.push({ method: init.method || 'GET', path: target.pathname });
+    if ((init.method || 'GET') === 'GET' && target.pathname.endsWith('/status') && calls.filter((call) => call.path.endsWith('/status')).length === 1) {
+      return new Response(JSON.stringify({ error: 'CLINIC_NOT_REGISTERED' }), { status: 404 });
+    }
+    if (init.method === 'POST' && target.pathname.endsWith('/register')) {
+      return new Response(JSON.stringify({ license: trial }), { status: 201 });
+    }
+    if ((init.method || 'GET') === 'GET' && target.pathname.endsWith('/status')) {
+      return new Response(JSON.stringify(trial), { status: 200 });
+    }
+    return new Response(JSON.stringify({ error: 'UNEXPECTED_REQUEST' }), { status: 500 });
+  });
+
+  const issued = await callApi('POST', '/api/owner/registration-codes', { body: { expiresInDays: 1 } });
+  const registered = await callApi('POST', '/api/auth/register-clinic', {
+    body: {
+      code: issued.json.code,
+      clinicName: '404 Recovery Test Clinic',
+      branchPlace: 'Staging Test',
+      contactNumber: '9999999999',
+      username: 'status404_admin',
+      fullName: 'Dr Status Test',
+      password: 'ClinicPassword#2026'
+    }
+  });
+
+  assert.equal(registered.status, 201);
+  assert.equal(registered.json.licensePending, false);
+  assert.equal(registered.json.license.status, 'TRIAL');
+  assert.equal(registered.json.license.daysRemaining, 90);
+  assert.deepEqual(calls.map((call) => call.method), ['GET', 'POST', 'GET']);
+});
+
 test('Dedicated hospital Worker allows only one active invitation and one clinic', async () => {
   const { callApi, sqlite } = setupTestEnv({ singleHospitalMode: true, seedClinics: false });
   const issued = await callApi('POST', '/api/owner/registration-codes', {
