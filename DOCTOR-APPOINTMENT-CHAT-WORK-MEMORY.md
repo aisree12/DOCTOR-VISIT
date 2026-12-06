@@ -274,3 +274,10 @@ This section records the current continuation state. It supplements earlier sect
 - Fixed `dateIsoOffset` to derive offsets from `todayIso` using `LocalDate.parse(todayIso).plusDays(...)`, keeping test/demo future overrides aligned with the injected clinic date. Production date behavior still follows the current date when no injection is supplied.
 - Commit: `f6f0030d0e98e021b4a9c47d6fb7357af6080738` on `integration/licensed-edition-review`.
 - Next: inspect the push-triggered integration run; if green, proceed to staging deployment/migration checks and remaining licensing security/behavior verification. No final APK or production deployment.
+
+
+### 6 December 2026 — deterministic Android test fix verified; staging deployment running
+- Integration verification run [47628617683](https://github.com/aisree12/DOCTOR-VISIT/actions/runs/47628617683) completed with **success** on `integration/licensed-edition-review`, commit `f6f0030d0e98e021b4a9c47d6fb7357af6080738`. The `backend-tests` job passed, confirming the previously failing Android logic test is now green along with the integration checks in that workflow.
+- A separate staging deployment workflow run [47628841251](https://github.com/aisree12/DOCTOR-VISIT/actions/runs/47628841251) appeared on `main` and was **in progress** at the time of this update. Its job was `deploy-hospital-staging`; job logs were not yet available from GitHub while it was running. This is staging only; no production deployment is indicated.
+- No APK has been built and no production deployment has been performed.
+- Next: recheck run 47628841251 and inspect its job logs/result. If it succeeds, verify the deployed staging endpoint and database migration state; then continue central licensing staging deployment/migration and owner-console checks. Do not mark any feature live until verified.
