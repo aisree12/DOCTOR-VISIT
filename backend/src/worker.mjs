@@ -358,8 +358,14 @@ async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl) {
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ clinicId: hospitalId })
     });
+    const registrationText = await response.clone().text().catch(() => '');
     payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `LICENSE_REGISTRATION_HTTP_${response.status}`);
+    if (!response.ok) {
+      const detail = payload.error || registrationText.slice(0, 300).replace(/\s+/g, ' ').trim();
+      throw new Error(detail
+        ? `LICENSE_REGISTRATION_HTTP_${response.status}: ${detail}`
+        : `LICENSE_REGISTRATION_HTTP_${response.status}`);
+    }
     response = await fetchImpl(statusUrl, { method: 'GET', headers });
     payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `LICENSING_CONFIRM_HTTP_${response.status}`);
