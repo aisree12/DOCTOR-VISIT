@@ -80,8 +80,10 @@ class StaffSessionVault(context: Context) {
                 canManageStaff = json.optBoolean("canManageStaff"),
                 canManageDrive = json.optBoolean("canManageDrive")
             )
+            // Expiry hides the foreground session, but retain the encrypted token
+            // for the separately scoped background worker. The server still validates
+            // its real expiry and revocation on every reminder request.
             if (enforceLocalExpiry && System.currentTimeMillis() >= session.expiresAtMs) {
-                clear()
                 null
             } else session
         } catch (_: Exception) {
