@@ -299,3 +299,11 @@ This section records the current continuation state. It supplements earlier sect
 - The main-branch CI run [47628973744](https://github.com/aisree12/DOCTOR-VISIT/actions/runs/47628973744) also completed successfully; Android and backend test jobs passed. PWA and production deploy jobs were skipped. The central licensing deployment was staging-only.
 - The owner console route is `/owner`. Its actual authenticated sign-in and clinic directory operations still need an end-to-end test using the private owner key; this credential cannot be read back from GitHub secrets or exposed in logs. Do not claim owner login/extension UI was live-tested yet.
 - Next: inspect staging owner route and perform authenticated directory/search/extension test if owner credential is available; otherwise request the owner key only when needed, never ask the user to paste it in chat. Then complete integration Android checks, review trial reminder and staff session security, reconcile APK build workflow/branch divergence, and defer final APK until all checks are complete and user approves. No production deployment or APK build.
+
+
+### 6 December 2026 — reversible diagnostic clinic visibility cleanup
+- On `integration/licensed-edition-review`, owner clinic directory API now excludes IDs beginning `hosp_diag_` by default. Owners can explicitly include these records with the authenticated `includeDiagnostics=true` query parameter.
+- Owner console adds a “Show diagnostic test records” checkbox to toggle that query parameter. This is a visibility filter only: no clinic license rows or audit history are deleted or modified.
+- Worker change commit: `ab04d668b2f07928cd923ecd80e9c9b6507b50ea`; dashboard change commit: `f69dccb8cf1a2cd87ef7d20f63af71c750347d08`.
+- Integration verification workflow run [47630643329](https://github.com/aisree12/DOCTOR-VISIT/actions/runs/47630643329) was queued for the dashboard commit. Its result must be checked before calling the change tested.
+- This is not yet deployed to staging: the central staging deployment workflow is a manual gate and must only be run with the exact `DEPLOY_STAGING_ONLY` input. Production remains untouched.
