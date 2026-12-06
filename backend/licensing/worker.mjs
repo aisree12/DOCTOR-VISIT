@@ -178,13 +178,6 @@ export default {
       return json(await statusFor(license, Date.now()));
     }
 
-    const internalStatusMatch = path.match(/^\/v1\/internal\/clinics\/([A-Za-z0-9_-]{6,100})\/status$/);
-    if (internalStatusMatch && request.method === "GET") {
-      if (!await issuerAuthorized(request, env)) return json({ error: "UNAUTHORIZED" }, 401);
-      const license = await getLicense(env, internalStatusMatch[1]);
-      return json(await statusFor(license, Date.now()));
-    }
-
     if (path === "/v1/owner/clinics/extend" && request.method === "POST") {
       if (!sameOrigin(request) && cookieValue(request, "svanam_owner_session")) return json({ error: "INVALID_ORIGIN" }, 403);
       if (!await ownerAuthorized(request, env)) return json({ error: "OWNER_UNAUTHORIZED" }, 401);
