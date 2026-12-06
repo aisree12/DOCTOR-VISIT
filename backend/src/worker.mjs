@@ -375,6 +375,23 @@ async function fetchCentralLicenseStatus(hospitalId, env, fetchImpl, clinicDetai
     payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || `LICENSING_CONFIRM_HTTP_${response.status}`);
   }
+  // During the one-time clinic registration flow, also refresh metadata for
+  // clinics whose licence record already exists (for example, staging retries).
+  if (clinicDetails.clinicName || clinicDetails.contactNumber || clinicDetails.location) {
+    const metadataResponse = await centralFetch(`${base}/v1/internal/clinics/register`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clinicId: hospitalId,
+        clinicName: clinicDetails.clinicName || '',
+        contactNumber: clinicDetails.contactNumber || '',
+        location: clinicDetails.location || ''
+      })
+    });
+    const metadataPayload = await metadataResponse.json().catch(() => ({}));
+    if (!metadataResponse.ok) throw new Error(metadataPayload.error || `LICENSE_METADATA_HTTP_${metadataResponse.status}`);
+    return metadataPayload.license || metadataPayload;
+  }
   return payload.license || payload;
 }
 
