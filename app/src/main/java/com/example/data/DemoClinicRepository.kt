@@ -47,9 +47,9 @@ class DemoClinicRepository(
         ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     private fun dateIsoOffset(days: Int): String {
-        val calendar = java.util.Calendar.getInstance()
-        calendar.add(java.util.Calendar.DAY_OF_YEAR, days)
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+        // Derive demo-relative dates from the injected/current clinic date so tests
+        // remain deterministic and future overrides stay aligned with todayIso.
+        return java.time.LocalDate.parse(todayIso).plusDays(days.toLong()).toString()
     }
 
     private val _activeDateIso = MutableStateFlow(todayIso)
