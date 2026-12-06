@@ -35,13 +35,16 @@ import java.util.Locale
 import java.util.UUID
 
 class DemoClinicRepository(
-    private val draftStore: OfflineDraftStore? = null
+    private val draftStore: OfflineDraftStore? = null,
+    initialDateIso: String? = null
 ) : ClinicRepository {
 
     private val pilotHospitalId = "hosp_vijayapura_01"
     private val pilotDoctorId = "doc_kulkarni_01"
     private val demoStartReferenceMs = System.currentTimeMillis()
-    private val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    // Injectable date keeps demo logic and unit tests deterministic across weekdays.
+    private val todayIso = initialDateIso
+        ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     private fun dateIsoOffset(days: Int): String {
         val calendar = java.util.Calendar.getInstance()
