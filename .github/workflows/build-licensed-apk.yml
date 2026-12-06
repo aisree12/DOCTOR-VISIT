@@ -2,14 +2,13 @@ name: DOCTOR APPOINTMENT - Build Licensed Trial APK
 
 on:
   push:
-    branches: [ feature/licensed-edition ]
+    branches: [ integration/licensed-edition-review ]
     paths:
       - 'app/**'
       - 'gradle/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - 'gradle.properties'
-      - '.github/workflows/build-licensed-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -17,18 +16,19 @@ permissions:
 
 jobs:
   build-licensed-release:
-    name: Test and build separately signed licensed APK
+    name: Test, validate production API and build signed licensed APK
     runs-on: ubuntu-latest
     env:
       KEYSTORE_PATH: ${{ github.workspace }}/doctor-appointment-upload.jks
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      DOCTOR_VISIT_API_BASE_URL: ${{ vars.DOCTOR_VISIT_API_BASE_URL }}
     steps:
-      - name: Check out licensed edition only
+      - name: Check out reviewed licensed integration
         uses: actions/checkout@v4
         with:
-          ref: feature/licensed-edition
+          ref: integration/licensed-edition-review
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -38,6 +38,31 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Validate production API configuration and licensing readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DOCTOR_VISIT_API_BASE_URL" ]]; then
+            echo "::error::Set the GitHub Actions variable DOCTOR_VISIT_API_BASE_URL to the verified production hospital API Worker URL."
+            exit 1
+          fi
+          if [[ "$DOCTOR_VISIT_API_BASE_URL" != https://* || "$DOCTOR_VISIT_API_BASE_URL" == *staging* ]]; then
+            echo "::error::The production API URL must be HTTPS and must not point to staging."
+            exit 1
+          fi
+          HEALTH_JSON="$(curl --fail --silent --show-error --max-time 20 "${DOCTOR_VISIT_API_BASE_URL%/}/api/health")"
+          printf '%s' "$HEALTH_JSON" | node --input-type=module -e '
+            let raw = "";
+            for await (const chunk of process.stdin) raw += chunk;
+            const h = JSON.parse(raw);
+            if (h.ok !== true || h.service !== "doctor-appointments-api" ||
+                h.securityConfigurationReady !== true || h.licensingServiceConfigured !== true) {
+              console.error("Production API is not ready for licensed clinic operations.");
+              process.exit(1);
+            }
+            console.log("Production API health, security secrets and licensing-service configuration verified.");
+          '
 
       - name: Verify permanent signing key is configured
         shell: bash
