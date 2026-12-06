@@ -272,7 +272,9 @@ test('Clinic registration treats central licence status 404 as not registered an
   assert.equal(registered.json.licensePending, false);
   assert.equal(registered.json.license.status, 'TRIAL');
   assert.equal(registered.json.license.daysRemaining, 90);
-  assert.deepEqual(calls.map((call) => call.method), ['GET', 'POST', 'GET']);
+  assert.deepEqual(calls.map((call) => call.method), ['GET', 'POST', 'GET', 'POST']);
+  const metadataCall = calls[3];
+  assert.equal(metadataCall.path.endsWith('/register'), true);
 });
 
 test('Dedicated hospital Worker allows only one active invitation and one clinic', async () => {
