@@ -225,7 +225,7 @@ jobs:
           console.log('Synthetic clinic registration HTTP diagnostic:', JSON.stringify({
             httpStatus: registerResponse.status,
             contentType: registerResponse.headers.get('content-type'),
-            response: registerBody,
+            response: { ...registerBody, token: registerBody.token ? '[REDACTED]' : undefined },
             nonJsonBody: Object.keys(registerBody).length ? undefined : registerText.slice(0, 1200)
           }));
           if (!registerResponse.ok || !registerBody.token) throw new Error('Synthetic clinic registration failed (HTTP ' + registerResponse.status + ').');
