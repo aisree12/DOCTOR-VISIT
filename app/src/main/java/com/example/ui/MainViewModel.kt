@@ -339,6 +339,10 @@ class MainViewModel(
     }
 
     fun selectHospital(hospitalId: String) {
+        val previousClinicId = uiState.value.activeHospital?.id.orEmpty()
+        if (previousClinicId.isNotBlank() && previousClinicId != hospitalId) {
+            TrialReminderScheduler.cancel(getApplication(), previousClinicId)
+        }
         repository.selectHospital(hospitalId)
         _authError.value = null
         _issuedResetCode.value = null
@@ -390,6 +394,10 @@ class MainViewModel(
     }
 
     fun logoutStaff() {
+        val clinicId = uiState.value.activeHospital?.id.orEmpty()
+        if (clinicId.isNotBlank()) {
+            TrialReminderScheduler.cancel(getApplication(), clinicId)
+        }
         viewModelScope.launch {
             repository.logout()
             _issuedResetCode.value = null
