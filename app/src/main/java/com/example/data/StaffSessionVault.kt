@@ -47,7 +47,16 @@ class StaffSessionVault(context: Context) {
         prefs.edit().putString(KEY_SESSION, Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
     }
 
-    fun load(): StaffSession? {
+    fun load(): StaffSession? = loadSession(enforceLocalExpiry = true)
+
+    /**
+     * Background reminder work may run after the foreground UI session timeout.
+     * The encrypted token is still checked by the server, which can reject expired
+     * or revoked sessions. This method does not grant app access or bypass the API.
+     */
+    fun loadForBackground(): StaffSession? = loadSession(enforceLocalExpiry = false)
+
+    private fun loadSession(enforceLocalExpiry: Boolean): StaffSession? {
         val encoded = prefs.getString(KEY_SESSION, null) ?: return null
         return try {
             val packed = Base64.decode(encoded, Base64.NO_WRAP)
@@ -71,7 +80,7 @@ class StaffSessionVault(context: Context) {
                 canManageStaff = json.optBoolean("canManageStaff"),
                 canManageDrive = json.optBoolean("canManageDrive")
             )
-            if (System.currentTimeMillis() >= session.expiresAtMs) {
+            if (enforceLocalExpiry && System.currentTimeMillis() >= session.expiresAtMs) {
                 clear()
                 null
             } else session
