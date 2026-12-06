@@ -744,8 +744,9 @@ async function createSession(db, { staffId, hospitalId, roleCode }) {
   const tokenHash = await sha256Hex(rawToken);
   const sessionId = `sess_${randomHex(8)}`;
   const now = new Date().toISOString();
-  // Remember staff sessions across app restarts; explicit Sign Out revokes the token.
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  // Keep the encrypted, revocable session available through the 90-day clinic trial
+  // so scheduled licence reminders can be verified by the server while the app is closed.
+  const expiresAt = new Date(Date.now() + 100 * 24 * 60 * 60 * 1000).toISOString();
 
   await db
     .prepare(
