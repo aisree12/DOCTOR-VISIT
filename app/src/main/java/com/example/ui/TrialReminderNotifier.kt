@@ -24,13 +24,26 @@ object TrialReminderNotifier {
                 context, Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
 
-    fun notifyIfDue(context: Context, clinicId: String, status: ClinicLicenseStatus) {
-        if (clinicId.isBlank() || status.status != "TRIAL" || status.daysRemaining !in setOf(15, 7, 3)) return
+    fun notifyIfDue(
+        context: Context,
+        clinicId: String,
+        status: ClinicLicenseStatus,
+        reminderThreshold: Int = status.daysRemaining
+    ) {
+        val nextThreshold = when (reminderThreshold) {
+            15 -> 7
+            7 -> 3
+            3 -> 0
+            else -> return
+        }
+        // WorkManager can be delayed by Android battery optimisation. Allow the
+        // reminder to arrive late within its own window, but never after the next one.
+        if (clinicId.isBlank() || status.status != "TRIAL" ||
+            status.daysRemaining !in (nextThreshold + 1)..reminderThreshold
+        ) return
         if (needsNotificationPermission(context)) return
 
-        // Send each reminder only on its actual server-reported threshold day.
-        // Never label a 9-day balance as a "15 days left" reminder.
-        val threshold = status.daysRemaining
+        val threshold = reminderThreshold
         val trialKey = status.startsAt?.takeIf { it.isNotBlank() }
             ?: status.expiresAt?.takeIf { it.isNotBlank() }
             ?: return
@@ -49,11 +62,7 @@ object TrialReminderNotifier {
             )
         }
 
-        val title = when (threshold) {
-            15 -> "15 days left in your free trial"
-            7 -> "7 days left in your free trial"
-            else -> "3 days left in your free trial"
-        }
+        val title = "${status.daysRemaining} days left in your free trial"
         val text = "DOCTOR APPOINTMENT trial expires on ${status.expiresAt?.take(10) ?: "the date shown in Licence Status"}. Contact SVANAM SOFTS to continue without interruption."
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, CHANNEL_ID)
