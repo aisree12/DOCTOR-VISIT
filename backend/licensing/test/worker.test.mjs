@@ -18,11 +18,15 @@ class MemoryD1 {
       bind: (...args) => { values = args; return statement; },
       first: async () => sql.startsWith('SELECT clinic_id') ? (this.licenses.get(values[0]) || null) : sql.startsWith('SELECT attempts FROM owner_login_attempts') ? ({attempts:this.loginAttempts.get(values[0]) || 0}) : null,
       all: async () => {
-        if (sql.includes("FROM clinic_licenses WHERE instr(clinic_id, ?) > 0")) {
-          const needle = String(values[0]);
-          return { results: [...this.licenses.values()].filter(row => row.clinic_id.includes(needle) || (row.clinic_name||'').includes(needle) || (row.contact_number||'').includes(needle) || (row.location||'').includes(needle)).slice(0, values[values.length-1]) };
+        if (sql.includes("FROM clinic_licenses") && sql.includes("ORDER BY updated_at DESC")) {
+          let rows = [...this.licenses.values()];
+          if (sql.includes("clinic_id NOT LIKE 'hosp_diag_%'")) rows = rows.filter(row => !row.clinic_id.startsWith('hosp_diag_'));
+          if (sql.includes("instr(clinic_id, ?) > 0")) {
+            const needle = String(values[0]);
+            rows = rows.filter(row => row.clinic_id.includes(needle) || (row.clinic_name||'').includes(needle) || (row.contact_number||'').includes(needle) || (row.location||'').includes(needle));
+          }
+          return { results: rows.slice(0, values[values.length-1]) };
         }
-        if (sql.includes("FROM clinic_licenses ORDER BY")) return { results: [...this.licenses.values()].slice(0, values[0]) };
         if (sql.includes("FROM license_audit")) {
           return { results: this.audit.filter(row => row[0] === values[0]).slice(0, values[1]).map((row, index) => ({
             id:index + 1, action:row[1], days_added:row[2], reason:row[3], occurred_at:row[4]
@@ -220,6 +224,21 @@ test('owner clinic directory and audit history require owner authentication', as
   assert.equal(auditBody.audit[0].reason, 'Approved extension');
 });
 
+
+test('owner clinic directory hides diagnostic smoke-test records by default and can include them on request', async () => {
+  const db = new MemoryD1();
+  const now = new Date().toISOString();
+  for (const id of ['hosp_real123', 'hosp_diag_cleanup001']) {
+    db.licenses.set(id, {clinic_id:id,status:'TRIAL',trial_started_at:now,expires_at:new Date(Date.now()+10*86400000).toISOString(),activated_at:null,updated_at:now});
+  }
+  const env = {LICENSES:db, OWNER_API_TOKEN:'owner-secret-long'};
+  const headers = {authorization:'Bearer owner-secret-long'};
+  const hidden = await worker.fetch(req('/v1/owner/clinics', {headers}), env);
+  assert.deepEqual((await hidden.json()).clinics.map(x=>x.clinicId), ['hosp_real123']);
+  const included = await worker.fetch(req('/v1/owner/clinics?includeDiagnostics=true', {headers}), env);
+  assert.deepEqual(new Set((await included.json()).clinics.map(x=>x.clinicId)), new Set(['hosp_real123','hosp_diag_cleanup001']));
+  assert.equal(db.licenses.size, 2, 'visibility filtering must not delete stored clinic records');
+});
 
 test('owner dashboard serves without exposing the owner key and issues secure HttpOnly sessions', async () => {
   const env = { LICENSES:new MemoryD1(), OWNER_API_TOKEN:'owner-secret-long-value-for-testing' };
