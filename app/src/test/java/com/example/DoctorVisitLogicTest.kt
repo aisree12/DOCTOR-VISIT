@@ -26,6 +26,20 @@ import org.junit.Test
 class DoctorVisitLogicTest {
 
     @Test
+    fun `trial reminders are scheduled at the exact server-side threshold not one day late`() {
+        val now = 1_000_000L
+        val expiry = now + 90L * 24L * 60L * 60L * 1000L
+        val dayMs = 24L * 60L * 60L * 1000L
+
+        assertEquals(75L * dayMs, com.example.ui.TrialReminderScheduler.reminderDelayMs(expiry, now, 15, 90))
+        assertEquals(83L * dayMs, com.example.ui.TrialReminderScheduler.reminderDelayMs(expiry, now, 7, 90))
+        assertEquals(87L * dayMs, com.example.ui.TrialReminderScheduler.reminderDelayMs(expiry, now, 3, 90))
+        assertEquals(0L, com.example.ui.TrialReminderScheduler.reminderDelayMs(expiry, now, 15, 15))
+        assertEquals(0L, com.example.ui.TrialReminderScheduler.reminderDelayMs(expiry, now, 15, 14))
+    }
+
+
+    @Test
     fun `walk-in joins same sequential queue and emergency priority shifts estimates`() {
         val repo = DemoClinicRepository(initialDateIso = "2026-12-07")
         val initialCount = repo.appointments.value.size
