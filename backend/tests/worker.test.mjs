@@ -603,6 +603,9 @@ test('Staff bootstrap, login, logout, password reset, and Hospital A vs Hospital
   });
   assert.equal(claimA.status, 201);
   assert.ok(claimA.json.token);
+  const sessionLifetimeDays = (Date.parse(claimA.json.expiresAt) - Date.now()) / (24 * 60 * 60 * 1000);
+  assert.ok(sessionLifetimeDays >= 99 && sessionLifetimeDays <= 100,
+    'The encrypted reminder session must remain server-valid through the 90-day trial window.');
 
   // Second claim attempt must fail (409)
   const claimAgain = await callApi('POST', '/api/auth/bootstrap-admin', {
