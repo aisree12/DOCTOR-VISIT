@@ -266,3 +266,11 @@ This section records the current continuation state. It supplements earlier sect
 - Before each work session, read this file and inspect current branch heads and live Actions runs. Continue from the recorded next step; do not make the user repeat known requirements or ask them to run commands/workflows unnecessarily.
 - Keep a short top-level "Current status" summary synchronized with the detailed log when the project reaches a major milestone.
 
+
+
+### 6 December 2026 — Android test root-cause follow-up
+- Rechecked integration run [47628108206](https://github.com/aisree12/DOCTOR-VISIT/actions/runs/47628108206): backend/PWA/licensing/staging-YAML checks passed; Android tests ran 23 cases with 1 failure; compile was skipped after test failure. The failing assertion was `DoctorVisitLogicTest` at line 125 in the chamber-pause booking test.
+- Root cause confirmed from source: `DemoClinicRepository` accepted an injected `initialDateIso`, but `dateIsoOffset(2)` still calculated future doctor overrides from the machine's real date. With the fixed test date 2026-12-07, the seeded 2026-12-08 booking was incorrectly marked OUT_OF_STATION because the actual runner date was 2026-12-06.
+- Fixed `dateIsoOffset` to derive offsets from `todayIso` using `LocalDate.parse(todayIso).plusDays(...)`, keeping test/demo future overrides aligned with the injected clinic date. Production date behavior still follows the current date when no injection is supplied.
+- Commit: `f6f0030d0e98e021b4a9c47d6fb7357af6080738` on `integration/licensed-edition-review`.
+- Next: inspect the push-triggered integration run; if green, proceed to staging deployment/migration checks and remaining licensing security/behavior verification. No final APK or production deployment.
