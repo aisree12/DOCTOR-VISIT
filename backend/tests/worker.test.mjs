@@ -159,8 +159,15 @@ test('Health endpoint identifies a dedicated single-hospital Worker', async () =
   assert.equal(sharedHealth.status, 200);
   assert.equal(sharedHealth.json.ok, true);
   assert.equal(sharedHealth.json.singleHospitalMode, false);
+  assert.equal(sharedHealth.json.licensingServiceConfigured, true);
   assert.equal(dedicatedHealth.status, 200);
   assert.equal(dedicatedHealth.json.singleHospitalMode, true);
+
+  const unconfigured = setupTestEnv({ seedClinics: false });
+  delete unconfigured.env.LICENSING_SERVICE_URL;
+  const unconfiguredHealth = await unconfigured.callApi('GET', '/api/health');
+  assert.equal(unconfiguredHealth.status, 200);
+  assert.equal(unconfiguredHealth.json.licensingServiceConfigured, false);
 });
 
 test('Clinic registration codes require the private owner authorization header', async () => {
