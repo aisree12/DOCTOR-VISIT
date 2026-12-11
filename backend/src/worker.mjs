@@ -2016,12 +2016,25 @@ async function handleUpdatePayment(request, db, env, session, appointmentId) {
         ).bind(session.hospital_id, appt.doctor_id, appt.operating_date).first();
         const nextNumber = Number(maxRow?.max_q || 0) + 1;
         try {
-          await db.prepare(
+          const allocation = await db.prepare(
             "UPDATE queue_entries SET queue_number = ?, status = 'WAITING', updated_at = ? WHERE id = ? AND hospital_id = ? AND queue_number < 1"
           ).bind(nextNumber, now, appt.queue_id, session.hospital_id).run();
-          issued = true;
+          if (Number(allocation?.meta?.changes || 0) === 1) {
+            issued = true;
+          } else {
+            // Another simultaneous confirmation may have won the compare-and-set.
+            // Read its committed number rather than treating a zero-row update as success.
+            const existingQueue = await db.prepare(
+              'SELECT queue_number FROM queue_entries WHERE id = ? AND hospital_id = ?'
+            ).bind(appt.queue_id, session.hospital_id).first();
+            issued = Number(existingQueue?.queue_number || 0) > 0;
+          }
         } catch (err) {
-          if (attempt === 2) throw err;
+          if (String(err?.message || '').toLowerCase().includes('unique')) {
+            if (attempt === 2) throw err;
+            continue;
+          }
+          throw err;
         }
       }
       if (!issued) return jsonResponse({ error: 'QUEUE_NUMBER_ALLOCATION_FAILED', message: 'Payment was recorded, but the queue number could not be issued. Please retry from the clinic.' }, 409, request, env);
