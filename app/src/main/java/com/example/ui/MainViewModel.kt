@@ -117,14 +117,18 @@ class MainViewModel(
     private val _driveConnectInfo = MutableStateFlow<DriveConnectInfo?>(null)
 
     private val _baseUi = combine(
-        languagePrefs.selectedLanguage,
-        languagePrefs.hasChosenLanguage,
-        _showLanguagePicker,
-        _activeRole,
-        repository.activeDateIso,
+        combine(
+            languagePrefs.selectedLanguage,
+            languagePrefs.hasChosenLanguage,
+            _showLanguagePicker,
+            _activeRole,
+            repository.activeDateIso
+        ) { lang, chosen, showPicker, role, dateIso ->
+            BasePrefs(lang, chosen, showPicker, role, dateIso, emptyMap())
+        },
         repository.calendarPatientCounts
-    ) { lang, chosen, showPicker, role, dateIso, counts ->
-        BasePrefs(lang, chosen, showPicker, role, dateIso, counts)
+    ) { base, counts ->
+        base.copy(calendarCounts = counts)
     }
 
     private val _clinicData = combine(
