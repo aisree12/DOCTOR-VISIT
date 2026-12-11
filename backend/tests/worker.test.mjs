@@ -622,6 +622,79 @@ test('Staff bootstrap, login, logout, password reset, and Hospital A vs Hospital
   assert.equal(afterLogout.status, 401);
 });
 
+
+test('Patient payment-completed declaration issues one queue number without verifying UPI', async () => {
+  const { callApi, sqlite } = setupTestEnv();
+  const booking = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      patientName: 'Queue Claim Patient',
+      mobileNumber: '9845012345',
+      villagePlace: 'Vijayapura',
+      bookingPaymentRupees: 100,
+      payTokenNowViaUpi: true,
+      idempotencyKey: 'queue-claim-test'
+    }
+  });
+  assert.equal(booking.status, 201);
+  assert.equal(booking.json.booking.queueNumber, null);
+  assert.ok(booking.json.booking.createdAt);
+
+  const payload = {
+    hospitalId: 'hosp_vijayapura_01',
+    bookingRef: booking.json.booking.bookingRef,
+    qrVerificationToken: booking.json.booking.qrVerificationToken
+  };
+  const claimed = await callApi('POST', '/api/public/bookings/claim-queue', { body: payload });
+  assert.equal(claimed.status, 200);
+  assert.equal(claimed.json.queueNumber, 1);
+  assert.equal(claimed.json.paymentVerificationState, 'PENDING');
+
+  const replay = await callApi('POST', '/api/public/bookings/claim-queue', { body: payload });
+  assert.equal(replay.status, 200);
+  assert.equal(replay.json.alreadyIssued, true);
+  assert.equal(replay.json.queueNumber, 1);
+
+  const payment = sqlite.prepare('SELECT verification_state FROM payment_records WHERE appointment_id = ?')
+    .get(booking.json.booking.id);
+  assert.equal(payment.verification_state, 'PENDING');
+
+  const invalidToken = await callApi('POST', '/api/public/bookings/claim-queue', {
+    body: { ...payload, qrVerificationToken: 'DAQ-FFFFFF' }
+  });
+  assert.equal(invalidToken.status, 404);
+});
+
+test('Patient queue claim expires after three minutes unless a queue number was already issued', async () => {
+  const { callApi, sqlite } = setupTestEnv();
+  const booking = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      patientName: 'Expired Claim Patient',
+      mobileNumber: '9845012346',
+      villagePlace: 'Vijayapura',
+      bookingPaymentRupees: 100,
+      payTokenNowViaUpi: true,
+      idempotencyKey: 'queue-claim-expired'
+    }
+  });
+  sqlite.prepare("UPDATE appointments SET created_at = ? WHERE id = ?")
+    .run(new Date(Date.now() - 181000).toISOString(), booking.json.booking.id);
+  const expired = await callApi('POST', '/api/public/bookings/claim-queue', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      bookingRef: booking.json.booking.bookingRef,
+      qrVerificationToken: booking.json.booking.qrVerificationToken
+    }
+  });
+  assert.equal(expired.status, 410);
+  assert.equal(expired.json.error, 'PAYMENT_WINDOW_EXPIRED');
+});
+
 test('Family shared mobile, walk-in single queue, emergency priority, schedule visibility OFF, UPI pending->verified, QR safety', async () => {
   const { callApi } = setupTestEnv();
   const claim = await callApi('POST', '/api/auth/bootstrap-admin', {
@@ -650,10 +723,11 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(fam1.status, 201);
-  assert.equal(fam1.json.booking.queueNumber, 1);
+  assert.equal(fam1.json.booking.queueNumber, null);
+  assert.equal(fam1.json.booking.bookingStatus, 'AWAITING_PAYMENT');
   assert.equal(fam1.json.booking.verificationState, 'PENDING');
 
-  // Idempotent retry returns same queue number without duplicating
+  // Idempotent retry returns the same pending booking without reserving a queue number
   const fam1Retry = await callApi('POST', '/api/public/bookings', {
     body: {
       hospitalId: 'hosp_vijayapura_01',
@@ -670,7 +744,7 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
   });
   assert.equal(fam1Retry.status, 200);
   assert.equal(fam1Retry.json.duplicate, true);
-  assert.equal(fam1Retry.json.booking.queueNumber, 1);
+  assert.equal(fam1Retry.json.booking.queueNumber, null);
 
   const fam2 = await callApi('POST', '/api/public/bookings', {
     body: {
@@ -686,9 +760,9 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(fam2.status, 201);
-  assert.equal(fam2.json.booking.queueNumber, 2);
+  assert.equal(fam2.json.booking.queueNumber, null);
 
-  // Walk-in joins exact same sequential queue -> Queue #3
+  // Walk-in is also held until the receptionist records full payment
   const walkIn = await callApi('POST', '/api/staff/bookings', {
     token,
     body: {
@@ -704,7 +778,7 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(walkIn.status, 201);
-  assert.equal(walkIn.json.booking.queueNumber, 3);
+  assert.equal(walkIn.json.booking.queueNumber, null);
   assert.equal(walkIn.json.booking.bookingType, 'WALK_IN');
 
   // QR verification does NOT expose full mobile number
@@ -725,6 +799,22 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     body: { action: 'VERIFY_UPI', transactionRef: 'UTR99887766', note: 'Verified in clinic SBI app' }
   });
   assert.equal(verifyUpi.json.payment.verificationState, 'VERIFIED');
+  const fam1Queue = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', { token });
+  assert.ok(fam1Queue.json.appointments.some(item => item.id === fam1.json.booking.id && item.queue_number === 1));
+
+  const verifyFam2 = await callApi('POST', `/api/staff/payments/${fam2.json.booking.id}`, {
+    token,
+    body: { action: 'VERIFY_UPI', transactionRef: 'UTR99887767', note: 'Verified in clinic bank account' }
+  });
+  assert.equal(verifyFam2.json.payment.verificationState, 'VERIFIED');
+
+  const collectWalkIn = await callApi('POST', `/api/staff/payments/${walkIn.json.booking.id}`, {
+    token,
+    body: { action: 'COLLECT_CASH', note: 'Full consultation fee collected at counter' }
+  });
+  assert.equal(collectWalkIn.json.payment.verificationState, 'COLLECTED');
+  const afterWalkInPaid = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', { token });
+  assert.ok(afterWalkInPaid.json.appointments.some(item => item.id === walkIn.json.booking.id && item.queue_number === 3));
 
   // Emergency priority shifts walk-in ETA
   const emergencyRes = await callApi('POST', `/api/staff/queue/${walkIn.json.booking.id}/status`, {
@@ -933,6 +1023,16 @@ test('Consultation timer, active consultation lock, next-3 Kannada alerts, dedup
     assert.ok(res.json.booking.sessionName.startsWith('Morning OPD'));
     assert.equal(res.json.booking.consultStartedAt, null);
     bookings.push(res.json.booking);
+  }
+
+  // Queue entries become eligible only after authorized payment verification.
+  for (const booking of bookings) {
+    const payment = await callApi('POST', `/api/staff/payments/${booking.id}`, {
+      token,
+      body: { action: 'VERIFY_UPI', transactionRef: `TIMER-${booking.id}`, note: 'Verified for queue test' }
+    });
+    assert.equal(payment.status, 200);
+    assert.equal(payment.json.payment.verificationState, 'VERIFIED');
   }
 
   // Starting Q1 starts timer and sends alerts strictly to Q2, Q3, Q4 (next 3 eligible waiting patients)

@@ -33,9 +33,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler pages project create doctor-appointments-pwa --production-branch main || true
+        run: wrangler pages project create doctor-appointments-pwa-bd4 --production-branch main || true
       - name: Deploy patient website
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler pages deploy pwa --project-name=doctor-appointments-pwa --branch=main
+        run: wrangler pages deploy pwa --project-name=doctor-appointments-pwa-bd4 --branch=main

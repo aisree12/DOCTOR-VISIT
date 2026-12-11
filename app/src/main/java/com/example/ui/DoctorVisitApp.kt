@@ -357,6 +357,14 @@ fun DoctorVisitApp(
                                                     onTrackLiveQueue = {
                                                         navController.navigate(PatientRoutes.LIVE_QUEUE)
                                                     },
+                                                    onClaimPaymentCompleted = { onResult ->
+                                                        viewModel.claimPublicQueueNumber(
+                                                            hospitalId = appt.hospitalId,
+                                                            bookingRef = appt.bookingRef,
+                                                            qrVerificationToken = appt.qrVerificationToken,
+                                                            onResult = onResult
+                                                        )
+                                                    },
                                                     onBackToHome = {
                                                         navController.popBackStack(PatientRoutes.HOME, inclusive = false)
                                                     }
@@ -457,6 +465,8 @@ fun DoctorVisitApp(
                                             doctor = state.activeDoctor,
                                             activeDateIso = state.activeDateIso,
                                             appointments = state.activeAppointments,
+                                            calendarPatientCounts = state.calendarPatientCounts,
+                                            onSelectCalendarDate = viewModel::selectDoctorCalendarDate,
                                             signedInStaffName = sameHospitalSession.fullName,
                                             bannerMessage = state.bannerMessage,
                                             queueAlertLogs = state.queueAlertLogs,

@@ -51,6 +51,12 @@ class DemoClinicRepository(
 
     private val _activeDateIso = MutableStateFlow(todayIso)
     override val activeDateIso: StateFlow<String> = _activeDateIso.asStateFlow()
+    private val _calendarPatientCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    override val calendarPatientCounts: StateFlow<Map<String, Int>> = _calendarPatientCounts.asStateFlow()
+
+    override fun selectDate(dateIso: String) {
+        if (dateIso.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) _activeDateIso.value = dateIso
+    }
 
     private val _activeHospitalId = MutableStateFlow(pilotHospitalId)
     override val activeHospitalId: StateFlow<String> = _activeHospitalId.asStateFlow()
@@ -518,6 +524,14 @@ class DemoClinicRepository(
     ): Result<Appointment> = createBooking(
         hospitalId, doctorId, dateIso, arrivalWindow, patientName, mobileNumber,
         phoneOwner, villagePlace, bookingType, payTokenNowViaUpi, notes, staffOverride
+    )
+
+    override suspend fun claimPublicQueueNumber(
+        hospitalId: String,
+        bookingRef: String,
+        qrVerificationToken: String
+    ): Result<Int> = Result.failure(
+        IllegalStateException("A live clinic server is required to issue a patient queue number.")
     )
 
     override suspend fun retryPendingBookingDrafts(): Int = 0

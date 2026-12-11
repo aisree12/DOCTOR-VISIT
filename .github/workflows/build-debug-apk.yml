@@ -2,7 +2,7 @@ name: DOCTOR APPOINTMENT - Build Common APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/payment-gated-booking-calendar ]
     paths:
       - 'app/**'
       - 'gradle/**'

@@ -223,3 +223,137 @@ The licensed-hospital staging environment must have its own required secrets and
 ---
 
 **Working rule for future sessions:** Read this file first, check the newest GitHub Actions runs before reporting progress, preserve the production baseline, and continue from the next unfinished staging validation step. Do not repeat already completed steps or generate trial APKs as substitutes for the final licensed build.
+
+
+## 12. Payment-gated queue update — working branch, 2026-12-10
+
+Working branch: `feature/payment-gated-booking-calendar`
+
+Initial implementation commits:
+- `de568f779b309898b679464bdc29c96a474646e7` — pending queue placeholder and payment-gated queue issuance.
+- `c3a258a12d9a9fa0a838d3bb96173cc442b78d1c` — Android queue model supports paused pending-payment bookings.
+- `3bc29b4ea0c92d7c51e8982288d8d7942345212d` — Android patient confirmation hides queue number until issued.
+- `89e1818acf37ef174257c6361eceab6199f6e9a9` — concise future-availability summary instead of long saved-range listings.
+- `ecfdd3e8ed0b821d9540d730c1fa0b37a1b26b86` — backend tests updated for payment-gated online and walk-in queue allocation.
+- `7e8b95225495aa4aa20cd409f5e0cac0173dcbda` — PWA pending queue lookup message.
+
+Current intended behavior in this branch:
+- New online and receptionist bookings are held with an internal negative queue placeholder and PAUSED status. A positive queue number is not exposed or reserved while payment is pending.
+- Staff UPI verification or full cash collection allocates the next positive queue number through the same server-side allocator, with the existing unique key and conflict retry protecting online/walk-in collisions.
+- Booking reference stays stable so a patient can continue tracking the same pending booking after payment verification.
+- PWA and Android patient confirmation avoid displaying a fake Q-null / Q-0 ticket.
+- Doctor future-availability card no longer prints long saved date/range/location lists.
+
+Important limitations / outstanding verification:
+- Clinic UPI QR alone cannot confirm money received. A typed UPI reference or screenshot remains PENDING; staff must verify the bank receipt using the authorized payment-verification action. No automatic gateway webhook has been implemented.
+- Full online-to-payment and receptionist collection UI workflows still require end-to-end validation. Android local/offline fallback behavior also needs review to ensure it cannot issue a real production queue ticket without server-confirmed payment.
+- The availability UI is visually simplified, but the current selection model still needs review before claiming a single contiguous out-of-station period + return-date workflow is fully implemented.
+- Verify date-wise appointment counts on the doctor calendar and current-serving live queue behavior before completion.
+- No PWA Pages deployment, Worker deployment, production database migration, APK release, or production app replacement has been performed from this branch.
+- Run backend and Android CI on a draft PR before merge. Preserve production baseline and do not merge/deploy without explicit approval.
+
+
+
+## 13. Session progress and release handoff — 2026-12-10 (latest)
+
+Latest feature branch HEAD at handoff:
+- Branch: `feature/payment-gated-booking-calendar`
+- HEAD: `d8e424afd5ed368133e53bdf7397b8efdad187ce`
+- Latest commit: “Deploy patient PWA to the existing clinic Pages project”.
+- Draft PR #3 remains OPEN and UNMERGED: https://github.com/aisree12/DOCTOR-VISIT/pull/3
+- PR purpose: payment-gated queue number issuance and related patient/doctor/receptionist UI changes.
+- Do not treat PR #3 as merged or production-ready.
+
+### Changes made during this session
+
+1. Payment-gated queue flow on feature branch:
+   - New online patient and receptionist bookings stay pending and do not receive a public positive queue number until authorized staff confirms UPI payment or records full cash collection.
+   - Both booking types use the same server-side queue allocator after payment; uniqueness/retry behavior protects against duplicate queue numbers.
+   - Internal negative placeholders must never be displayed as patient queue numbers.
+   - UPI QR display, screenshot, or typed UPI reference is not automatic bank confirmation. Staff must verify receipt against the clinic account; no payment gateway webhook has been established.
+2. Android offline/local booking safety:
+   - `Stage2ClinicRepository.kt` was changed so offline or unconfigured-server paths cannot issue a local patient-facing queue number.
+   - Offline online-patient bookings may be saved only as unconfirmed drafts; receptionist walk-in ticket issuance requires the live clinic server and server-side payment recording.
+   - The legacy synchronous local booking entry point now fails rather than minting an offline queue number.
+3. Doctor future availability:
+   - `DoctorDashboardScreen.kt` was changed from selecting many individual unavailable dates to a single departure date plus return-to-clinic date.
+   - Saving creates the out-of-station interval through the day before return and an in-town/available range starting on the return date.
+   - This code still requires a clean Android compile and functional validation before it can be marked final.
+4. Patient current-serving queue:
+   - PWA live queue polling was inspected and is set to refresh periodically (15 seconds).
+   - Android live queue behavior was inspected during this session; include it in end-to-end validation before release.
+5. Settings shortcut:
+   - Inspected Settings-related Android code; no separate “Book Appointment” shortcut was found in the inspected Settings screen. Do not remove the public patient booking page/link.
+6. PWA deployment target:
+   - Feature-branch workflow references were updated to use the existing Pages project name `doctor-appointments-pwa-bd4`.
+   - This is a workflow configuration change only. It does NOT mean the new PWA has been deployed or verified live.
+
+### Latest test/build evidence
+
+- Previously recorded successful CI run #485: https://github.com/aisree12/DOCTOR-VISIT/actions/runs/48583608460
+  - Backend tests: success.
+  - Android tests: success.
+  - Deployment jobs: skipped.
+  - This run predates the last Android offline-safety/absence-flow and workflow changes; rerun on the final source before release.
+- A later run was started for the signed APK workflow:
+  https://github.com/aisree12/DOCTOR-VISIT/actions/runs/48598903837
+  - At the last inspection, the permanent-key signed production APK job was still building.
+  - Permanent signing key presence check passed.
+  - Android unit-test step in that signed build job passed.
+  - APK signature verification and artifact upload had not yet completed.
+  - A separate debug/common APK artifact was present, but it is NOT the requested final signed production APK and must not be substituted.
+- Do not claim the final APK exists until the workflow completes, signature verification passes, and the signed APK artifact is present.
+- Preserve the existing package identity and signing certificate. Never replace the permanent signing key or change application ID.
+
+### Critical production API mismatch discovered
+
+- The live Hospital API is deployed from the separate branch `deploy/hospital-api`, not automatically from the feature branch.
+- Inspection showed that `deploy/hospital-api` still contains the old booking creation behavior and does not yet contain the payment-gated queue allocation implementation from `feature/payment-gated-booking-calendar`.
+- A historical successful API deployment is run `47545806607` (5 Dec 2026). Its logs show:
+  - Remote D1 migration step completed with “No migrations to apply”.
+  - Worker deploy completed and health verification succeeded.
+  - That deployment checked out `deploy/hospital-api`, so it does NOT prove the new payment-gated code is live.
+- Therefore, deploying the new PWA alone would be unsafe/incomplete: the live API could still allocate queue numbers before payment.
+- No production API deployment, Pages deployment, D1 migration, merge, or release was performed in this session.
+- The user was asked to explicitly authorize updating/deploying the production Hospital API Worker and then deploying the PWA. No approval had been received as of this handoff.
+- Do not deploy the production Worker, run migrations, merge PR #3, or publish the PWA until the user explicitly approves the production deployment scope.
+- Before deployment, compare the dedicated API branch and feature branch carefully; port only the required booking/payment logic and required tests/config without overwriting licensing, security, or other live API features. Confirm whether any schema changes are actually needed. Avoid migrations if the existing schema suffices.
+
+### Remaining work checklist (continue from here)
+
+1. Refresh current GitHub state: feature branch HEAD, PR #3, latest Actions runs/jobs/artifacts. The run IDs above are historical snapshots and may have completed since this note was written.
+2. Finish and validate the doctor date-wise calendar requirement: show the total booked patient count for each date, and reveal patient details only after the doctor selects a date. Inspect both PWA and Android paths; do not claim complete until verified.
+3. Validate contiguous out-of-station interval behavior, including blocking bookings during absence and reopening on return date. Preserve existing saved schedules and backward compatibility.
+4. Recheck Settings shortcut absence and preserve the public booking page/link.
+5. Validate patient live current-serving queue updates in both PWA and Android against server state.
+6. Review payment and receptionist UI end-to-end: pending online booking, staff UPI verification, full cash collection for walk-in, stable booking reference, shared sequential queue, and no ticket before payment.
+7. Run one consolidated final backend/PWA and Android test workflow on the latest feature HEAD; inspect failed job logs rather than repeating already-passed tests unnecessarily.
+8. Complete permanent-key signed APK build, verify APK certificate against the known production signing identity, verify package/application ID, and provide the actual signed APK artifact only after checks pass.
+9. Prepare the API deployment branch safely. Obtain explicit user approval before deploying the updated production Worker or PWA. No production migration unless proven necessary and explicitly approved.
+10. After approval, deploy Worker first, verify health and payment-gated booking behavior, then deploy PWA to the existing Pages project and verify the live URL. Keep APK, PWA, Worker, and installed-device verification statuses separate.
+11. Update this file and `docs/PROJECT_CONTEXT_HANDOFF.md` after each major verified milestone.
+
+### User's latest instruction
+
+The user asked: “add cht and progress to git memory”. This section records this session's changes, verified state, deployment blocker, and next actions. Continue direct GitHub work; user does not want local coding/build instructions. Do not repeat completed tests without a reason.
+
+## 14. Patient payment declaration and three-minute queue claim — 11 December 2026
+
+The user confirmed Option B for online booking:
+
+- The clinic uses its normal bank-account UPI QR. No merchant gateway or automatic bank confirmation is required.
+- The patient books and sees a three-minute payment activity window. The patient page displays: “Your queue number will be given in 3min once payment over.”
+- Within that window, the patient taps **Payment completed**. This is a patient declaration only; it does not mark the payment VERIFIED or COLLECTED.
+- The server then issues a positive queue number from the shared clinic/doctor/date sequence. Queue issuance and payment verification remain separate.
+- Reception checks the actual clinic bank/UPI account credit when the patient arrives and records/decides payment status in the clinic app.
+- The public claim endpoint validates the booking reference plus appointment QR token, limits attempts, enforces the three-minute window, is idempotent after a number is issued, and uses the existing unique queue key/retry logic.
+- A late claim returns PAYMENT_WINDOW_EXPIRED and directs the patient to reception. A queue number already issued remains retrievable after the window expires.
+- Added backend integration tests for successful declaration, idempotent repeat, payment remaining PENDING, invalid token, and three-minute expiry.
+- PWA now shows the three-minute countdown and Payment completed action. Patient live lookup was corrected to consume the backend results/current-serving fields and explicitly show “Consultation has not started” when no consultation is active.
+- Android repository/API and patient confirmation UI now include the same queue claim action and a three-minute countdown. CI must confirm compilation.
+- Removed the duplicate **Book for Patient** shortcut from Reception. The **Register Walk-in** action and its walk-in registration/payment workflow remain.
+- No production API/Pages deployment, PR merge, migration, or APK release has been performed. Feature branch only.
+- Latest code commit in this implementation chain: 6d8a88fcd718652eaa6879ce7736da8d81fddc34. The project-memory documentation updates then advanced the branch to 20860972fac1e3ef3560c1a194f3221c29d11208. PR #3 remains open and unmerged.
+- Earlier CI run 48716888794 was cancelled by a newer push. Latest CI run 48717012828 for the documentation-updated HEAD was pending at inspection. Common APK workflow run 48716974320 was still in progress (debug build plus permanent-key signed production build). Neither is a pass yet.
+
+Important distinction: a patient tap is not proof of payment. Reception must independently verify the actual bank-account credit; do not automatically mark payment as verified from the patient declaration.

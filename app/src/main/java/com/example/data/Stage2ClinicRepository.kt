@@ -70,6 +70,14 @@ class Stage2ClinicRepository(
     override val auditLogs: StateFlow<List<StatusAuditEntry>> = localRepo.auditLogs
     override val savedRegisters: StateFlow<List<SavedRegisterRecord>> = localRepo.savedRegisters
     override val activeDateIso: StateFlow<String> = localRepo.activeDateIso
+    private val _calendarPatientCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    override val calendarPatientCounts: StateFlow<Map<String, Int>> = _calendarPatientCounts.asStateFlow()
+
+    override fun selectDate(dateIso: String) {
+        if (!dateIso.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return
+        localRepo.selectDate(dateIso)
+        repoScope.launch { refreshFromBackend() }
+    }
 
     override val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
     override val backendConfigured: Boolean get() = apiClient.isConfigured
@@ -173,36 +181,32 @@ class Stage2ClinicRepository(
             return Result.failure(IllegalStateException(block.name))
         }
 
-        // Offline patient bookings MUST NOT generate a fake live queue number
-        if (!isOnline.value && bookingType == BookingType.ONLINE_PATIENT) {
-            val draft = saveOfflineDraft(
-                hospitalId = hospitalId,
-                doctorId = doctorId,
-                dateIso = dateIso,
-                arrivalWindow = arrivalWindow,
-                patientName = patientName,
-                mobileNumber = mobileNumber,
-                phoneOwner = phoneOwner,
-                villagePlace = villagePlace,
-                payTokenNowViaUpi = payTokenNowViaUpi,
-                lastError = "Offline — saved locally, not confirmed"
-            )
-            return Result.failure(OfflineDraftSavedException(draft))
+        // Queue numbers must only come from the live server after payment is verified.
+        // Do not let an offline/local fallback issue a patient-facing queue ticket.
+        if (!isOnline.value || !apiClient.isConfigured) {
+            if (bookingType == BookingType.ONLINE_PATIENT) {
+                val draft = saveOfflineDraft(
+                    hospitalId = hospitalId,
+                    doctorId = doctorId,
+                    dateIso = dateIso,
+                    arrivalWindow = arrivalWindow,
+                    patientName = patientName,
+                    mobileNumber = mobileNumber,
+                    phoneOwner = phoneOwner,
+                    villagePlace = villagePlace,
+                    payTokenNowViaUpi = payTokenNowViaUpi,
+                    lastError = if (!isOnline.value) "Offline — saved locally, not confirmed" else "Live clinic server is not configured"
+                )
+                return Result.failure(OfflineDraftSavedException(draft))
+            }
+            return Result.failure(IllegalStateException("Connect to the clinic server before issuing a paid walk-in queue number."))
         }
 
-        return localRepo.createBooking(
-            hospitalId = hospitalId,
-            doctorId = doctorId,
-            dateIso = dateIso,
-            arrivalWindow = arrivalWindow,
-            patientName = patientName,
-            mobileNumber = mobileNumber,
-            phoneOwner = phoneOwner,
-            villagePlace = villagePlace,
-            bookingType = bookingType,
-            payTokenNowViaUpi = payTokenNowViaUpi,
-            notes = notes,
-            staffOverride = staffOverride
+        // This synchronous legacy entry point cannot wait for server-side payment
+        // verification. Force callers onto submitBookingAsync, which obtains the
+        // authoritative queue number only from the backend.
+        return Result.failure(
+            IllegalStateException("Please use the secure online booking flow to confirm payment and receive a queue number.")
         )
     }
 
@@ -252,10 +256,9 @@ class Stage2ClinicRepository(
                 )
                 return Result.failure(OfflineDraftSavedException(draft))
             }
-            // Counter / walk-in registration by logged-in clinic staff can still operate offline locally
-            return localRepo.createBooking(
-                hospitalId, doctorId, dateIso, arrivalWindow, patientName, mobileNumber,
-                phoneOwner, villagePlace, bookingType, payTokenNowViaUpi, notes, staffOverride
+            // Staff walk-ins must not receive a local queue number without server-side payment recording.
+            return Result.failure(
+                IllegalStateException("Internet connection is required to record full payment and issue a queue number.")
             )
         }
 
@@ -290,7 +293,7 @@ class Stage2ClinicRepository(
                     hospitalId = hospitalId,
                     doctorId = doctorId,
                     dateIso = bookingObj.optString("operatingDate", dateIso),
-                    queueNumber = bookingObj.getInt("queueNumber"),
+                    queueNumber = bookingObj.optInt("queueNumber", 0),
                     patientName = patientName.trim(),
                     mobileNumber = mobileNumber.filter(Char::isDigit),
                     phoneOwner = phoneOwner,
@@ -339,20 +342,22 @@ class Stage2ClinicRepository(
             }
         }
 
-        return localRepo.createBooking(
-            hospitalId = hospitalId,
-            doctorId = doctorId,
-            dateIso = dateIso,
-            arrivalWindow = arrivalWindow,
-            patientName = patientName,
-            mobileNumber = mobileNumber,
-            phoneOwner = phoneOwner,
-            villagePlace = villagePlace,
-            bookingType = bookingType,
-            payTokenNowViaUpi = payTokenNowViaUpi,
-            notes = notes,
-            staffOverride = staffOverride
-        )
+        if (bookingType == BookingType.ONLINE_PATIENT) {
+            val draft = saveOfflineDraft(
+                hospitalId = hospitalId,
+                doctorId = doctorId,
+                dateIso = dateIso,
+                arrivalWindow = arrivalWindow,
+                patientName = patientName,
+                mobileNumber = mobileNumber,
+                phoneOwner = phoneOwner,
+                villagePlace = villagePlace,
+                payTokenNowViaUpi = payTokenNowViaUpi,
+                lastError = "Live clinic server is not configured — booking is not confirmed"
+            )
+            return Result.failure(OfflineDraftSavedException(draft))
+        }
+        return Result.failure(IllegalStateException("Live clinic server is required to record payment and issue a queue number."))
     }
 
     private fun saveOfflineDraft(
@@ -386,6 +391,21 @@ class Stage2ClinicRepository(
         _pendingBookingDrafts.value = next
         draftStore.savePendingDrafts(next)
         return draft
+    }
+
+    override suspend fun claimPublicQueueNumber(
+        hospitalId: String,
+        bookingRef: String,
+        qrVerificationToken: String
+    ): Result<Int> {
+        if (!isOnline.value || !apiClient.isConfigured) {
+            return Result.failure(IllegalStateException("Connect to the internet to issue your queue number."))
+        }
+        return apiClient.claimPublicQueueNumber(hospitalId, bookingRef, qrVerificationToken).map { response ->
+            refreshFromBackend()
+            response.optInt("queueNumber", 0).takeIf { it > 0 }
+                ?: throw IllegalStateException("The server did not return a queue number.")
+        }
     }
 
     override suspend fun retryPendingBookingDrafts(): Int {
@@ -769,7 +789,9 @@ class Stage2ClinicRepository(
                     action = action,
                     transactionRef = transactionRef.orEmpty(),
                     note = notes.orEmpty()
-                )
+                ).onSuccess {
+                    refreshFromBackend()
+                }
             }
         }
     }
@@ -1435,6 +1457,14 @@ class Stage2ClinicRepository(
             apiClient.fetchStaffDashboard(sess.token, activeDateIso.value).onSuccess { json ->
                 applyHospitalDashboardJson(json)
                 applyStaffDashboardCollections(json)
+                val countRows = json.optJSONArray("calendarCounts")
+                val parsedCounts = mutableMapOf<String, Int>()
+                if (countRows != null) for (i in 0 until countRows.length()) {
+                    val row = countRows.optJSONObject(i) ?: continue
+                    val date = row.optString("date")
+                    if (date.isNotBlank()) parsedCounts[date] = row.optInt("total").coerceAtLeast(0)
+                }
+                _calendarPatientCounts.value = parsedCounts
             }
             if (sess.role == UserRole.ADMIN) {
                 refreshUsageMetrics()
@@ -1672,7 +1702,7 @@ class Stage2ClinicRepository(
                     hospitalId = hospitalId,
                     doctorId = doctorId,
                     dateIso = row.optString("operating_date", activeDateIso.value),
-                    queueNumber = row.optInt("queue_number", 0),
+                    queueNumber = row.optInt("queue_number", 0).takeIf { it > 0 } ?: 0,
                     patientName = row.optString("full_name", ""),
                     mobileNumber = row.optString("mobile_number", ""),
                     phoneOwner = enumOrDefault(row.optString("phone_owner"), PhoneOwner.PATIENT_OWN),

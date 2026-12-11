@@ -97,6 +97,9 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
         if (url.pathname === '/api/public/bookings' && method === 'POST') {
           return handleCreateBooking(request, db, runtimeEnv, false);
         }
+        if (url.pathname === '/api/public/bookings/claim-queue' && method === 'POST') {
+          return handleClaimPublicQueueNumber(request, db, runtimeEnv);
+        }
         if (url.pathname === '/api/public/queue/lookup' && method === 'GET') {
           return handlePublicQueueLookup(request, url, db, runtimeEnv);
         }
@@ -916,20 +919,14 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const queueEntryId = `que_${randomHex(8)}`;
   const paymentId = `pay_${randomHex(8)}`;
 
-  // Sequential queue allocation (including walk-ins in the exact same queue) with conflict retry
-  let assignedQueueNum = 0;
-  let bookingRef = '';
-  let qrToken = '';
+  // A booking is held without a public queue number until payment is confirmed.
+  // Negative internal placeholders keep pending bookings visible to staff while
+  // remaining outside the positive, shared online + walk-in queue sequence.
+  let assignedQueueNum = -Number.parseInt(randomHex(6), 16) - 1;
+  let bookingRef = `DA-PENDING-${randomHex(8).toUpperCase()}`;
+  const qrToken = `DAQ-${randomHex(6).toUpperCase()}`;
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const maxRow = await db
-      .prepare('SELECT COALESCE(MAX(queue_number), 0) AS max_q FROM queue_entries WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ?')
-      .bind(hospitalId, doctorId, operatingDate)
-      .first();
-    assignedQueueNum = Number(maxRow?.max_q || 0) + 1;
-    bookingRef = formatBookingReference(hospitalId, assignedQueueNum, operatingDate);
-    qrToken = `DAQ-${randomHex(6).toUpperCase()}`;
-
     try {
       await db
         .prepare(
@@ -961,27 +958,21 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
 
       const initialEta = sessionStartMinutes;
       try {
-        await db
-          .prepare(
-            'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, issued_timing_label, alert_status, updated_at) ' +
-            'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
-          )
-          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'WAITING', initialEta, issuedTimingLabel, 'NONE', now)
-          .run();
+        await db.prepare(
+          'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, issued_timing_label, alert_status, updated_at) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
+        ).bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'PAUSED', initialEta, issuedTimingLabel, 'NONE', now).run();
       } catch (qInsertErr) {
         if (!String(qInsertErr?.message || '').includes('issued_timing_label')) throw qInsertErr;
-        await db
-          .prepare(
-            'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, updated_at) ' +
-            'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
-          )
-          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'WAITING', initialEta, now)
-          .run();
+        await db.prepare(
+          'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, updated_at) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
+        ).bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'PAUSED', initialEta, now).run();
       }
-
       break;
     } catch (err) {
       if (attempt === 2) throw err;
+      assignedQueueNum = -Number.parseInt(randomHex(6), 16) - 1;
     }
   }
 
@@ -1004,6 +995,108 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const created = await fetchJoinedBookingByWhere(db, 'a.id = ?', [appointmentId]);
 
   return jsonResponse({ booking: formatBookingResponse(created) }, 201, request, env);
+}
+
+
+async function handleClaimPublicQueueNumber(request, db, env) {
+  const ip = getClientIp(request);
+  if (!(await enforceRateLimit(db, `public-queue-claim:${ip}`, 12, 60_000))) {
+    return jsonResponse({ error: 'Too many attempts. Please wait and try again.' }, 429, request, env);
+  }
+  const body = await parseJson(request);
+  const hospitalId = String(body.hospitalId || '').trim();
+  const bookingRef = String(body.bookingRef || '').trim();
+  const qrToken = String(body.qrVerificationToken || '').trim();
+  if (!hospitalId || !bookingRef || !/^DAQ-[A-F0-9]{6,64}$/i.test(qrToken)) {
+    return jsonResponse({ error: 'A valid booking reference and appointment QR token are required.' }, 400, request, env);
+  }
+
+  const appt = await db.prepare(
+    'SELECT a.id, a.booking_ref, a.qr_verification_token, a.booking_type, a.created_at, a.doctor_id, a.operating_date, ' +
+    'q.id AS queue_id, q.queue_number, q.status, p.verification_state ' +
+    'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
+    'JOIN payment_records p ON p.appointment_id = a.id ' +
+    'WHERE a.hospital_id = ? AND UPPER(a.booking_ref) = UPPER(?)'
+  ).bind(hospitalId, bookingRef).first();
+  if (!appt || !constantTimeSecretEqual(String(appt.qr_verification_token || ''), qrToken)) {
+    return jsonResponse({ error: 'Booking could not be verified. Check the appointment QR and reference.' }, 404, request, env);
+  }
+  if (appt.booking_type !== 'ONLINE_PATIENT') {
+    return jsonResponse({ error: 'This action is only available for online patient bookings.' }, 409, request, env);
+  }
+
+  if (Number(appt.queue_number) > 0) {
+    return jsonResponse({
+      ok: true,
+      alreadyIssued: true,
+      bookingRef: appt.booking_ref,
+      queueNumber: Number(appt.queue_number),
+      paymentVerificationState: appt.verification_state,
+      message: 'Your queue number is already issued. Clinic payment verification is still separate.'
+    }, 200, request, env);
+  }
+
+  const createdAtMs = Date.parse(appt.created_at || '');
+  const elapsedMs = Date.now() - createdAtMs;
+  const paymentWindowMs = 3 * 60 * 1000;
+  if (!Number.isFinite(createdAtMs) || elapsedMs < 0 || elapsedMs > paymentWindowMs) {
+    return jsonResponse({
+      error: 'PAYMENT_WINDOW_EXPIRED',
+      message: 'The 3-minute payment window has ended. Please contact the receptionist to complete your booking.'
+    }, 410, request, env);
+  }
+
+  let queueNumber = 0;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const latest = await db.prepare(
+      'SELECT queue_number FROM queue_entries WHERE id = ? AND hospital_id = ?'
+    ).bind(appt.queue_id, hospitalId).first();
+    if (!latest) return jsonResponse({ error: 'Booking queue entry was not found.' }, 404, request, env);
+    if (Number(latest.queue_number) > 0) {
+      queueNumber = Number(latest.queue_number);
+      break;
+    }
+
+    const maxRow = await db.prepare(
+      'SELECT COALESCE(MAX(queue_number), 0) AS max_q FROM queue_entries WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND queue_number > 0'
+    ).bind(hospitalId, appt.doctor_id, appt.operating_date).first();
+    const nextNumber = Number(maxRow?.max_q || 0) + 1;
+    try {
+      const updated = await db.prepare(
+        "UPDATE queue_entries SET queue_number = ?, status = 'WAITING', updated_at = ? WHERE id = ? AND hospital_id = ? AND queue_number < 1"
+      ).bind(nextNumber, new Date().toISOString(), appt.queue_id, hospitalId).run();
+      if (Number(updated?.meta?.changes || 0) === 1) {
+        queueNumber = nextNumber;
+        break;
+      }
+    } catch (err) {
+      if (attempt === 3 && !String(err?.message || '').toLowerCase().includes('unique')) throw err;
+    }
+  }
+
+  if (!queueNumber) {
+    const latest = await db.prepare(
+      'SELECT queue_number FROM queue_entries WHERE id = ? AND hospital_id = ?'
+    ).bind(appt.queue_id, hospitalId).first();
+    queueNumber = Number(latest?.queue_number || 0);
+  }
+  if (queueNumber < 1) {
+    return jsonResponse({ error: 'QUEUE_NUMBER_ALLOCATION_FAILED', message: 'Please retry once or contact the receptionist.' }, 409, request, env);
+  }
+
+  await recalculateAndPersistQueue(db, {
+    hospitalId,
+    doctorId: appt.doctor_id,
+    operatingDate: appt.operating_date
+  });
+  return jsonResponse({
+    ok: true,
+    alreadyIssued: false,
+    bookingRef: appt.booking_ref,
+    queueNumber,
+    paymentVerificationState: appt.verification_state,
+    message: 'Queue number issued. The receptionist will verify the actual UPI payment at the clinic.'
+  }, 200, request, env);
 }
 
 async function handlePublicQueueLookup(request, url, db, env) {
@@ -1177,7 +1270,8 @@ async function handlePublicQrVerify(request, url, db, env) {
     operatingDate: row.operating_date,
     arrivalWindow: row.arrival_window,
     sessionName: row.session_name || '',
-    queueNumber: Number(row.queue_number),
+    queueNumber: Number(row.queue_number) > 0 ? Number(row.queue_number) : null,
+    bookingStatus: Number(row.queue_number) > 0 ? 'CONFIRMED' : 'AWAITING_PAYMENT',
     status: row.status
   }, 200, request, env);
 }
@@ -1230,6 +1324,15 @@ async function handleStaffDashboard(request, url, db, env, session) {
       .all();
   }
 
+  const monthStart = String(url.searchParams.get('monthStart') || operatingDate.slice(0, 7) + '-01');
+  const monthEnd = String(url.searchParams.get('monthEnd') || monthStart.slice(0, 7) + '-31');
+  const calendarCounts = await db.prepare(
+    "SELECT a.operating_date AS date, COUNT(*) AS total FROM appointments a " +
+    "JOIN queue_entries q ON q.appointment_id = a.id " +
+    "WHERE a.hospital_id = ? AND a.operating_date >= ? AND a.operating_date <= ? " +
+    "AND q.status != 'CANCELLED' GROUP BY a.operating_date ORDER BY a.operating_date ASC"
+  ).bind(hospitalId, monthStart, monthEnd).all();
+
   const availability = await db
     .prepare('SELECT * FROM doctor_availability WHERE hospital_id = ? ORDER BY operating_date ASC')
     .bind(hospitalId)
@@ -1275,6 +1378,7 @@ async function handleStaffDashboard(request, url, db, env, session) {
     hospital,
     doctors: doctors.results || [],
     appointments: appointments.results || [],
+    calendarCounts: calendarCounts.results || [],
     availability: availability.results || [],
     staff: staff.results || [],
     auditLogs: auditLogs.results || [],
@@ -1880,6 +1984,35 @@ async function handleUpdatePayment(request, db, env, session, appointmentId) {
       now
     )
     .run();
+
+  // Only a confirmed full payment releases the held booking into the shared queue.
+  // Queue numbers are allocated here, on the server, for both online and walk-in bookings.
+  if (['COLLECTED', 'VERIFIED'].includes(newState)) {
+    const appt = await db.prepare(
+      'SELECT a.id, a.doctor_id, a.operating_date, q.id AS queue_id, q.queue_number ' +
+      'FROM appointments a JOIN queue_entries q ON q.appointment_id = a.id ' +
+      'WHERE a.id = ? AND a.hospital_id = ?'
+    ).bind(appointmentId, session.hospital_id).first();
+    if (appt && Number(appt.queue_number) < 1) {
+      let issued = false;
+      for (let attempt = 0; attempt < 3 && !issued; attempt++) {
+        const maxRow = await db.prepare(
+          'SELECT COALESCE(MAX(queue_number), 0) AS max_q FROM queue_entries WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND queue_number > 0'
+        ).bind(session.hospital_id, appt.doctor_id, appt.operating_date).first();
+        const nextNumber = Number(maxRow?.max_q || 0) + 1;
+        try {
+          await db.prepare(
+            "UPDATE queue_entries SET queue_number = ?, status = 'WAITING', updated_at = ? WHERE id = ? AND hospital_id = ? AND queue_number < 1"
+          ).bind(nextNumber, now, appt.queue_id, session.hospital_id).run();
+          issued = true;
+        } catch (err) {
+          if (attempt === 2) throw err;
+        }
+      }
+      if (!issued) return jsonResponse({ error: 'QUEUE_NUMBER_ALLOCATION_FAILED', message: 'Payment was recorded, but the queue number could not be issued. Please retry from the clinic.' }, 409, request, env);
+      await recalculateAndPersistQueue(db, { hospitalId: session.hospital_id, doctorId: appt.doctor_id, operatingDate: appt.operating_date });
+    }
+  }
 
   await writeAuditLog(db, {
     hospitalId: session.hospital_id,
@@ -2520,6 +2653,7 @@ function formatBookingResponse(row) {
     id: row.id,
     bookingRef: row.booking_ref,
     qrVerificationToken: row.qr_verification_token,
+    createdAt: row.created_at || null,
     operatingDate: row.operating_date,
     arrivalWindow: row.arrival_window,
     sessionName: row.session_name || '',
@@ -2527,7 +2661,8 @@ function formatBookingResponse(row) {
     sessionEndMinutes: Number(row.session_end_minutes || 0),
     issuedTimingLabel: row.issued_timing_label || row.session_name || '',
     bookingType: row.booking_type,
-    queueNumber: Number(row.queue_number),
+    queueNumber: Number(row.queue_number) > 0 ? Number(row.queue_number) : null,
+    bookingStatus: Number(row.queue_number) > 0 ? 'CONFIRMED' : 'AWAITING_PAYMENT',
     status: row.status,
     estimatedConsultMinutes: Number(row.estimated_consult_minutes),
     consultStartedAt: row.consult_started_at || null,
