@@ -203,6 +203,7 @@
         <button id="bookBtn" class="sage" type="button" style="margin-top:0;">Confirm Booking</button>
         <button id="addFamilyBookingBtn" class="outline" type="button" style="margin-top:0;">Add New Patient Booking</button>
       </div>
+      <div id="familyBookingHint" role="status" style="font-size:13px;color:var(--muted);margin-top:8px;"></div>
       <div id="bookingResult" style="margin-top:12px;"></div>
     </div>
 
@@ -942,7 +943,7 @@
       bookingSubmissionInProgress = false;
       const nameInput = document.getElementById('patientName');
       nameInput.value = '';
-      document.getElementById('bookingResult').innerHTML = '';
+      document.getElementById('familyBookingHint').textContent = 'Enter the next family member’s name. Save or share the previous patient’s appointment QR before confirming this booking.';
       const button = document.getElementById('bookBtn');
       button.disabled = false;
       button.textContent = t('confirmBtn');
@@ -1026,6 +1027,8 @@
           return;
         }
         const b = data.booking;
+        submitButton.textContent = 'Booking confirmed';
+        document.getElementById('familyBookingHint').textContent = '';
         const issued = b.issuedTimingDisplay || b.sessionName || (hosp && hosp.activeSessionName) || 'Morning OPD';
         trackedRef = b.bookingRef;
         trackedOperatingDate = b.operatingDate || selectedOperatingDate;
