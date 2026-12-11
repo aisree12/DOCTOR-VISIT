@@ -56,8 +56,9 @@ fun WalkInOrCounterBookingDialog(
         village: String,
         owner: PhoneOwner,
         window: ArrivalWindow,
-        override: Boolean
-    ) -> Result<Appointment>
+        override: Boolean,
+        onResult: (Result<Appointment>) -> Unit
+    ) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var mobile by remember { mutableStateOf("") }
@@ -66,6 +67,7 @@ fun WalkInOrCounterBookingDialog(
     val window by remember { mutableStateOf(ArrivalWindow.MORNING_LATE) }
     var overrideBlock by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.large, color = PureWhite) {
@@ -167,19 +169,24 @@ fun WalkInOrCounterBookingDialog(
                                     BookingValidator.ValidationIssue.MOBILE_INVALID -> strings.errMobileInvalid
                                     else -> strings.errVillageRequired
                                 }
-                            } else {
-                                onSubmit(name, mobile, village, owner, window, overrideBlock)
-                                    .onSuccess { onDismiss() }
-                                    .onFailure { errorText = it.message }
+                            } else if (!isSubmitting) {
+                                isSubmitting = true
+                                errorText = null
+                                onSubmit(name, mobile, village, owner, window, overrideBlock) { result ->
+                                    isSubmitting = false
+                                    result.onSuccess { onDismiss() }
+                                        .onFailure { errorText = it.message ?: "Unable to register patient. Please try again." }
+                                }
                             }
                         },
+                        enabled = !isSubmitting,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("rec_modal_submit"),
                         colors = ButtonDefaults.buttonColors(containerColor = MutedSage)
                     ) {
-                        Text(strings.confirmLabel)
+                        Text(if (isSubmitting) "Saving…" else strings.confirmLabel)
                     }
                 }
             }

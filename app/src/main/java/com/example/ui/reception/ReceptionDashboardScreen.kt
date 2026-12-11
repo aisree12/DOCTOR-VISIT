@@ -128,8 +128,9 @@ fun ReceptionDashboardScreen(
         village: String,
         phoneOwner: PhoneOwner,
         window: ArrivalWindow,
-        staffOverride: Boolean
-    ) -> Result<Appointment>,
+        staffOverride: Boolean,
+        onResult: (Result<Appointment>) -> Unit
+    ) -> Unit,
     onCollectCash: (Appointment) -> Unit,
     onSubmitUpiRef: (Appointment, String) -> Unit = { _, _ -> },
     onVerifyUpi: (Appointment) -> Unit,

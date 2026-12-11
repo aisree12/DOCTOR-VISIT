@@ -653,13 +653,13 @@ fun DoctorVisitApp(
                                                     showClinicSettings = false
                                                     viewModel.logoutStaff()
                                                 },
-                                                onRegisterPatient = { type, name, mobile, village, owner, window, override ->
+                                                onRegisterPatient = { type, name, mobile, village, owner, window, override, onResult ->
                                                     val hosp = state.activeHospital
                                                     val doc = state.activeDoctor
                                                     if (hosp == null || doc == null) {
-                                                        Result.failure(IllegalStateException("Missing clinic"))
+                                                        onResult(Result.failure(IllegalStateException("Missing clinic")))
                                                     } else {
-                                                        viewModel.createBooking(
+                                                        viewModel.submitBookingAsync(
                                                             hospitalId = hosp.id,
                                                             doctorId = doc.id,
                                                             dateIso = state.activeDateIso,
@@ -670,8 +670,10 @@ fun DoctorVisitApp(
                                                             villagePlace = village,
                                                             bookingType = type,
                                                             payTokenNowViaUpi = false,
+                                                            bookingPaymentRupees = 0,
                                                             notes = if (type == BookingType.WALK_IN) "Walk-in at reception" else "Booked at reception",
-                                                            staffOverride = override
+                                                            staffOverride = override,
+                                                            onResult = onResult
                                                         )
                                                     }
                                                 },
