@@ -53,7 +53,7 @@ jobs:
           name: doctor-appointment-common-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
   build-signed-release:
     name: Build permanent-key signed production APK
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
