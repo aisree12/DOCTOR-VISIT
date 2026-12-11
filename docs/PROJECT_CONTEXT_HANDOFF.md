@@ -207,3 +207,79 @@ Start by reading this file from the repository:
 `docs/PROJECT_CONTEXT_HANDOFF.md`
 
 Then inspect the current repository state and latest GitHub Actions runs. Treat the code and current Actions status as authoritative over historical notes in this document. Ask the user only if an essential product decision is genuinely missing; otherwise continue implementation and explain progress in simple terms.
+
+
+## 13. Current project handoff — 10 December 2026
+
+The detailed latest session log is in `docs/PROJECT_MEMORY.md`, section 13. Read that section before continuing.
+
+Current working branch: `feature/payment-gated-booking-calendar`.
+Latest feature HEAD before this memory update: `d8e424afd5ed368133e53bdf7397b8efdad187ce`.
+Draft PR #3: https://github.com/aisree12/DOCTOR-VISIT/pull/3 (open, unmerged).
+
+### Work recorded
+- Payment-gated online and receptionist queue issuance implemented on the feature branch; staff verification of UPI or full cash collection is required before positive queue number allocation.
+- Android offline/local booking fallbacks changed so they cannot mint patient-facing queue numbers without the live server.
+- Doctor absence UI changed to one departure date and one return-to-clinic date; compile and behavior still need final validation.
+- PWA live queue refresh was inspected (15-second polling).
+- No separate “Book Appointment” shortcut was found in inspected Settings code; preserve the public patient booking page.
+- Feature-branch Pages workflow target set to the existing `doctor-appointments-pwa-bd4` project, but PWA deployment has not occurred.
+
+### Release status
+- Earlier backend/Android tests passed on run #485, but that run predates later changes.
+- Signed production APK run #48598903837 was still building at last inspection. Permanent signing key check and Android unit tests passed; signature verification and artifact upload were pending. Do not use the debug/common APK artifact as the final release.
+- The live API's `deploy/hospital-api` branch was inspected and still contains the old immediate queue allocation behavior. Do not deploy only the PWA.
+- No production Worker deployment, Pages deployment, migration, merge, or final APK release has been completed.
+- User approval is still required before updating/deploying the production Hospital API Worker and then the PWA.
+- Date-wise doctor calendar counts remain unfinished.
+
+### Immediate next steps
+1. Refresh branch, PR, latest CI and APK workflow status.
+2. Implement/verify doctor date-wise patient counts and selected-date-only details.
+3. Finish absence period and booking block/reopen validation.
+4. Run consolidated final tests on latest source.
+5. Finish signed APK and verify package ID and existing signing certificate.
+6. Safely port the payment-gated Worker changes to `deploy/hospital-api` without losing production licensing/security features; no production deployment until explicit approval.
+7. After approval, deploy/verify Worker first, then PWA. Keep code, test, deployment, APK artifact, and installed-device verification distinct.
+
+Do not ask the user to build locally. Do not repeat already-passed tests without a specific reason. Never store secret values in Git memory.
+
+## 14. Current handoff — 11 December 2026
+
+Working branch: `feature/payment-gated-booking-calendar`. PR #3 remains open/unmerged.
+
+### Latest product decision
+The user explicitly chose Option B:
+- Normal clinic bank-account UPI QR.
+- Three-minute payment activity window shown on patient booking confirmation.
+- Patient taps **Payment completed** within three minutes to claim a queue number.
+- This click is a declaration only, not bank verification.
+- Reception independently checks the clinic account on arrival and records payment outcome.
+- Payment state and queue state are separate.
+
+### Implemented on feature branch
+- Backend public endpoint `POST /api/public/bookings/claim-queue` validates booking reference and appointment QR token, rate-limits attempts, enforces three minutes, issues the shared positive queue number, and is idempotent once issued.
+- Booking response includes creation timestamp for PWA countdown.
+- Backend tests cover successful claim, repeated claim, pending payment state, invalid QR token, and expiry.
+- PWA displays the exact three-minute message, countdown, Payment completed button, and keeps payment pending for clinic verification.
+- PWA live queue lookup reads the backend results/current-serving fields and shows “Consultation has not started” if there is no active consultation.
+- Android API client, repository interface/implementations, view-model, and patient confirmation screen now expose a Payment completed action with a three-minute countdown.
+- Reception duplicate Book for Patient shortcut removed. Register Walk-in button/dialog preserved.
+
+### Validation/release status
+- Latest code commit when this note was written: 6d8a88fcd718652eaa6879ce7736da8d81fddc34.
+- CI run 48716888794 and common APK run 48716883656 were pending/queued at inspection; they do not yet validate the final latest commit.
+- No production Worker or Pages deployment, D1 migration, PR merge, or APK release has been done.
+- Before release, recheck Android compilation, backend tests, PWA script, and ensure the latest CI run has completed successfully.
+- Existing production API branch `deploy/hospital-api` still requires a careful port of the new queue claim endpoint and booking changes before any production deployment. Do not deploy PWA alone.
+- Keep existing production Android package IDs and signing identity unchanged.
+- Doctor date-wise booked-patient counts remain unfinished. Also finish validation of the contiguous out-of-station dates and remaining UI requirements.
+- User has not authorized production deployment or PR merge.
+
+### Next actions
+1. Recheck current branch HEAD and PR #3.
+2. Inspect latest CI jobs/logs and signed APK workflow; fix any failures.
+3. Validate backend tests and Android compile on the latest commit.
+4. Complete date-wise doctor calendar counts and verify absence interval behavior.
+5. Finish porting required backend logic to `deploy/hospital-api` without losing its production-specific security/licensing features.
+6. Obtain explicit approval before deploying Worker then PWA. Do not merge or release without approval.

@@ -334,10 +334,9 @@ fun ReceptionDashboardScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(strings.registerWalkInBtn)
                             }
-                            Button(
+                            OutlinedButton(
                                 onClick = { showWalkInDialog = BookingType.RECEPTION_BOOKING },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_book_btn"),
-                                colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_book_for_patient_btn")
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))

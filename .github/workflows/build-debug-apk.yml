@@ -1,8 +1,17 @@
 name: DOCTOR APPOINTMENT - Build Common APK
 
 on:
-  push:
+  pull_request:
     branches: [ main ]
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/build-debug-apk.yml'
+  push:
+    branches: [ main, feature/payment-gated-booking-calendar ]
     paths:
       - 'app/**'
       - 'gradle/**'

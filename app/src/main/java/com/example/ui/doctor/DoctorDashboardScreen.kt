@@ -48,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,6 +110,8 @@ fun DoctorDashboardScreen(
     doctor: Doctor?,
     activeDateIso: String,
     appointments: List<Appointment>,
+    calendarPatientCounts: Map<String, Int> = emptyMap(),
+    onSelectCalendarDate: (String) -> Unit = {},
     signedInStaffName: String = "",
     bannerMessage: String? = null,
     queueAlertLogs: List<QueueAlertLog> = emptyList(),
@@ -168,9 +171,28 @@ fun DoctorDashboardScreen(
     val completedCount = completedHistory.size
     val absentPatients = appointments.filter { it.status == QueueStatus.ABSENT }.sortedBy { it.queueNumber }
 
-    var selectedUnavailableDates by remember(activeDateIso) { mutableStateOf(setOf<String>()) }
+    var outOfStationFromDate by remember(activeDateIso) { mutableStateOf<String?>(null) }
     var availableAgainFromDate by remember(activeDateIso) { mutableStateOf<String?>(null) }
     var showAddPatientDialog by remember { mutableStateOf(false) }
+    var showCalendarPicker by remember { mutableStateOf(false) }
+
+    if (showCalendarPicker && doctor != null && hospital != null) {
+        val calendar = Calendar.getInstance()
+        val parts = activeDateIso.split("-")
+        if (parts.size == 3) calendar.set(
+            parts[0].toIntOrNull() ?: calendar.get(Calendar.YEAR),
+            (parts[1].toIntOrNull() ?: 1) - 1,
+            parts[2].toIntOrNull() ?: 1
+        )
+        DatePickerDialog(
+            LocalContext.current,
+            { _, year, month, day ->
+                onSelectCalendarDate(String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day))
+                showCalendarPicker = false
+            },
+            calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)
+        ).apply { setOnDismissListener { showCalendarPicker = false } }.show()
+    }
     var editingTimingApptId by remember { mutableStateOf<String?>(null) }
     val editingTimingAppt = appointments.firstOrNull { it.id == editingTimingApptId }
 
@@ -239,6 +261,46 @@ fun DoctorDashboardScreen(
                                     Text(strings.doctorDashboardTitle, style = MaterialTheme.typography.labelMedium, color = MutedSage)
                                     Text(doctor.name, style = MaterialTheme.typography.titleLarge, color = DeepTeal)
                                     Text("${hospital.name} • $activeDateIso", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                    TextButton(onClick = { showCalendarPicker = true }) {
+                                        Text("Calendar • ${calendarPatientCounts[activeDateIso] ?: 0} booked")
+                                    }
+                                    val monthCalendar = remember(activeDateIso) {
+                                        Calendar.getInstance().apply {
+                                            val dateParts = activeDateIso.split("-")
+                                            if (dateParts.size == 3) set(
+                                                dateParts[0].toIntOrNull() ?: get(Calendar.YEAR),
+                                                (dateParts[1].toIntOrNull() ?: 1) - 1,
+                                                1
+                                            )
+                                        }
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        for (day in 1..monthCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)) {
+                                            val dateKey = String.format(
+                                                Locale.US, "%04d-%02d-%02d",
+                                                monthCalendar.get(Calendar.YEAR),
+                                                monthCalendar.get(Calendar.MONTH) + 1,
+                                                day
+                                            )
+                                            OutlinedButton(
+                                                onClick = { onSelectCalendarDate(dateKey) },
+                                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp),
+                                                modifier = Modifier.defaultMinSize(minWidth = 38.dp, minHeight = 42.dp)
+                                            ) {
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text("$day", style = MaterialTheme.typography.labelSmall)
+                                                    Text(
+                                                        "${calendarPatientCounts[dateKey] ?: 0}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = DeepTeal
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                     if (signedInStaffName.isNotBlank()) {
                                         Text("${strings.signedInAsLabel}: $signedInStaffName", style = MaterialTheme.typography.labelSmall, color = SecondaryInk)
                                     }
@@ -352,49 +414,33 @@ fun DoctorDashboardScreen(
                                     strings = strings,
                                     doctor = doctor,
                                     activeDateIso = activeDateIso,
-                                    selectedDates = selectedUnavailableDates.sorted(),
+                                    outOfStationFromDate = outOfStationFromDate,
                                     availableFromDate = availableAgainFromDate,
-                                    onDateSelected = { date ->
-                                        selectedUnavailableDates = if (date in selectedUnavailableDates) {
-                                            selectedUnavailableDates - date
-                                        } else {
-                                            selectedUnavailableDates + date
-                                        }
-                                    },
+                                    onOutOfStationFromDateSelected = { outOfStationFromDate = it },
                                     onAvailableFromDateSelected = { availableAgainFromDate = it },
-                                    onResetRange = { start, end ->
-                                        onSetScheduleVisibility(
-                                            start,
-                                            end,
-                                            true,
-                                            false,
-                                            DoctorLocationStatus.IN_TOWN,
-                                            "Schedule reset by hospital"
-                                        )
-                                    },
                                     onPublish = {
-                                        availableAgainFromDate?.let { date ->
+                                        val start = outOfStationFromDate
+                                        val returnDate = availableAgainFromDate
+                                        if (start != null && returnDate != null && returnDate > start) {
                                             onSetScheduleVisibility(
-                                                date,
-                                                availabilityRangeEndDate(date),
-                                                true,
-                                                false,
-                                                DoctorLocationStatus.IN_TOWN,
-                                                "Doctor available from this date"
-                                            )
-                                        }
-                                        selectedUnavailableDates.sorted().forEach { date ->
-                                            onSetScheduleVisibility(
-                                                date,
-                                                date,
+                                                start,
+                                                addDaysIso(returnDate, -1),
                                                 false,
                                                 true,
                                                 DoctorLocationStatus.OUT_OF_STATION,
-                                                "Doctor unavailable"
+                                                "Doctor out of station"
                                             )
+                                            onSetScheduleVisibility(
+                                                returnDate,
+                                                availabilityRangeEndDate(returnDate),
+                                                true,
+                                                false,
+                                                DoctorLocationStatus.IN_TOWN,
+                                                "Doctor returned to clinic"
+                                            )
+                                            outOfStationFromDate = null
+                                            availableAgainFromDate = null
                                         }
-                                        selectedUnavailableDates = emptySet()
-                                        availableAgainFromDate = null
                                     }
                                 )
                             }
@@ -443,49 +489,33 @@ fun DoctorDashboardScreen(
                                     strings = strings,
                                     doctor = doctor,
                                     activeDateIso = activeDateIso,
-                                    selectedDates = selectedUnavailableDates.sorted(),
+                                    outOfStationFromDate = outOfStationFromDate,
                                     availableFromDate = availableAgainFromDate,
-                                    onDateSelected = { date ->
-                                        selectedUnavailableDates = if (date in selectedUnavailableDates) {
-                                            selectedUnavailableDates - date
-                                        } else {
-                                            selectedUnavailableDates + date
-                                        }
-                                    },
+                                    onOutOfStationFromDateSelected = { outOfStationFromDate = it },
                                     onAvailableFromDateSelected = { availableAgainFromDate = it },
-                                    onResetRange = { start, end ->
-                                        onSetScheduleVisibility(
-                                            start,
-                                            end,
-                                            true,
-                                            false,
-                                            DoctorLocationStatus.IN_TOWN,
-                                            "Schedule reset by hospital"
-                                        )
-                                    },
                                     onPublish = {
-                                        availableAgainFromDate?.let { date ->
+                                        val start = outOfStationFromDate
+                                        val returnDate = availableAgainFromDate
+                                        if (start != null && returnDate != null && returnDate > start) {
                                             onSetScheduleVisibility(
-                                                date,
-                                                availabilityRangeEndDate(date),
-                                                true,
-                                                false,
-                                                DoctorLocationStatus.IN_TOWN,
-                                                "Doctor available from this date"
-                                            )
-                                        }
-                                        selectedUnavailableDates.sorted().forEach { date ->
-                                            onSetScheduleVisibility(
-                                                date,
-                                                date,
+                                                start,
+                                                addDaysIso(returnDate, -1),
                                                 false,
                                                 true,
                                                 DoctorLocationStatus.OUT_OF_STATION,
-                                                "Doctor unavailable"
+                                                "Doctor out of station"
                                             )
+                                            onSetScheduleVisibility(
+                                                returnDate,
+                                                availabilityRangeEndDate(returnDate),
+                                                true,
+                                                false,
+                                                DoctorLocationStatus.IN_TOWN,
+                                                "Doctor returned to clinic"
+                                            )
+                                            outOfStationFromDate = null
+                                            availableAgainFromDate = null
                                         }
-                                        selectedUnavailableDates = emptySet()
-                                        availableAgainFromDate = null
                                     }
                                 )
                     }
@@ -1214,32 +1244,35 @@ private fun DoctorPaymentSummaryChip(strings: AppStrings, appt: Appointment) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FutureAvailabilityCard(
     strings: AppStrings,
     doctor: Doctor,
     activeDateIso: String,
-    selectedDates: List<String>,
+    outOfStationFromDate: String?,
     availableFromDate: String?,
-    onDateSelected: (String) -> Unit,
+    onOutOfStationFromDateSelected: (String?) -> Unit,
     onAvailableFromDateSelected: (String?) -> Unit,
-    onResetRange: (String, String) -> Unit,
     onPublish: () -> Unit
 ) {
     val context = LocalContext.current
 
-    fun showDatePicker(onPicked: (String) -> Unit) {
-        val parts = activeDateIso.split("-").mapNotNull { it.toIntOrNull() }
-        val year = parts.getOrNull(0) ?: Calendar.getInstance().get(Calendar.YEAR)
-        val month = (parts.getOrNull(1) ?: 1) - 1
-        val day = parts.getOrNull(2) ?: 1
+    fun showDatePicker(
+        initialDateIso: String,
+        minimumDateIso: String,
+        onPicked: (String) -> Unit
+    ) {
+        val initial = initialDateIso.split("-").mapNotNull { it.toIntOrNull() }
+        val minimum = minimumDateIso.split("-").mapNotNull { it.toIntOrNull() }
+        val year = initial.getOrNull(0) ?: Calendar.getInstance().get(Calendar.YEAR)
+        val month = (initial.getOrNull(1) ?: 1) - 1
+        val day = initial.getOrNull(2) ?: 1
         DatePickerDialog(context, { _, y, m, d ->
             onPicked(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d))
         }, year, month, day).apply {
-            if (parts.size == 3) {
+            if (minimum.size == 3) {
                 val minDate = Calendar.getInstance().apply {
-                    set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+                    set(minimum[0], minimum[1] - 1, minimum[2], 0, 0, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
                 datePicker.minDate = minDate.timeInMillis
@@ -1247,94 +1280,54 @@ private fun FutureAvailabilityCard(
         }.show()
     }
 
+    val validReturnDate = outOfStationFromDate != null &&
+        availableFromDate != null && availableFromDate > outOfStationFromDate
+
     ClinicSurfaceCard {
         Text(strings.manageFutureDatesTitle, style = MaterialTheme.typography.titleMedium, color = DeepTeal)
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            "Choose unavailable dates, or set the date when you will be available again.",
+            "For an out-of-station visit, set the departure date and the date you will return to the clinic.",
             style = MaterialTheme.typography.bodySmall,
             color = SecondaryInk
         )
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
-            onClick = { showDatePicker(onDateSelected) },
+            onClick = {
+                showDatePicker(outOfStationFromDate ?: activeDateIso, activeDateIso, onOutOfStationFromDateSelected)
+            },
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("doc_unavailable_date_picker")
         ) {
             Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Select unavailable date")
-        }
-        if (selectedDates.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("Unavailable dates (tap to remove):", style = MaterialTheme.typography.labelMedium, color = DeepTeal)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                selectedDates.forEach { date ->
-                    FilterChip(
-                        selected = true,
-                        onClick = { onDateSelected(date) },
-                        label = { Text(date) }
-                    )
-                }
-            }
+            Text(outOfStationFromDate?.let { "Out of station from: $it" } ?: "Select departure date")
         }
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(
-            onClick = { showDatePicker { onAvailableFromDateSelected(it) } },
+            onClick = {
+                val minimum = outOfStationFromDate ?: activeDateIso
+                showDatePicker(availableFromDate ?: minimum, minimum, onAvailableFromDateSelected)
+            },
+            enabled = outOfStationFromDate != null,
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("doc_available_again_date_picker")
         ) {
-            Text("Set available again from")
+            Text(availableFromDate?.let { "Return to clinic: $it" } ?: "Select return-to-clinic date")
         }
-        if (availableFromDate != null) {
-            Spacer(modifier = Modifier.height(6.dp))
-            FilterChip(
-                selected = true,
-                onClick = { onAvailableFromDateSelected(null) },
-                label = { Text("Available again from: $availableFromDate ×") }
+        if (outOfStationFromDate != null && availableFromDate != null && !validReturnDate) {
+            Text(
+                "Return date must be after the departure date.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB3261E)
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
         Button(
             onClick = onPublish,
-            enabled = selectedDates.isNotEmpty() || availableFromDate != null,
+            enabled = validReturnDate,
             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("doc_publish_visibility_btn"),
             colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
         ) {
-            Text("Save availability dates")
-        }
-        if (doctor.visibilityRanges.isNotEmpty() || doctor.futureLocationOverrides.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            doctor.visibilityRanges.forEach { range ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${range.startDateIso}–${range.endDateIso}: ${if (range.isHolidayOrLeave || !range.scheduleVisible) "Unavailable" else "Available"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SecondaryInk,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (range.isHolidayOrLeave || !range.scheduleVisible) {
-                        OutlinedButton(
-                            onClick = { onResetRange(range.startDateIso, range.endDateIso) },
-                            modifier = Modifier.defaultMinSize(minHeight = 40.dp).testTag("doc_reset_schedule_${range.startDateIso}")
-                        ) {
-                            Text("Reset")
-                        }
-                    }
-                }
-            }
-            doctor.futureLocationOverrides.forEach { override ->
-                Text(
-                    text = "${override.dateIso}: ${strings.locationText(override.locationStatus)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SecondaryInk
-                )
-            }
+            Text("Save out-of-station period")
         }
     }
 }

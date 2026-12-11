@@ -34,6 +34,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +64,7 @@ import com.example.ui.theme.SageTint
 import com.example.ui.theme.SecondaryInk
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TealTint
+import kotlinx.coroutines.delay
 
 @Composable
 fun BookingConfirmationScreen(
@@ -66,12 +73,23 @@ fun BookingConfirmationScreen(
     hospital: Hospital,
     doctor: Doctor,
     onTrackLiveQueue: () -> Unit,
+    onClaimPaymentCompleted: ((Result<Int>) -> Unit) -> Unit,
     onBackToHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     BackHandler(onBack = onBackToHome)
 
+    var issuedQueueNumber by remember(appointment.id) { mutableIntStateOf(appointment.queueNumber) }
+    var paymentWindowSeconds by remember(appointment.id) { mutableIntStateOf(180) }
+    var claimBusy by remember { mutableStateOf(false) }
+    var claimMessage by remember { mutableStateOf("") }
+    LaunchedEffect(appointment.id, issuedQueueNumber) {
+        while (paymentWindowSeconds > 0 && issuedQueueNumber <= 0) {
+            delay(1000)
+            paymentWindowSeconds -= 1
+        }
+    }
     val qrPayload = appointment.qrVerificationToken.ifBlank { appointment.bookingRef }
     val etaDisplay = "~${QueueCalculator.formatMinutesToClock(appointment.estimatedConsultMinutes)}"
 
@@ -130,14 +148,54 @@ fun BookingConfirmationScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.queueNumberLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
-                            Text(
-                                text = "Q-${appointment.queueNumber}",
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = DeepTeal,
-                                modifier = Modifier.testTag("confirmed_queue_number")
-                            )
+                            if (issuedQueueNumber > 0) {
+                                Text(strings.queueNumberLabel, style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+                                Text(
+                                    text = "Q-$issuedQueueNumber",
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DeepTeal,
+                                    modifier = Modifier.testTag("confirmed_queue_number")
+                                )
+                            } else {
+                                Text("Payment completion declaration pending", style = MaterialTheme.typography.labelMedium, color = SecondaryInk)
+                                Text(
+                                    text = "Your queue number will be given in 3min once payment over.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = DeepTeal,
+                                    modifier = Modifier.testTag("booking_awaiting_payment")
+                                )
+                                Text(
+                                    text = "Time remaining: ${paymentWindowSeconds / 60}:${(paymentWindowSeconds % 60).toString().padStart(2, '0')}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SecondaryInk
+                                )
+                                Button(
+                                    enabled = !claimBusy && paymentWindowSeconds > 0,
+                                    onClick = {
+                                        claimBusy = true
+                                        claimMessage = ""
+                                        onClaimPaymentCompleted { result ->
+                                            result.onSuccess {
+                                                issuedQueueNumber = it
+                                                claimMessage = "Queue number issued: Q-$it. Reception will verify payment in the clinic account."
+                                            }.onFailure {
+                                                claimMessage = it.message ?: "Unable to issue queue number. Please contact reception."
+                                                claimBusy = false
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DeepTeal)
+                                ) { Text(if (claimBusy) "Issuing queue number…" else "Payment completed") }
+                                if (claimMessage.isNotBlank()) {
+                                    Text(claimMessage, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                }
+                                if (paymentWindowSeconds == 0) {
+                                    Text("The 3-minute window has ended. Please contact the receptionist.", style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(

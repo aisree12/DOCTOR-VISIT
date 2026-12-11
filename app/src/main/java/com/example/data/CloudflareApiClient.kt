@@ -178,8 +178,18 @@ class CloudflareApiClient(
         return postJson(path, body, token)
     }
 
-    suspend fun fetchStaffDashboard(token: String, dateIso: String): Result<JSONObject> =
-        getJson("/api/staff/dashboard?date=${enc(dateIso)}", token)
+    suspend fun claimPublicQueueNumber(hospitalId: String, bookingRef: String, qrVerificationToken: String): Result<JSONObject> =
+        postJson("/api/public/bookings/claim-queue", JSONObject().apply {
+            put("hospitalId", hospitalId)
+            put("bookingRef", bookingRef)
+            put("qrVerificationToken", qrVerificationToken)
+        })
+
+    suspend fun fetchStaffDashboard(token: String, dateIso: String): Result<JSONObject> {
+        val monthStart = dateIso.take(7) + "-01"
+        val monthEnd = dateIso.take(7) + "-31"
+        return getJson("/api/staff/dashboard?date=${enc(dateIso)}&monthStart=${enc(monthStart)}&monthEnd=${enc(monthEnd)}", token)
+    }
 
     suspend fun verifyStaffQr(token: String, qrToken: String): Result<JSONObject> =
         getJson("/api/staff/qr/verify?token=${enc(qrToken)}", token)

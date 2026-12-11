@@ -67,6 +67,7 @@ data class DoctorVisitUiState(
     val activeHospital: Hospital? = null,
     val activeDoctor: Doctor? = null,
     val activeAppointments: List<Appointment> = emptyList(),
+    val calendarPatientCounts: Map<String, Int> = emptyMap(),
     val dailySummary: DailySummary = QueueCalculator.computeDailySummary(emptyList()),
     val staffMembers: List<StaffMember> = emptyList(),
     val auditLogs: List<StatusAuditEntry> = emptyList(),
@@ -116,13 +117,18 @@ class MainViewModel(
     private val _driveConnectInfo = MutableStateFlow<DriveConnectInfo?>(null)
 
     private val _baseUi = combine(
-        languagePrefs.selectedLanguage,
-        languagePrefs.hasChosenLanguage,
-        _showLanguagePicker,
-        _activeRole,
-        repository.activeDateIso
-    ) { lang, chosen, showPicker, role, dateIso ->
-        BasePrefs(lang, chosen, showPicker, role, dateIso)
+        combine(
+            languagePrefs.selectedLanguage,
+            languagePrefs.hasChosenLanguage,
+            _showLanguagePicker,
+            _activeRole,
+            repository.activeDateIso
+        ) { lang, chosen, showPicker, role, dateIso ->
+            BasePrefs(lang, chosen, showPicker, role, dateIso, emptyMap())
+        },
+        repository.calendarPatientCounts
+    ) { base, counts ->
+        base.copy(calendarCounts = counts)
     }
 
     private val _clinicData = combine(
@@ -209,6 +215,7 @@ class MainViewModel(
             strings = StringsRepository.get(base.lang),
             activeRole = base.role,
             activeDateIso = base.dateIso,
+            calendarPatientCounts = base.calendarCounts,
             hospitals = clinic.hospitals,
             doctors = clinic.doctors,
             activeHospital = activeHospital,
@@ -245,6 +252,8 @@ class MainViewModel(
         voiceManager.shutdown()
         super.onCleared()
     }
+
+    fun selectDoctorCalendarDate(dateIso: String) { repository.selectDate(dateIso) }
 
     fun setVoiceAlertsEnabled(enabled: Boolean) {
         viewModelScope.launch {
@@ -474,6 +483,24 @@ class MainViewModel(
             )
             result.onSuccess { appt ->
                 _latestConfirmedAppointment.value = appt
+            }
+            onResult(result)
+        }
+    }
+
+    fun claimPublicQueueNumber(
+        hospitalId: String,
+        bookingRef: String,
+        qrVerificationToken: String,
+        onResult: (Result<Int>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = repository.claimPublicQueueNumber(hospitalId, bookingRef, qrVerificationToken)
+            result.onSuccess { queueNumber ->
+                _latestConfirmedAppointment.value = _latestConfirmedAppointment.value?.copy(
+                    queueNumber = queueNumber,
+                    status = com.example.domain.model.QueueStatus.WAITING
+                )
             }
             onResult(result)
         }
@@ -924,7 +951,8 @@ class MainViewModel(
         val chosen: Boolean,
         val showPicker: Boolean,
         val role: UserRole,
-        val dateIso: String
+        val dateIso: String,
+        val calendarCounts: Map<String, Int>
     )
 
     private data class ClinicData(

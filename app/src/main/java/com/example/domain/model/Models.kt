@@ -46,6 +46,7 @@ enum class BookingType {
 
 enum class QueueStatus {
     WAITING,
+    PAUSED,
     IN_CONSULTATION,
     COMPLETED,
     CANCELLED,

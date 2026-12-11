@@ -68,6 +68,66 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: wrangler pages deploy pwa --project-name=doctor-appointments-pwa --branch=main
 
+
+  build-signed-release-apk:
+    name: Build existing-key signed APK for review
+    needs: [test-android]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PATH: ${{ github.workspace }}/doctor-appointment-upload.jks
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Check out tested pull request source
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Verify permanent signing key is configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Permanent signing key is not configured. The final APK cannot safely replace the installed app."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias upload >/dev/null
+          echo "Permanent upload signing key verified."
+      - name: Build signed production APK only
+        run: gradle :app:assembleRelease --no-daemon
+      - name: Verify APK signature and create checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee app/build/outputs/apk/release/signature-verification.txt
+          EXPECTED_CERT_SHA256="6727d8874dea7c77e769b2ebfbed31f47305f6851557392e91776d1802b2f998"
+          if ! grep -Fqi "certificate SHA-256 digest: $EXPECTED_CERT_SHA256" app/build/outputs/apk/release/signature-verification.txt; then
+            echo "::error::APK signing certificate does not match the installed production app. Do not distribute this APK."
+            exit 1
+          fi
+          sha256sum "$APK" > app/build/outputs/apk/release/app-release.apk.sha256
+      - name: Upload signed DOCTOR APPOINTMENT APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DOCTOR-APPOINTMENT-FINAL-SIGNED-APK
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
+            app/build/outputs/apk/release/signature-verification.txt
+          if-no-files-found: error
+          retention-days: 30
+
   deploy-cloudflare:
     needs: [test-backend, test-android]
     if: false # Legacy deployment targets the retired database; use deploy-hospital-api.yml instead.

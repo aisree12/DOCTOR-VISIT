@@ -34,6 +34,7 @@ interface ClinicRepository {
     val auditLogs: StateFlow<List<StatusAuditEntry>>
     val savedRegisters: StateFlow<List<SavedRegisterRecord>>
     val activeDateIso: StateFlow<String>
+    val calendarPatientCounts: StateFlow<Map<String, Int>>
 
     // Stage 2 StateFlows
     val isOnline: StateFlow<Boolean>
@@ -46,6 +47,7 @@ interface ClinicRepository {
     val queueAlertLogs: StateFlow<List<QueueAlertLog>>
 
     fun selectHospital(hospitalId: String)
+    fun selectDate(dateIso: String)
 
     fun createBooking(
         hospitalId: String,
@@ -77,6 +79,8 @@ interface ClinicRepository {
         notes: String = "",
         staffOverride: Boolean = false
     ): Result<Appointment>
+
+    suspend fun claimPublicQueueNumber(hospitalId: String, bookingRef: String, qrVerificationToken: String): Result<Int>
 
     suspend fun retryPendingBookingDrafts(): Int
 

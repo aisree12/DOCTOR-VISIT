@@ -423,6 +423,7 @@ data class AppStrings(
 
     fun queueStatusText(status: QueueStatus): String = when (status) {
         QueueStatus.WAITING -> statusWaiting
+        QueueStatus.PAUSED -> "Awaiting payment"
         QueueStatus.IN_CONSULTATION -> statusInConsult
         QueueStatus.COMPLETED -> statusCompleted
         QueueStatus.CANCELLED -> statusCancelled
