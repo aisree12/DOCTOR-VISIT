@@ -139,7 +139,7 @@
     <div class="card">
       <h2 id="titleText" style="margin:0 0 8px;color:var(--teal);">Book an Appointment</h2>
       <p id="subText" style="margin:0 0 12px;color:var(--muted);font-size:14px;">
-        No account or OTP required. Hospital/doctor assigns your queue number and appointment timing.
+        No account or OTP required. Choose your date, enter patient details and confirm to receive your queue number.
       </p>
       <div>
         <label id="hospitalLabel" for="hospitalSelect">Hospital / Clinic</label>
@@ -467,7 +467,7 @@
     });
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((registration) => { registration.update().catch(() => {}); }).catch(() => {});
     }
 
     // Keep the install action visible. Use the native install prompt where available,
