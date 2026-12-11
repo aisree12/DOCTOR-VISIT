@@ -838,6 +838,8 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     body: { action: 'VERIFY_UPI', transactionRef: 'UTR99887767', note: 'Verified in clinic bank account' }
   });
   assert.equal(verifyFam2.json.payment.verificationState, 'VERIFIED');
+  const afterFam2Paid = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', { token });
+  assert.ok(afterFam2Paid.json.appointments.some(item => item.id === fam2.json.booking.id && item.queue_number === 2));
 
   const collectWalkIn = await callApi('POST', `/api/staff/payments/${walkIn.json.booking.id}`, {
     token,
@@ -846,6 +848,15 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
   assert.equal(collectWalkIn.json.payment.verificationState, 'COLLECTED');
   const afterWalkInPaid = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', { token });
   assert.ok(afterWalkInPaid.json.appointments.some(item => item.id === walkIn.json.booking.id && item.queue_number === 3));
+
+  // Repeating the receptionist payment confirmation must not allocate a second number.
+  const repeatedWalkInPayment = await callApi('POST', `/api/staff/payments/${walkIn.json.booking.id}`, {
+    token,
+    body: { action: 'COLLECT_CASH', note: 'Duplicate confirmation tap' }
+  });
+  assert.equal(repeatedWalkInPayment.status, 200);
+  const afterRepeatedWalkIn = await callApi('GET', '/api/staff/dashboard?date=2026-12-01', { token });
+  assert.ok(afterRepeatedWalkIn.json.appointments.some(item => item.id === walkIn.json.booking.id && item.queue_number === 3));
 
   // Emergency priority shifts walk-in ETA
   const emergencyRes = await callApi('POST', `/api/staff/queue/${walkIn.json.booking.id}/status`, {
