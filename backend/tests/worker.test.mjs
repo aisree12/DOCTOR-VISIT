@@ -62,6 +62,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   const registrationCodesMigration = fs.readFileSync(path.resolve('migrations/0007_clinic_registration_codes.sql'), 'utf8');
   const priorityReturnMigration = fs.readFileSync(path.resolve('migrations/0008_priority_return_queue.sql'), 'utf8');
   const minimumBookingPaymentMigration = fs.readFileSync(path.resolve('migrations/0009_minimum_booking_payment.sql'), 'utf8');
+  const queueSequenceMigration = fs.readFileSync(path.resolve('migrations/0010_shared_queue_sequence.sql'), 'utf8');
   sqlite.exec(schemaSql);
   sqlite.exec(rolesMigration);
   sqlite.exec(chamberStatusMigration);
@@ -71,6 +72,7 @@ function setupTestEnv({ fetchImpl = fetch, withGoogleOAuth = true, withBootstrap
   sqlite.exec(registrationCodesMigration);
   sqlite.exec(priorityReturnMigration);
   sqlite.exec(minimumBookingPaymentMigration);
+  sqlite.exec(queueSequenceMigration);
   if (seedClinics) {
     sqlite.exec(testSeedSql);
     // Booking-flow integration tests use an explicitly published active status for the pilot date.
@@ -672,8 +674,8 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(fam1.status, 201);
-  assert.equal(fam1.json.booking.queueNumber, null);
-  assert.equal(fam1.json.booking.bookingStatus, 'AWAITING_PAYMENT');
+  assert.equal(fam1.json.booking.queueNumber, 1);
+  assert.equal(fam1.json.booking.bookingStatus, 'CONFIRMED');
   const fam1Claim = await callApi('POST', '/api/public/bookings/claim-queue', {
     body: {
       hospitalId: 'hosp_vijayapura_01',
@@ -682,6 +684,7 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(fam1Claim.status, 200);
+  assert.equal(fam1Claim.json.alreadyIssued, true);
   assert.equal(fam1Claim.json.queueNumber, 1);
   assert.equal(fam1.json.booking.verificationState, 'PENDING');
 
@@ -718,7 +721,7 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(fam2.status, 201);
-  assert.equal(fam2.json.booking.queueNumber, null);
+  assert.equal(fam2.json.booking.queueNumber, 2);
   const fam2Claim = await callApi('POST', '/api/public/bookings/claim-queue', {
     body: {
       hospitalId: 'hosp_vijayapura_01',
@@ -728,6 +731,16 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
   });
   assert.equal(fam2Claim.status, 200);
   assert.equal(fam2Claim.json.queueNumber, 2);
+
+  // Patients can re-check the same booking using both their exact name and registered mobile.
+  const patientLookup = await callApi('GET', '/api/public/queue/lookup?hospitalId=hosp_vijayapura_01&date=2026-12-01&patientName=Lakshmi%20Bai&mobileNumber=9741088212');
+  assert.equal(patientLookup.status, 200);
+  assert.equal(patientLookup.json.results.length, 1);
+  assert.equal(patientLookup.json.results[0].queueNumber, 1);
+  assert.equal(patientLookup.json.results[0].paymentVerificationState, 'PENDING');
+  const wrongIdentityLookup = await callApi('GET', '/api/public/queue/lookup?hospitalId=hosp_vijayapura_01&date=2026-12-01&patientName=Wrong%20Name&mobileNumber=9741088212');
+  assert.equal(wrongIdentityLookup.status, 200);
+  assert.equal(wrongIdentityLookup.json.results.length, 0);
 
   // Walk-in joins exact same sequential queue -> Queue #3
   const walkIn = await callApi('POST', '/api/staff/bookings', {
