@@ -856,7 +856,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   if (!isStaffCall) {
     const duplicatePatientBooking = await fetchJoinedBookingByWhere(
       db,
-      "a.hospital_id = ? AND a.operating_date = ? AND a.booking_type = 'ONLINE_PATIENT' AND a.patient_id IN (SELECT id FROM patients WHERE hospital_id = ? AND LOWER(TRIM(full_name)) = LOWER(TRIM(?)) AND mobile_number = ?)",
+      "a.hospital_id = ? AND a.operating_date = ? AND a.patient_id IN (SELECT id FROM patients WHERE hospital_id = ? AND LOWER(TRIM(full_name)) = LOWER(TRIM(?)) AND mobile_number = ?)",
       [hospitalId, operatingDate, hospitalId, patientName, mobileNumber]
     );
     if (duplicatePatientBooking) {

@@ -761,6 +761,22 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
   assert.equal(walkIn.json.booking.queueNumber, 3);
   assert.equal(walkIn.json.booking.bookingType, 'WALK_IN');
 
+  // The same patient cannot receive a second number through the other booking channel.
+  const onlineDuplicateOfWalkIn = await callApi('POST', '/api/public/bookings', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      doctorId: 'doc_kulkarni_01',
+      operatingDate: '2026-12-01',
+      patientName: 'Siddappa Walkin',
+      mobileNumber: '9900231145',
+      phoneOwner: 'PATIENT_OWN',
+      villagePlace: 'Vijayapura',
+      idempotencyKey: 'duplicate-walkin-online'
+    }
+  });
+  assert.equal(onlineDuplicateOfWalkIn.status, 409);
+  assert.equal(onlineDuplicateOfWalkIn.json.error, 'DUPLICATE_PATIENT_BOOKING');
+
   // QR verification does NOT expose full mobile number
   const qrRes = await callApi('GET', `/api/public/qr/verify?token=${fam1.json.booking.qrVerificationToken}`);
   assert.equal(qrRes.status, 200);
