@@ -951,20 +951,21 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const queueEntryId = `que_${randomHex(8)}`;
   const paymentId = `pay_${randomHex(8)}`;
 
-  // Online bookings wait outside the public queue until the patient claims payment.
-  // Receptionist-created walk-ins retain immediate shared-queue allocation after collection.
-  let assignedQueueNum = isStaffCall ? 0 : -Number.parseInt(randomHex(6), 16) - 1;
-  let bookingRef = isStaffCall ? '' : `DA-PENDING-${randomHex(8).toUpperCase()}`;
+  // Both online bookings and receptionist walk-ins receive the next number in one shared series.
+  // Online payment remains pending for verification at the clinic.
+  let assignedQueueNum = 0;
+  let bookingRef = '';
   const qrToken = `DAQ-${randomHex(6).toUpperCase()}`;
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (isStaffCall) {
-      const maxRow = await db.prepare(
-        'SELECT COALESCE(MAX(queue_number), 0) AS max_q FROM queue_entries WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND queue_number > 0'
-      ).bind(hospitalId, doctorId, operatingDate).first();
-      assignedQueueNum = Number(maxRow?.max_q || 0) + 1;
-      bookingRef = formatBookingReference(hospitalId, assignedQueueNum, operatingDate);
-    }
+    const sequenceRow = await db.prepare(
+      'INSERT INTO queue_sequences (hospital_id, doctor_id, operating_date, last_queue_number) VALUES (?, ?, ?, 1) ' +
+      'ON CONFLICT(hospital_id, doctor_id, operating_date) DO UPDATE SET last_queue_number = last_queue_number + 1 ' +
+      'RETURNING last_queue_number'
+    ).bind(hospitalId, doctorId, operatingDate).first();
+    assignedQueueNum = Number(sequenceRow?.last_queue_number || 0);
+    if (assignedQueueNum < 1) throw new Error('Could not allocate the next shared queue number.');
+    bookingRef = formatBookingReference(hospitalId, assignedQueueNum, operatingDate);
 
     try {
       await db
@@ -1002,7 +1003,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
             'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, issued_timing_label, alert_status, updated_at) ' +
             'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
           )
-          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, isStaffCall ? 'WAITING' : 'PAUSED', initialEta, issuedTimingLabel, 'NONE', now)
+          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'WAITING', initialEta, issuedTimingLabel, 'NONE', now)
           .run();
       } catch (qInsertErr) {
         if (!String(qInsertErr?.message || '').includes('issued_timing_label')) throw qInsertErr;
@@ -1011,7 +1012,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
             'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, updated_at) ' +
             'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
           )
-          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, isStaffCall ? 'WAITING' : 'PAUSED', initialEta, now)
+          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'WAITING', initialEta, now)
           .run();
       }
 
@@ -1081,16 +1082,6 @@ async function handleClaimPublicQueueNumber(request, db, env) {
     }, 200, request, env);
   }
 
-  const createdAtMs = Date.parse(appt.created_at || '');
-  const elapsedMs = Date.now() - createdAtMs;
-  const paymentWindowMs = 3 * 60 * 1000;
-  if (!Number.isFinite(createdAtMs) || elapsedMs < 0 || elapsedMs > paymentWindowMs) {
-    return jsonResponse({
-      error: 'PAYMENT_WINDOW_EXPIRED',
-      message: 'The 3-minute payment window has ended. Please contact the receptionist to complete your booking.'
-    }, 410, request, env);
-  }
-
   let queueNumber = 0;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const latest = await db.prepare(
@@ -1102,10 +1093,12 @@ async function handleClaimPublicQueueNumber(request, db, env) {
       break;
     }
 
-    const maxRow = await db.prepare(
-      'SELECT COALESCE(MAX(queue_number), 0) AS max_q FROM queue_entries WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND queue_number > 0'
+    const sequenceRow = await db.prepare(
+      'INSERT INTO queue_sequences (hospital_id, doctor_id, operating_date, last_queue_number) VALUES (?, ?, ?, 1) ' +
+      'ON CONFLICT(hospital_id, doctor_id, operating_date) DO UPDATE SET last_queue_number = last_queue_number + 1 ' +
+      'RETURNING last_queue_number'
     ).bind(hospitalId, appt.doctor_id, appt.operating_date).first();
-    const nextNumber = Number(maxRow?.max_q || 0) + 1;
+    const nextNumber = Number(sequenceRow?.last_queue_number || 0);
     try {
       const updated = await db.prepare(
         "UPDATE queue_entries SET queue_number = ?, status = 'WAITING', updated_at = ? WHERE id = ? AND hospital_id = ? AND queue_number < 1"
@@ -1152,9 +1145,13 @@ async function handlePublicQueueLookup(request, url, db, env) {
   }
   const hospitalId = String(url.searchParams.get('hospitalId') || '').trim();
   const query = String(url.searchParams.get('query') || '').trim();
+  const patientName = String(url.searchParams.get('patientName') || '').trim();
+  const mobileNumber = String(url.searchParams.get('mobileNumber') || '').replace(/\D/g, '');
   const operatingDate = url.searchParams.get('date') || indiaOperatingDate();
-  if (!hospitalId || query.length < 3) {
-    return jsonResponse({ error: 'hospitalId and query (>=3 chars) required' }, 400, request, env);
+  const hasReference = query.length >= 3;
+  const hasPatientIdentity = patientName.length >= 2 && mobileNumber.length === 10;
+  if (!hospitalId || (!hasReference && !hasPatientIdentity) || (Boolean(patientName) !== Boolean(mobileNumber))) {
+    return jsonResponse({ error: 'Enter a booking reference or both the patient name and registered 10-digit mobile number.' }, 400, request, env);
   }
 
   let nowServing = null;
@@ -1184,14 +1181,15 @@ async function handlePublicQueueLookup(request, url, db, env) {
         'pat.full_name, pat.village_place, ' +
         'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority, ' +
         'q.issued_timing_label, q.consult_started_at, q.consult_ended_at, q.actual_duration_seconds, ' +
-        'q.alert_status, q.alert_turn_key, q.last_alerted_at, q.alert_acknowledged_at ' +
+        'q.alert_status, q.alert_turn_key, q.last_alerted_at, q.alert_acknowledged_at, pay.verification_state AS payment_verification_state ' +
         'FROM appointments a ' +
         'JOIN patients pat ON pat.id = a.patient_id ' +
         'JOIN queue_entries q ON q.appointment_id = a.id ' +
-        'WHERE a.hospital_id = ? AND a.operating_date = ? AND (UPPER(a.booking_ref) = UPPER(?) OR pat.mobile_number = ?) ' +
+        'LEFT JOIN payment_records pay ON pay.appointment_id = a.id ' +
+        'WHERE a.hospital_id = ? AND a.operating_date = ? AND ((? <> \'\' AND UPPER(a.booking_ref) = UPPER(?)) OR (? <> \'\' AND LOWER(TRIM(pat.full_name)) = LOWER(TRIM(?)) AND pat.mobile_number = ?)) ' +
         'ORDER BY q.queue_number ASC'
       )
-      .bind(hospitalId, operatingDate, query, digits)
+      .bind(hospitalId, operatingDate, query, query, patientName, patientName, mobileNumber)
       .all();
   } catch (err) {
     if (!String(err?.message || '').includes('issued_timing_label')) throw err;
@@ -1199,14 +1197,15 @@ async function handlePublicQueueLookup(request, url, db, env) {
       .prepare(
         'SELECT a.*, ' +
         'pat.full_name, pat.village_place, ' +
-        'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority ' +
+        'q.queue_number, q.status, q.estimated_consult_minutes, q.is_emergency_priority, pay.verification_state AS payment_verification_state ' +
         'FROM appointments a ' +
         'JOIN patients pat ON pat.id = a.patient_id ' +
         'JOIN queue_entries q ON q.appointment_id = a.id ' +
-        'WHERE a.hospital_id = ? AND a.operating_date = ? AND (UPPER(a.booking_ref) = UPPER(?) OR pat.mobile_number = ?) ' +
+        'LEFT JOIN payment_records pay ON pay.appointment_id = a.id ' +
+        'WHERE a.hospital_id = ? AND a.operating_date = ? AND ((? <> \'\' AND UPPER(a.booking_ref) = UPPER(?)) OR (? <> \'\' AND LOWER(TRIM(pat.full_name)) = LOWER(TRIM(?)) AND pat.mobile_number = ?)) ' +
         'ORDER BY q.queue_number ASC'
       )
-      .bind(hospitalId, operatingDate, query, digits)
+      .bind(hospitalId, operatingDate, query, query, patientName, patientName, mobileNumber)
       .all();
   }
 
@@ -1228,6 +1227,7 @@ async function handlePublicQueueLookup(request, url, db, env) {
         issuedTimingLabel: r.issued_timing_label || r.session_name || '',
         queueNumber: Number(r.queue_number),
         status: r.status,
+        paymentVerificationState: r.payment_verification_state || 'PENDING',
         estimatedConsultMinutes: Number(r.estimated_consult_minutes),
         isEmergencyPriority: Number(r.is_emergency_priority) === 1,
         isPriorityReturn: Number(r.is_priority_return) === 1,
