@@ -335,6 +335,14 @@ fun ReceptionDashboardScreen(
                                 Text(strings.registerWalkInBtn)
                             }
                             OutlinedButton(
+                                onClick = { showWalkInDialog = BookingType.RECEPTION_BOOKING },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_book_for_patient_btn")
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.bookForPatientBtn)
+                            }
+                            OutlinedButton(
                                 onClick = onOpenQrVerifier,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("rec_verify_qr_btn")
                             ) {
