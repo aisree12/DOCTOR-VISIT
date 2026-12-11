@@ -716,14 +716,21 @@
         const response = await fetch(`${API_BASE}/api/public/live-status?${params.toString()}`);
         if (!response.ok) return;
         const data = await response.json();
-        const availability = availabilityForDate(selectedOperatingDate,
-          doctorsCache.find(d => d.hospitalId === hospitalId)?.id || '', hospitalId);
-        const location = availability?.locationStatus ||
-          doctorsCache.find(d => d.hospitalId === hospitalId)?.locationStatus || 'NOT_CONFIRMED';
-        if (data.consultationStarted && Number(data.nowServingQueue) > 0) {
-          status.textContent = `Consultation is in progress · Now serving Q-${data.nowServingQueue}`;
+        const doctor = doctorsCache.find(d => d.hospitalId === hospitalId);
+        const availability = doctor
+          ? availabilityForDate(selectedOperatingDate, doctor.id, hospitalId)
+          : null;
+        const location = availability?.locationStatus || doctor?.locationStatus || 'NOT_CONFIRMED';
+        const consultationRunning = data.consultationStarted && Number(data.nowServingQueue) > 0;
+        status.className = consultationRunning || location === 'IN_TOWN'
+          ? 'status-chip status-green'
+          : 'sessionNote';
+        if (consultationRunning) {
+          status.textContent = `Consultation is in progress · Patient in chamber: Q-${data.nowServingQueue}`;
         } else if (location === 'OUT_OF_STATION') {
           status.textContent = 'Doctor has marked Out of Town for the selected date.';
+        } else if (location === 'IN_TOWN') {
+          status.textContent = 'Doctor is In Town for the selected date. Consultation has not started.';
         } else {
           status.textContent = 'Consultation has not started.';
         }
