@@ -878,16 +878,16 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     }
   }
 
-  const receptionistSessionOverride = isStaffCall && Boolean(body.staffOverride);
+  const receptionistSessionOverride = isStaffCall && (operatingDayOfWeek(operatingDate) !== 0 || Boolean(body.staffOverride));
   let selectedSession = await selectDoctorSession(
     db, hospitalId, doctorId, operatingDate,
     hospital.active_session_name || 'Clinic session',
     Number(doctor.avg_consult_minutes || 12),
     env
   );
-  // An explicitly authorised receptionist override may register a real arrival
-  // even when configured sessions have ended or reached capacity. This does not
-  // change public/online booking rules and still passes the clinic-closure check below.
+  // Reception staff can register real arrivals on weekdays even when configured
+  // sessions have ended or reached capacity. Sunday still requires an explicit
+  // staff override; public/online booking rules remain unchanged.
   if (!selectedSession && receptionistSessionOverride) {
     selectedSession = {
       id: `staff-override-${operatingDate}`,
