@@ -407,6 +407,15 @@ fun DoctorDashboardScreen(
                                     availableFromDate = availableAgainFromDate,
                                     onOutOfStationFromDateSelected = { outOfStationFromDate = it },
                                     onAvailableFromDateSelected = { availableAgainFromDate = it },
+                                    onReset = {
+                                        val start = outOfStationFromDate
+                                        val returnDate = availableAgainFromDate
+                                        if (start != null && returnDate != null && returnDate > start) {
+                                            onSetScheduleVisibility(start, returnDate, true, false, DoctorLocationStatus.IN_TOWN, "Availability plan reset")
+                                        }
+                                        outOfStationFromDate = null
+                                        availableAgainFromDate = null
+                                    },
                                     onPublish = {
                                         val start = outOfStationFromDate
                                         val returnDate = availableAgainFromDate
@@ -478,6 +487,15 @@ fun DoctorDashboardScreen(
                                     availableFromDate = availableAgainFromDate,
                                     onOutOfStationFromDateSelected = { outOfStationFromDate = it },
                                     onAvailableFromDateSelected = { availableAgainFromDate = it },
+                                    onReset = {
+                                        val start = outOfStationFromDate
+                                        val returnDate = availableAgainFromDate
+                                        if (start != null && returnDate != null && returnDate > start) {
+                                            onSetScheduleVisibility(start, returnDate, true, false, DoctorLocationStatus.IN_TOWN, "Availability plan reset")
+                                        }
+                                        outOfStationFromDate = null
+                                        availableAgainFromDate = null
+                                    },
                                     onPublish = {
                                         val start = outOfStationFromDate
                                         val returnDate = availableAgainFromDate
@@ -1177,6 +1195,7 @@ private fun FutureAvailabilityCard(
     availableFromDate: String?,
     onOutOfStationFromDateSelected: (String?) -> Unit,
     onAvailableFromDateSelected: (String?) -> Unit,
+    onReset: () -> Unit,
     onPublish: () -> Unit
 ) {
     val context = LocalContext.current
