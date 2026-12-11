@@ -951,12 +951,20 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   const queueEntryId = `que_${randomHex(8)}`;
   const paymentId = `pay_${randomHex(8)}`;
 
-  // Keep online bookings out of the public queue until payment is claimed or staff records collection.
-  let assignedQueueNum = -Number.parseInt(randomHex(6), 16) - 1;
-  let bookingRef = `DA-PENDING-${randomHex(8).toUpperCase()}`;
+  // Online bookings wait outside the public queue until the patient claims payment.
+  // Receptionist-created walk-ins retain immediate shared-queue allocation after collection.
+  let assignedQueueNum = isStaffCall ? 0 : -Number.parseInt(randomHex(6), 16) - 1;
+  let bookingRef = isStaffCall ? '' : `DA-PENDING-${randomHex(8).toUpperCase()}`;
   const qrToken = `DAQ-${randomHex(6).toUpperCase()}`;
 
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (isStaffCall) {
+      const maxRow = await db.prepare(
+        'SELECT COALESCE(MAX(queue_number), 0) AS max_q FROM queue_entries WHERE hospital_id = ? AND doctor_id = ? AND operating_date = ? AND queue_number > 0'
+      ).bind(hospitalId, doctorId, operatingDate).first();
+      assignedQueueNum = Number(maxRow?.max_q || 0) + 1;
+      bookingRef = formatBookingReference(hospitalId, assignedQueueNum, operatingDate);
+    }
 
     try {
       await db
@@ -994,7 +1002,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
             'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, issued_timing_label, alert_status, updated_at) ' +
             'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)'
           )
-          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'PAUSED', initialEta, issuedTimingLabel, 'NONE', now)
+          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, isStaffCall ? 'WAITING' : 'PAUSED', initialEta, issuedTimingLabel, 'NONE', now)
           .run();
       } catch (qInsertErr) {
         if (!String(qInsertErr?.message || '').includes('issued_timing_label')) throw qInsertErr;
@@ -1003,14 +1011,14 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
             'INSERT INTO queue_entries (id, appointment_id, hospital_id, doctor_id, operating_date, queue_number, status, is_emergency_priority, estimated_consult_minutes, updated_at) ' +
             'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
           )
-          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, 'PAUSED', initialEta, now)
+          .bind(queueEntryId, appointmentId, hospitalId, doctorId, operatingDate, assignedQueueNum, isStaffCall ? 'WAITING' : 'PAUSED', initialEta, now)
           .run();
       }
 
       break;
     } catch (err) {
       if (attempt === 2) throw err;
-      assignedQueueNum = -Number.parseInt(randomHex(6), 16) - 1;
+      if (!isStaffCall) assignedQueueNum = -Number.parseInt(randomHex(6), 16) - 1;
     }
   }
 
