@@ -164,12 +164,6 @@ fun DoctorDashboardScreen(
     val nextThreeEligible = remember(appointments) {
         QueueCalculator.selectNextEligibleForAlert(appointments, 3)
     }
-    val completedHistory = remember(appointments) {
-        appointments
-            .filter { it.status == QueueStatus.COMPLETED }
-            .sortedByDescending { it.consultEndedAtMs }
-    }
-    val completedCount = completedHistory.size
     val absentPatients = appointments.filter { it.status == QueueStatus.ABSENT }.sortedBy { it.queueNumber }
 
     var outOfStationFromDate by remember(activeDateIso) { mutableStateOf<String?>(null) }
@@ -311,7 +305,6 @@ fun DoctorDashboardScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     StatPill(strings.waitingCountLabel, "${waitingQueue.size}", TealTint, DeepTeal)
-                                    StatPill(strings.completedCountLabel, "$completedCount", SageTint, MutedSage)
                                     OutlinedButton(
                                         onClick = onLogout,
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_logout_btn")
@@ -341,7 +334,6 @@ fun DoctorDashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     StatPill(strings.waitingCountLabel, "${waitingQueue.size}", TealTint, DeepTeal)
-                                    StatPill(strings.completedCountLabel, "$completedCount", SageTint, MutedSage)
                                     OutlinedButton(
                                         onClick = onLogout,
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("doc_logout_btn")
@@ -407,10 +399,6 @@ fun DoctorDashboardScreen(
                                     onToggleEmergency = onToggleEmergency,
                                     onEditTiming = { editingTimingApptId = it.id }
                                 )
-                                ConsultationHistoryCard(
-                                    strings = strings,
-                                    completedHistory = completedHistory
-                                )
                                 FutureAvailabilityCard(
                                     strings = strings,
                                     doctor = doctor,
@@ -471,10 +459,6 @@ fun DoctorDashboardScreen(
                             onStartConsultation = onStartConsultation,
                             onToggleEmergency = onToggleEmergency,
                             onEditTiming = { editingTimingApptId = it.id }
-                        )
-                        ConsultationHistoryCard(
-                            strings = strings,
-                            completedHistory = completedHistory
                         )
                         DoctorQuickControlsCard(
                             strings = strings,
@@ -1159,67 +1143,6 @@ private fun NextThreeAlertsCard(
     }
 }
 
-@Composable
-private fun ConsultationHistoryCard(
-    strings: AppStrings,
-    completedHistory: List<Appointment>
-) {
-    ClinicSurfaceCard {
-        Text(
-            text = "${strings.consultationHistoryTitle} (${completedHistory.size})",
-            style = MaterialTheme.typography.titleMedium,
-            color = DeepTeal
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        if (completedHistory.isEmpty()) {
-            Text(strings.noBookingsFound, style = MaterialTheme.typography.bodySmall, color = SecondaryInk)
-        } else {
-            completedHistory.take(8).forEach { appt ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 3.dp),
-                    color = SageTint.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Q-${appt.queueNumber} • ${appt.patientName}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = DarkCharcoal
-                            )
-                            val startStr = if (appt.consultStartedAtMs > 0L) formatEpochClock(appt.consultStartedAtMs) else "-"
-                            val endStr = if (appt.consultEndedAtMs > 0L) formatEpochClock(appt.consultEndedAtMs) else "-"
-                            Text(
-                                text = "${strings.startedAtLabel}: $startStr • ${strings.endedAtLabel}: $endStr",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SecondaryInk
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(color = PureWhite, shape = RoundedCornerShape(8.dp)) {
-                            Text(
-                                text = "${strings.consultDurationLabel}: ${QueueCalculator.formatDuration(appt.actualConsultDurationSeconds)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = DeepTeal,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun DoctorPaymentSummaryChip(strings: AppStrings, appt: Appointment) {
