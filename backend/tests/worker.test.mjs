@@ -672,7 +672,17 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(fam1.status, 201);
-  assert.equal(fam1.json.booking.queueNumber, 1);
+  assert.equal(fam1.json.booking.queueNumber, null);
+  assert.equal(fam1.json.booking.bookingStatus, 'AWAITING_PAYMENT');
+  const fam1Claim = await callApi('POST', '/api/public/bookings/claim-queue', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      bookingRef: fam1.json.booking.bookingRef,
+      qrVerificationToken: fam1.json.booking.qrVerificationToken
+    }
+  });
+  assert.equal(fam1Claim.status, 200);
+  assert.equal(fam1Claim.json.queueNumber, 1);
   assert.equal(fam1.json.booking.verificationState, 'PENDING');
 
   // Idempotent retry returns same queue number without duplicating
@@ -708,7 +718,16 @@ test('Family shared mobile, walk-in single queue, emergency priority, schedule v
     }
   });
   assert.equal(fam2.status, 201);
-  assert.equal(fam2.json.booking.queueNumber, 2);
+  assert.equal(fam2.json.booking.queueNumber, null);
+  const fam2Claim = await callApi('POST', '/api/public/bookings/claim-queue', {
+    body: {
+      hospitalId: 'hosp_vijayapura_01',
+      bookingRef: fam2.json.booking.bookingRef,
+      qrVerificationToken: fam2.json.booking.qrVerificationToken
+    }
+  });
+  assert.equal(fam2Claim.status, 200);
+  assert.equal(fam2Claim.json.queueNumber, 2);
 
   // Walk-in joins exact same sequential queue -> Queue #3
   const walkIn = await callApi('POST', '/api/staff/bookings', {
@@ -954,6 +973,15 @@ test('Consultation timer, active consultation lock, next-3 Kannada alerts, dedup
     assert.equal(res.status, 201);
     assert.ok(res.json.booking.sessionName.startsWith('Morning OPD'));
     assert.equal(res.json.booking.consultStartedAt, null);
+    const claimed = await callApi('POST', '/api/public/bookings/claim-queue', {
+      body: {
+        hospitalId: 'hosp_vijayapura_01',
+        bookingRef: res.json.booking.bookingRef,
+        qrVerificationToken: res.json.booking.qrVerificationToken
+      }
+    });
+    assert.equal(claimed.status, 200);
+    assert.equal(claimed.json.queueNumber, i);
     bookings.push(res.json.booking);
   }
 
