@@ -835,6 +835,21 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
   }
 
   if (!isStaffCall) {
+    const duplicatePatientBooking = await fetchJoinedBookingByWhere(
+      db,
+      "a.hospital_id = ? AND a.operating_date = ? AND a.booking_type = 'ONLINE_PATIENT' AND LOWER(TRIM(p.full_name)) = LOWER(TRIM(?)) AND p.mobile_number = ?",
+      [hospitalId, operatingDate, patientName, mobileNumber]
+    );
+    if (duplicatePatientBooking) {
+      return jsonResponse({
+        error: 'DUPLICATE_PATIENT_BOOKING',
+        message: 'A booking already exists for this patient and mobile number on the selected date. Use the existing booking reference instead of booking again.',
+        booking: formatBookingResponse(duplicatePatientBooking)
+      }, 409, request, env);
+    }
+  }
+
+  if (!isStaffCall) {
     const minimumPaymentPaise = Math.max(0, Number(hospital.minimum_booking_payment_paise || 0));
     if (requestedBookingPaymentPaise < minimumPaymentPaise) {
       return jsonResponse({
