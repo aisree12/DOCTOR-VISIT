@@ -150,7 +150,7 @@
         <div>
           <label id="sessionNoticeLabel">Hospital-Assigned Session &amp; Timing</label>
           <div id="sessionNoticeBox" class="sessionNote">
-            Morning OPD (09:00 AM - 01:00 PM) — Appointment timing &amp; queue number are issued by the hospital staff.
+            Morning OPD (09:00 AM - 01:00 PM) — Appointment timing is assigned by the hospital. Your queue number is issued immediately after booking.
           </div>
         </div>
       </div>
@@ -197,7 +197,7 @@
         </a>
         <canvas id="generatedPaymentQr" width="220" height="220" hidden></canvas>
         <div id="paymentQrDetails" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
-        <p style="font-size:12px;color:var(--muted);">After completing payment, return to this page and tap Payment completed within 3 minutes. The receptionist will verify the actual credit in the clinic account when you arrive.</p>
+        <p style="font-size:12px;color:var(--muted);">Your queue number is issued immediately after booking. Pay the clinic directly using the UPI app; the receptionist will verify the actual payment in the clinic account when you arrive.</p>
       </div>
       <div class="row" style="margin-top:12px;">
         <button id="bookBtn" class="sage" type="button" style="margin-top:0;">Confirm Booking</button>
@@ -211,13 +211,22 @@
       <h3 id="liveTitle" style="margin:0 0 6px;color:var(--teal);">Live Queue &amp; Kannada Turn Alerts</h3>
       <div class="row">
         <div>
-          <label id="lookupLabel" for="lookupRef">Booking Ref (DA-...)</label>
+          <label id="lookupLabel" for="lookupRef">Booking Reference (optional)</label>
           <input id="lookupRef" placeholder="DA-011201-004" />
         </div>
+        <div>
+          <label for="lookupPatientName">Patient Full Name</label>
+          <input id="lookupPatientName" autocomplete="name" placeholder="Enter the booked patient's name" />
+        </div>
+        <div>
+          <label for="lookupMobileNumber">Registered Mobile Number</label>
+          <input id="lookupMobileNumber" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" />
+        </div>
         <div style="display:flex;align-items:flex-end;">
-          <button id="checkQueueBtn">Check Live Queue</button>
+          <button id="checkQueueBtn">Verify Booking &amp; Queue</button>
         </div>
       </div>
+      <p style="font-size:12px;color:var(--muted);margin:8px 0 0;">Enter the same patient name and mobile number used for booking, or use the booking reference. The hospital can verify your details and payment at reception. Your queue number will not change.</p>
       <div class="toggleRow">
         <span id="voiceToggleLabel" style="font-size:14px;color:var(--ink);">Kannada Voice &amp; Sound Turn Alerts</span>
         <input id="voiceToggle" type="checkbox" checked />
@@ -734,6 +743,7 @@
         const minimumPayment = Number(selectedClinic?.minimumBookingPaymentRupees || 100);
         document.getElementById('bookingPaymentAmount').min = String(minimumPayment);
         document.getElementById('bookingPaymentAmount').placeholder = 'Minimum ₹' + minimumPayment;
+        if (!document.getElementById('bookingPaymentAmount').value) document.getElementById('bookingPaymentAmount').value = String(minimumPayment);
         document.getElementById('minimumPaymentHint').textContent = 'Minimum booking payment: ₹' + minimumPayment + '. Enter ₹' + minimumPayment + ' or more.';
         updateSessionNotice();
         renderBookingCalendar();
@@ -828,77 +838,26 @@
     }
 
 
-    function startPaymentClaimWindow(booking, hospitalId, resultBox) {
-      if (paymentClaimTimer) clearInterval(paymentClaimTimer);
-      const token = String(booking.qrVerificationToken || '').trim();
-      const createdAt = Date.parse(booking.createdAt || '');
-      const status = document.getElementById('paymentClaimStatus');
-      const button = document.getElementById('paymentCompletedBtn');
-      const deadline = createdAt + 180000;
-      const updateCountdown = () => {
-        const remaining = Math.max(0, deadline - Date.now());
-        if (status) {
-          if (remaining > 0) {
-            const seconds = Math.ceil(remaining / 1000);
-            status.textContent = `Your queue number will be given in 3min once payment over. Time remaining: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}.`;
-          } else {
-            status.textContent = 'The 3-minute payment window has ended. Please contact the receptionist.';
-            if (button) button.disabled = true;
-            if (paymentClaimTimer) clearInterval(paymentClaimTimer);
-          }
-        }
-      };
-      updateCountdown();
-      paymentClaimTimer = setInterval(updateCountdown, 1000);
-      if (button) button.addEventListener('click', async () => {
-        if (!token || !booking.bookingRef) {
-          if (status) status.textContent = 'Appointment verification details are unavailable. Please contact reception.';
-          return;
-        }
-        button.disabled = true;
-        button.textContent = 'Issuing queue number…';
-        try {
-          const response = await fetch(`${API_BASE}/api/public/bookings/claim-queue`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ hospitalId, bookingRef: booking.bookingRef, qrVerificationToken: token })
-          });
-          const data = await response.json();
-          if (!response.ok) {
-            if (status) status.textContent = data.message || data.error || 'Could not issue queue number. Please contact reception.';
-            if (response.status === 410) {
-              if (paymentClaimTimer) clearInterval(paymentClaimTimer);
-              return;
-            }
-            button.disabled = false;
-            button.textContent = 'Payment completed';
-            return;
-          }
-          if (paymentClaimTimer) clearInterval(paymentClaimTimer);
-          button.hidden = true;
-          const queueNumber = Number(data.queueNumber);
-          const notice = document.getElementById('bookingQueueNotice');
-          if (notice) notice.innerHTML = `<b>Queue number issued: Q-${queueNumber}</b><br/>Payment is still awaiting clinic verification. The receptionist will check your UPI payment in the clinic account when you arrive.`;
-          if (status) status.textContent = data.message || 'Queue number issued. Payment will be verified by reception.';
-          fetchLiveStatus();
-          if (pollTimer) clearInterval(pollTimer);
-          pollTimer = setInterval(fetchLiveStatus, 15000);
-        } catch {
-          button.disabled = false;
-          button.textContent = 'Payment completed';
-          if (status) status.textContent = 'Network issue. Please retry; your booking is still saved.';
-        }
-      });
-    }
 
     async function fetchLiveStatus() {
-      const refVal = (document.getElementById('lookupRef').value || trackedRef || '').trim();
+      const patientName = document.getElementById('lookupPatientName').value.trim();
+      const mobileDigits = document.getElementById('lookupMobileNumber').value.replace(/\D/g, '');
+      const refVal = patientName && mobileDigits.length === 10 ? '' : (document.getElementById('lookupRef').value || trackedRef || '').trim();
       const box = document.getElementById('queueStatusBox');
-      if (!refVal) return;
+      if ((!refVal && (!patientName || mobileDigits.length !== 10)) || (Boolean(patientName) !== Boolean(mobileDigits))) {
+        box.innerHTML = '<div class="banner offline">Enter a booking reference, or enter both the patient name and the same 10-digit mobile number used for booking.</div>';
+        return;
+      }
       const hospitalId = document.getElementById('hospitalSelect').value || 'hosp_vijayapura_01';
       try {
-        const lookupDate = trackedOperatingDate || new Date().toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'});
-        const res = await fetch(`${API_BASE}/api/public/queue/lookup?hospitalId=${encodeURIComponent(hospitalId)}&date=${encodeURIComponent(lookupDate)}&query=${encodeURIComponent(refVal)}`);
+        const lookupDate = trackedOperatingDate || selectedOperatingDate || new Date().toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'});
+        const params = new URLSearchParams({hospitalId, date:lookupDate});
+        if (refVal) params.set('query', refVal);
+        if (patientName && mobileDigits.length === 10) {
+          params.set('patientName', patientName);
+          params.set('mobileNumber', mobileDigits);
+        }
+        const res = await fetch(`${API_BASE}/api/public/queue/lookup?${params.toString()}`);
         const data = await res.json();
         const matches = data.results || data.matches || [];
         if (matches.length === 0) {
@@ -915,8 +874,8 @@
           localStorage.setItem(SPOKEN_TURN_KEY, dedupId);
           playChimeAndSpeakKannada();
         }
-        const queueLabel = Number(m.queueNumber) > 0 ? `${t('queueLabel')}: Q-${m.queueNumber}` : 'Queue number: Awaiting payment completion';
-        let html = `<div class="banner online"><b>${queueLabel}</b> (${m.patientName}) • ${t('nowServing')}: <b>${serving}</b><br/>${t('issuedTimingLabel')}: <b>${timing}</b> • ${t('statusLabel')}: ${m.status}</div>`;
+        const queueLabel = Number(m.queueNumber) > 0 ? `${t('queueLabel')}: Q-${m.queueNumber}` : 'Queue number: Not yet issued';
+        let html = `<div class="banner online"><b>${queueLabel}</b> (${m.patientName}) • ${t('nowServing')}: <b>${serving}</b><br/>${t('issuedTimingLabel')}: <b>${timing}</b> • ${t('statusLabel')}: ${m.status}<br/>Payment: ${m.paymentVerificationState || 'Pending clinic verification'}<br/><b>Keep this same queue number and show it at the hospital.</b></div>`;
         if (alertNeeded || m.alertStatus === 'DELIVERED') {
           html += `<div class="alertBox"><b>${KANNADA_ALERT_TEXT}</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button id="replayAlertBtn" class="outline" type="button" style="flex:1;margin-top:0;">${t('replayAlertBtn')}</button><button id="ackAlertBtn" class="sage" type="button" style="flex:1;margin-top:0;">${t('ackAlertBtn')}</button></div></div>`;
         }
@@ -932,7 +891,7 @@
 
     document.getElementById('checkQueueBtn').addEventListener('click', () => {
       trackedRef = document.getElementById('lookupRef').value.trim();
-      trackedOperatingDate = '';
+      trackedOperatingDate = selectedOperatingDate || '';
       fetchLiveStatus();
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(fetchLiveStatus, 15000);
@@ -1036,9 +995,8 @@
         const queueIssued = Number.isInteger(Number(b.queueNumber)) && Number(b.queueNumber) > 0;
         const bookingNotice = queueIssued
           ? `<b>${t('confirmedPrefix')}</b> ${t('refLabel')}: ${b.bookingRef} | ${t('queueLabel')}: <b>Q-${b.queueNumber}</b><br/>${t('issuedTimingLabel')}: <b>${issued}</b> ${t('approxNote')}`
-          : `<b>Booking received.</b> Reference: <b>${b.bookingRef}</b><br/>Pay the minimum booking amount using the clinic QR. After payment, tap <b>Payment completed</b> within 3 minutes. The queue number is issued on your declaration; the receptionist separately verifies the actual credit in the clinic account.`;
-        resultBox.innerHTML = `<div class="banner online" id="bookingQueueNotice">${bookingNotice}</div>${queueIssued ? '' : '<div class="card" style="margin-top:10px;padding:12px;"><div id="paymentClaimStatus" role="status" style="font-weight:600;">Your queue number will be given in 3min once payment over.</div><button id="paymentCompletedBtn" type="button" class="sage" style="margin-top:10px;">Payment completed</button></div>'}<div class="card" style="text-align:center;margin-top:12px;"><b>Patient Appointment QR Code</b><p style="font-size:13px;color:var(--muted);">Show this unique code to the receptionist when you arrive. This is your appointment verification QR, not the clinic payment QR.</p><canvas id="patientAppointmentQr" width="220" height="220" aria-label="Patient appointment verification QR code"></canvas><div style="font-weight:700;margin-top:6px;">${b.bookingRef}</div><div id="appointmentQrPaymentStatus" style="font-size:13px;color:var(--muted);margin-top:5px;">Payment: Pending clinic verification</div><div class="row" style="margin-top:10px;"><button id="saveAppointmentQrBtn" type="button" class="outline" hidden>Save Appointment QR</button><button id="shareAppointmentQrBtn" type="button" class="outline" hidden>Share Appointment QR</button></div><div id="appointmentQrMessage" role="status" style="font-size:12px;color:var(--muted);margin-top:6px;"></div></div>`;
-        if (!queueIssued) startPaymentClaimWindow(b, hospitalId, resultBox);
+          : `<b>Booking received.</b> Reference: <b>${b.bookingRef}</b><br/>Your queue number is being assigned. Please keep this reference and show it at reception.`;
+        resultBox.innerHTML = `<div class="banner online" id="bookingQueueNotice">${bookingNotice}</div><div class="card" style="text-align:center;margin-top:12px;"><b>Patient Appointment QR Code</b><p style="font-size:13px;color:var(--muted);">Show this unique code to the receptionist when you arrive. This is your appointment verification QR, not the clinic payment QR.</p><canvas id="patientAppointmentQr" width="220" height="220" aria-label="Patient appointment verification QR code"></canvas><div style="font-weight:700;margin-top:6px;">${b.bookingRef}</div><div id="appointmentQrPaymentStatus" style="font-size:13px;color:var(--muted);margin-top:5px;">Payment: Pending clinic verification</div><div class="row" style="margin-top:10px;"><button id="saveAppointmentQrBtn" type="button" class="outline" hidden>Save Appointment QR</button><button id="shareAppointmentQrBtn" type="button" class="outline" hidden>Share Appointment QR</button></div><div id="appointmentQrMessage" role="status" style="font-size:12px;color:var(--muted);margin-top:6px;"></div></div>`;
         const appointmentQrCanvas = document.getElementById('patientAppointmentQr');
         const appointmentQrToken = String(b.qrVerificationToken || '').trim();
         if (appointmentQrToken && window.QRCode) {
