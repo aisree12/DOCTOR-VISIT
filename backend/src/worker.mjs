@@ -878,12 +878,24 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     }
   }
 
-  const selectedSession = await selectDoctorSession(
+  const receptionistSessionOverride = isStaffCall && Boolean(body.staffOverride);
+  let selectedSession = await selectDoctorSession(
     db, hospitalId, doctorId, operatingDate,
     hospital.active_session_name || 'Clinic session',
     Number(doctor.avg_consult_minutes || 12),
     env
   );
+  // An explicitly authorised receptionist override may register a real arrival
+  // even when configured sessions have ended or reached capacity. This does not
+  // change public/online booking rules and still passes the clinic-closure check below.
+  if (!selectedSession && receptionistSessionOverride) {
+    selectedSession = {
+      id: `staff-override-${operatingDate}`,
+      session_name: staffIssuedTiming || 'Reception override',
+      start_minutes: 540,
+      end_minutes: 780
+    };
+  }
   if (!selectedSession) {
     const sundayHoliday = operatingDayOfWeek(operatingDate) === 0;
     if (!isStaffCall && !sundayHoliday) {
@@ -934,7 +946,7 @@ async function handleCreateBooking(request, db, env, isStaffCall, session = null
     ).bind(hospitalId, doctorId, operatingDate).first();
   }
 
-  const staffOverride = isStaffCall && Boolean(body.staffOverride);
+  const staffOverride = receptionistSessionOverride;
   const availabilityCheck = checkAvailabilityForBooking(avail, settings, staffOverride);
   if (!availabilityCheck.allowed) {
     const hospitalClosed = String(avail?.blocked_reason || '').toLowerCase().includes('clinic closed by receptionist');
