@@ -475,13 +475,13 @@ fun DoctorVisitApp(
                                                 showClinicSettings = false
                                                 viewModel.logoutStaff()
                                             },
-                                            onQuickAddPatient = { type, name, mobile, village, owner, window, override ->
+                                            onQuickAddPatient = { type, name, mobile, village, owner, window, override, onResult ->
                                                 val hosp = state.activeHospital
                                                 val doc = state.activeDoctor
                                                 if (hosp == null || doc == null) {
-                                                    Result.failure(IllegalStateException("Missing clinic"))
+                                                    onResult(Result.failure(IllegalStateException("Missing clinic")))
                                                 } else {
-                                                    viewModel.createBooking(
+                                                    viewModel.submitBookingAsync(
                                                         hospitalId = hosp.id,
                                                         doctorId = doc.id,
                                                         dateIso = state.activeDateIso,
@@ -492,8 +492,10 @@ fun DoctorVisitApp(
                                                         villagePlace = village,
                                                         bookingType = type,
                                                         payTokenNowViaUpi = false,
+                                                        bookingPaymentRupees = 0,
                                                         notes = "Added by doctor",
-                                                        staffOverride = override
+                                                        staffOverride = override,
+                                                        onResult = onResult
                                                     )
                                                 }
                                             },

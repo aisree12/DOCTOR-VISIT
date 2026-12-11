@@ -125,9 +125,10 @@ fun DoctorDashboardScreen(
         village: String,
         owner: PhoneOwner,
         window: ArrivalWindow,
-        override: Boolean
-    ) -> Result<Appointment> = { _, _, _, _, _, _, _ ->
-        Result.failure(IllegalStateException("Not configured"))
+        override: Boolean,
+        onResult: (Result<Appointment>) -> Unit
+    ) -> Unit = { _, _, _, _, _, _, _, onResult ->
+        onResult(Result.failure(IllegalStateException("Not configured")))
     },
     onStartConsultation: (String) -> Unit,
     onCompleteConsultation: (String) -> Unit,
@@ -529,8 +530,8 @@ fun DoctorDashboardScreen(
             strings = strings,
             bookingType = BookingType.WALK_IN,
             onDismiss = { showAddPatientDialog = false },
-            onSubmit = { name, mobile, village, owner, window, override ->
-                onQuickAddPatient(BookingType.WALK_IN, name, mobile, village, owner, window, override)
+            onSubmit = { name, mobile, village, owner, window, override, onResult ->
+                onQuickAddPatient(BookingType.WALK_IN, name, mobile, village, owner, window, override, onResult)
             }
         )
     }

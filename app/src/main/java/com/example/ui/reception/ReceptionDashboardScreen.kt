@@ -463,8 +463,8 @@ fun ReceptionDashboardScreen(
             strings = strings,
             bookingType = activeModalType,
             onDismiss = { showWalkInDialog = null },
-            onSubmit = { name, mobile, village, owner, window, override ->
-                onRegisterPatient(activeModalType, name, mobile, village, owner, window, override)
+            onSubmit = { name, mobile, village, owner, window, override, onResult ->
+                onRegisterPatient(activeModalType, name, mobile, village, owner, window, override, onResult)
             }
         )
     }
