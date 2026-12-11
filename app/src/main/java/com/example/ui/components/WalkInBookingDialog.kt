@@ -132,6 +132,11 @@ fun WalkInOrCounterBookingDialog(
                         )
                     }
                 }
+                Text(
+                    text = "Reception bookings can be registered even when a weekday session is full or has ended. Use the override below only for an authorised clinic-closure or doctor-leave exception.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DeepTeal
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
