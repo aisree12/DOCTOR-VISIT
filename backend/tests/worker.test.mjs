@@ -332,6 +332,37 @@ test('Clinic minimum booking payment is published and enforced for patient booki
   assert.equal(meetsMinimum.status, 201);
 });
 
+test('Public booking prevents duplicate patient name and mobile on the same clinic date while allowing family members on the same mobile', async () => {
+  const { callApi } = setupTestEnv({ testOperatingDate: '2026-12-01' });
+  const base = {
+    hospitalId: 'hosp_vijayapura_01',
+    doctorId: 'doc_kulkarni_01',
+    operatingDate: '2026-12-01',
+    patientName: 'Family Patient One',
+    mobileNumber: '9876543210',
+    villagePlace: 'Vijayapura',
+    bookingPaymentRupees: 100,
+    payTokenNowViaUpi: true
+  };
+
+  const first = await callApi('POST', '/api/public/bookings', { body: base });
+  assert.equal(first.status, 201);
+  assert.ok(first.json.booking.bookingRef);
+
+  const duplicate = await callApi('POST', '/api/public/bookings', {
+    body: { ...base, idempotencyKey: 'second-tap-different-key' }
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.json.error, 'DUPLICATE_PATIENT_BOOKING');
+  assert.equal(duplicate.json.booking.bookingRef, first.json.booking.bookingRef);
+
+  const familyMember = await callApi('POST', '/api/public/bookings', {
+    body: { ...base, patientName: 'Family Patient Two', idempotencyKey: 'family-member-two' }
+  });
+  assert.equal(familyMember.status, 201);
+  assert.notEqual(familyMember.json.booking.bookingRef, first.json.booking.bookingRef);
+});
+
 test('Patient booking does not require chamber consultation confirmation', () => {
   const result = checkAvailabilityForBooking({
     schedule_visible: 1,
