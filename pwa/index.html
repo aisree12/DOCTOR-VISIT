@@ -161,7 +161,12 @@
         <div id="dateAvailabilityMessage" role="status" aria-live="polite" style="margin-top:10px;font-size:14px;"></div>
         <input id="operatingDate" type="hidden" />
       </div>
-            <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
+      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
+        <label for="bookingPaymentAmount"><b>Booking advance payment (₹)</b></label>
+        <input id="bookingPaymentAmount" type="number" inputmode="numeric" min="1" step="1" placeholder="Enter booking amount" />
+        <div id="minimumPaymentHint" style="font-size:13px;color:var(--muted);margin-top:5px;">Minimum booking payment will be shown here.</div>
+      </div>
+      <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
         <b>Pay booking advance directly to the clinic</b>
         <p id="paymentQrHelp" style="font-size:13px;color:var(--muted);margin:6px 0;">Tap the QR code to open a UPI app available on your phone. You can also scan it from another device.</p>
         <a id="paymentUpiLink" href="#" style="display:inline-block;max-width:100%;" aria-label="Open UPI payment app">
@@ -170,11 +175,6 @@
         <canvas id="generatedPaymentQr" width="220" height="220" hidden></canvas>
         <div id="paymentQrDetails" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
         <p style="font-size:12px;color:var(--muted);">After paying, keep your UPI confirmation. The receptionist will check the payment in the clinic account when you arrive. Cash is also accepted.</p>
-      </div>
-      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
-        <label for="bookingPaymentAmount"><b>Booking advance payment (₹)</b></label>
-        <input id="bookingPaymentAmount" type="number" inputmode="numeric" min="1" step="1" placeholder="Enter booking amount" />
-        <div id="minimumPaymentHint" style="font-size:13px;color:var(--muted);margin-top:5px;">Minimum booking payment will be shown here.</div>
       </div>
       <div class="row">
         <div>
@@ -199,7 +199,10 @@
           </select>
         </div>
       </div>
-      <button id="bookBtn" class="sage">Confirm Booking</button>
+      <div class="row" style="margin-top:12px;">
+        <button id="bookBtn" class="sage" type="button" style="margin-top:0;">Confirm Booking</button>
+        <button id="addFamilyBookingBtn" class="outline" type="button" style="margin-top:0;">Add New Patient Booking</button>
+      </div>
       <div id="bookingResult" style="margin-top:12px;"></div>
     </div>
 
@@ -930,7 +933,20 @@
       pollTimer = setInterval(fetchLiveStatus, 15000);
     });
 
+    let bookingSubmissionInProgress = false;
+    document.getElementById('addFamilyBookingBtn').addEventListener('click', () => {
+      bookingSubmissionInProgress = false;
+      const nameInput = document.getElementById('patientName');
+      nameInput.value = '';
+      document.getElementById('bookingResult').innerHTML = '';
+      const button = document.getElementById('bookBtn');
+      button.disabled = false;
+      button.textContent = t('confirmBtn');
+      nameInput.focus();
+    });
+
     document.getElementById('bookBtn').addEventListener('click', async () => {
+      if (bookingSubmissionInProgress) return;
       const patientName = document.getElementById('patientName').value.trim();
       const mobileDigits = document.getElementById('mobileNumber').value.replace(/\D/g, '');
       const villagePlace = document.getElementById('villagePlace').value.trim();
@@ -981,6 +997,10 @@
         return;
       }
 
+      bookingSubmissionInProgress = true;
+      const submitButton = document.getElementById('bookBtn');
+      submitButton.disabled = true;
+      submitButton.textContent = 'Booking…';
       try {
         const res = await fetch(`${API_BASE}/api/public/bookings`, {
           method: 'POST',
@@ -996,6 +1016,9 @@
               ? (data.message || data.error || 'Doctor is unavailable on this date.') + ' Next available dates: ' + (opens.length ? opens.join(', ') : 'Please contact the clinic.')
               : (data.message || data.error || t('failed'));
           resultBox.innerHTML = `<div class="banner offline">${message}</div>`;
+          bookingSubmissionInProgress = false;
+          submitButton.disabled = false;
+          submitButton.textContent = t('confirmBtn');
           return;
         }
         const b = data.booking;
@@ -1050,6 +1073,9 @@
         drafts.push(payload);
         localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
         resultBox.innerHTML = `<div class="banner offline">${t('networkDraftSaved')}</div>`;
+        bookingSubmissionInProgress = false;
+        submitButton.disabled = false;
+        submitButton.textContent = t('confirmBtn');
       }
     });
   </script>
