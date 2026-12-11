@@ -161,35 +161,20 @@
         <div id="dateAvailabilityMessage" role="status" aria-live="polite" style="margin-top:10px;font-size:14px;"></div>
         <input id="operatingDate" type="hidden" />
       </div>
-      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
-        <label for="bookingPaymentAmount"><b>Booking advance payment (₹)</b></label>
-        <input id="bookingPaymentAmount" type="number" inputmode="numeric" min="1" step="1" placeholder="Enter booking amount" />
-        <div id="minimumPaymentHint" style="font-size:13px;color:var(--muted);margin-top:5px;">Minimum booking payment will be shown here.</div>
-      </div>
-      <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
-        <b>Pay booking advance directly to the clinic</b>
-        <p id="paymentQrHelp" style="font-size:13px;color:var(--muted);margin:6px 0;">Tap the QR code to open a UPI app available on your phone. You can also scan it from another device.</p>
-        <a id="paymentUpiLink" href="#" style="display:inline-block;max-width:100%;" aria-label="Open UPI payment app">
-          <img id="paymentQrImage" alt="Clinic UPI payment QR code" style="width:190px;height:190px;object-fit:contain;background:white;border:1px solid var(--border);border-radius:12px;padding:8px;" />
-        </a>
-        <canvas id="generatedPaymentQr" width="220" height="220" hidden></canvas>
-        <div id="paymentQrDetails" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
-        <p style="font-size:12px;color:var(--muted);">After paying, keep your UPI confirmation. The receptionist will check the payment in the clinic account when you arrive. Cash is also accepted.</p>
-      </div>
       <div class="row">
         <div>
           <label id="patientNameLabel" for="patientName">Patient Full Name</label>
-          <input id="patientName" placeholder="Full Name" />
+          <input id="patientName" placeholder="Full Name" autocomplete="name" />
         </div>
         <div>
           <label id="mobileNumberLabel" for="mobileNumber">10-Digit Mobile Number</label>
-          <input id="mobileNumber" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" />
+          <input id="mobileNumber" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" autocomplete="tel" />
         </div>
       </div>
       <div class="row">
         <div>
           <label id="villagePlaceLabel" for="villagePlace">Place / Village</label>
-          <input id="villagePlace" placeholder="Village / Town" />
+          <input id="villagePlace" placeholder="Village / Town" autocomplete="address-level2" />
         </div>
         <div>
           <label id="phoneOwnerLabel" for="phoneOwner">Mobile Ownership</label>
@@ -198,6 +183,21 @@
             <option id="ownerFamilyOpt" value="FAMILY_MEMBER">Accompanying family member</option>
           </select>
         </div>
+      </div>
+      <div class="card" style="padding:12px;margin:12px 0;background:#FBFCFA;">
+        <label for="bookingPaymentAmount"><b>Minimum booking advance payment (₹)</b></label>
+        <input id="bookingPaymentAmount" type="number" inputmode="numeric" min="1" step="1" placeholder="Enter minimum booking amount" />
+        <div id="minimumPaymentHint" style="font-size:13px;color:var(--muted);margin-top:5px;">Minimum booking payment will be shown here.</div>
+      </div>
+      <div id="paymentQrPanel" class="card" hidden style="padding:12px;margin:12px 0;background:#FBFCFA;">
+        <b>Pay the clinic directly using UPI</b>
+        <p id="paymentQrHelp" style="font-size:13px;color:var(--muted);margin:6px 0;">Tap the QR code to open an installed UPI payment app. The minimum amount will be prefilled. You can also scan it from another device.</p>
+        <a id="paymentUpiLink" href="#" style="display:inline-block;max-width:100%;" aria-label="Open UPI payment app">
+          <img id="paymentQrImage" alt="Clinic UPI payment QR code" style="width:190px;height:190px;object-fit:contain;background:white;border:1px solid var(--border);border-radius:12px;padding:8px;" />
+        </a>
+        <canvas id="generatedPaymentQr" width="220" height="220" hidden></canvas>
+        <div id="paymentQrDetails" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
+        <p style="font-size:12px;color:var(--muted);">After completing payment, return to this page and tap Payment completed within 3 minutes. The receptionist will verify the actual credit in the clinic account when you arrive.</p>
       </div>
       <div class="row" style="margin-top:12px;">
         <button id="bookBtn" class="sage" type="button" style="margin-top:0;">Confirm Booking</button>
