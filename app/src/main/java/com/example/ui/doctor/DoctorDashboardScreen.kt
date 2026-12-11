@@ -1253,6 +1253,13 @@ private fun FutureAvailabilityCard(
         ) {
             Text("Save out-of-station period")
         }
+        OutlinedButton(
+            onClick = onReset,
+            enabled = outOfStationFromDate != null && availableFromDate != null,
+            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("doc_reset_future_plan_btn")
+        ) {
+            Text("Reset availability plan")
+        }
     }
 }
 
