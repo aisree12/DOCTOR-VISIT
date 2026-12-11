@@ -707,6 +707,31 @@
       panel.hidden = false;
     }
 
+    async function fetchPublicLiveStatus() {
+      const hospitalId = document.getElementById('hospitalSelect').value;
+      const status = document.getElementById('doctorLiveStatus');
+      if (!hospitalId || !API_BASE || !status) return;
+      try {
+        const params = new URLSearchParams({hospitalId, date:selectedOperatingDate});
+        const response = await fetch(`${API_BASE}/api/public/live-status?${params.toString()}`);
+        if (!response.ok) return;
+        const data = await response.json();
+        const availability = availabilityForDate(selectedOperatingDate,
+          doctorsCache.find(d => d.hospitalId === hospitalId)?.id || '', hospitalId);
+        const location = availability?.locationStatus ||
+          doctorsCache.find(d => d.hospitalId === hospitalId)?.locationStatus || 'NOT_CONFIRMED';
+        if (data.consultationStarted && Number(data.nowServingQueue) > 0) {
+          status.textContent = `Consultation is in progress · Now serving Q-${data.nowServingQueue}`;
+        } else if (location === 'OUT_OF_STATION') {
+          status.textContent = 'Doctor has marked Out of Town for the selected date.';
+        } else {
+          status.textContent = 'Consultation has not started.';
+        }
+      } catch {
+        // Keep the last successfully displayed clinic status during a temporary network issue.
+      }
+    }
+
     async function loadHospitals() {
       try {
         const res = await fetch(`${API_BASE}/api/public/hospitals?date=${encodeURIComponent(selectedOperatingDate)}`);
@@ -741,9 +766,10 @@
           const sundayOverride=Boolean(availability && availability.scheduleVisible && !availability.isHolidayOrLeave && String(availability.blockedReason || '').includes('Receptionist marked Sunday as working'));
           const hospitalClosed=(isSunday && !doc.sundayWorking && !sundayOverride) || String(availability?.blockedReason || '').toLowerCase().includes('clinic closed by receptionist');
           const out=location==='OUT_OF_STATION';
-          status.className='status-chip '+(hospitalClosed||out?'status-red':'status-green');
-          status.textContent='Hospital: '+(hospitalClosed?'Closed':'Open')+' · Doctor: '+(out?'Out of Town':location==='IN_TOWN'?'In Town':'Status not updated');
+          status.className='sessionNote';
+          status.textContent=hospitalClosed?'Clinic is closed on this date.':out?'Doctor has marked Out of Town for this date. Please choose another date.':location==='IN_TOWN'?'Doctor availability: In Town for the selected date.':'Doctor availability has not yet been updated for this date.';
           status.hidden=false;
+          fetchPublicLiveStatus();
         } else if(status) {
           status.textContent='Doctor and hospital status are not available yet.';
           status.hidden=false;
@@ -763,6 +789,7 @@
         document.getElementById('hospitalSelect').addEventListener('change', () => { renderBookingCalendar(); renderPaymentQr(); loadHospitals(); });
     loadHospitals();
     setInterval(loadHospitals, 15000);
+    setInterval(fetchPublicLiveStatus, 5000);
 
     function playChimeAndSpeakKannada() {
       try {
