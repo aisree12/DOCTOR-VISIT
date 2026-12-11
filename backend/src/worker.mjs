@@ -103,6 +103,9 @@ export function createWorkerHandler({ fetchImpl = fetch } = {}) {
         if (url.pathname === '/api/public/queue/lookup' && method === 'GET') {
           return handlePublicQueueLookup(request, url, db, runtimeEnv);
         }
+        if (url.pathname === '/api/public/live-status' && method === 'GET') {
+          return handlePublicLiveStatus(request, url, db, runtimeEnv);
+        }
         if (url.pathname === '/api/public/qr/verify' && method === 'GET') {
           return handlePublicQrVerify(request, url, db, runtimeEnv);
         }
@@ -1149,6 +1152,27 @@ async function handleClaimPublicQueueNumber(request, db, env) {
   }, 200, request, env);
 }
 
+
+async function handlePublicLiveStatus(request, url, db, env) {
+  const ip = getClientIp(request);
+  if (!(await enforceRateLimit(db, `public-live-status:${ip}`, 30, 60_000))) {
+    return jsonResponse({ error: 'Too many live status requests. Please wait and try again.' }, 429, request, env);
+  }
+  const hospitalId = String(url.searchParams.get('hospitalId') || '').trim();
+  const operatingDate = String(url.searchParams.get('date') || indiaOperatingDate()).trim();
+  if (!hospitalId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(operatingDate)) {
+    return jsonResponse({ error: 'A hospital and valid appointment date are required.' }, 400, request, env);
+  }
+  const current = await db.prepare(
+    'SELECT queue_number, consult_started_at FROM queue_entries ' +
+    'WHERE hospital_id = ? AND operating_date = ? AND status = ? ' +
+    'ORDER BY consult_started_at DESC LIMIT 1'
+  ).bind(hospitalId, operatingDate, 'IN_CONSULTATION').first();
+  return jsonResponse({
+    consultationStarted: Boolean(current),
+    nowServingQueue: current ? Number(current.queue_number) : null
+  }, 200, request, env);
+}
 
 async function handlePublicQueueLookup(request, url, db, env) {
   const ip = getClientIp(request);
